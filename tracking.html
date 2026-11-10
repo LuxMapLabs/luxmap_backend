@@ -674,6 +674,18 @@
     test <code>Upload_holds_account_lock_while_writing_objects</code> (NOWAIT trên connection riêng — phá thử chắc chắn, không phụ thuộc thời điểm).
     Kiểm (Claude): <code>AvatarTests</code> 20/20 xanh (trước sửa đỏ 1/5); bỏ dòng <code>FOR UPDATE</code> → test khoá đỏ; toàn bộ 1686 + 424 + 45 + 83 xanh, mã thoát 0.</p>
   </div>
+  <div class="card" id="survey-segment-outage">
+    <strong>SURVEY-SEGMENT-OUTAGE (SF-3) — phase 1, 10/11/2026</strong>
+    <span class="tag t-block">Chờ Mỹ chốt D-1…D-12</span>
+    <p>Backend sinh <code>segment_outage</code> khi duyệt sweep. Khảo sát xong, <strong>chưa đổi code</strong>. Claude và Codex
+    (<code>-p river</code>, chỉ đọc, ~330k + ~213k token) khảo sát độc lập rồi phản biện một vòng; Claude đã kiểm trích dẫn của Codex trong code.</p>
+    <p>Điểm phải chốt trước: <strong>D-1</strong> — chuỗi chỉ toàn <code>dim</code> có thành sự cố cấp đoạn không (đề xuất: cần ít nhất một cột
+    <code>out</code>, lệch chữ SF-3). Phase 2 dự kiến một migration (khoá <code>system_setting</code>, thành phần phiên bản, cột
+    <code>fault_cluster.min_members</code>); <code>GET /faults</code> và <code>open_faults</code> sẽ đếm N + 1.</p>
+    <p>Files: <code>.ai/tasks/SURVEY-SEGMENT-OUTAGE.md</code>, <code>.ai/results/SURVEY-SEGMENT-OUTAGE-p1.md</code>,
+    <code>.ai/reviews/SURVEY-SEGMENT-OUTAGE-p1-by-codex.md</code>, tracking.html.
+    Commit: <code>docs(SURVEY-SEGMENT-OUTAGE): phase 1 survey with Codex and D-items</code>. Nhánh docs/SURVEY-SEGMENT-OUTAGE-p1, chưa push.</p>
+  </div>
   <div class="card" id="asset-segment-poles">
     <strong>ASSET-SEGMENT-POLES — phase 2, 09/11/2026</strong>
     <span class="tag t-done">Đã merge · #219 (09/11) · VPS d128e97 (10/11)</span>
