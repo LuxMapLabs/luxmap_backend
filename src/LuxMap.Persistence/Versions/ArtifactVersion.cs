@@ -42,6 +42,9 @@ public static class ArtifactComponents
     public const string CvModel = "cv_model";
     public const string FrameExtractor = "frame_extractor";
 
+    /// <summary>The rule that groups dark poles along a segment into one <c>segment_outage</c> (SF-3), as the code that ran it.</summary>
+    public const string ClusteringAlgorithm = "clustering_algorithm";
+
     /// <summary>The firmware of an IoT device in a cabinet, as its heartbeat states it (BE-34 D-4).</summary>
     public const string NodeFirmware = "node_firmware";
 
@@ -49,7 +52,7 @@ public static class ArtifactComponents
     public const string LuxModuleFirmware = "lux_module_firmware";
 
     public static readonly IReadOnlyList<string> All =
-        [ClockAlgorithm, AssociationAlgorithm, ClassificationAlgorithm, CvModel, FrameExtractor, NodeFirmware, LuxModuleFirmware];
+        [ClockAlgorithm, AssociationAlgorithm, ClassificationAlgorithm, CvModel, FrameExtractor, ClusteringAlgorithm, NodeFirmware, LuxModuleFirmware];
 
     /// <summary>The components a person may register; everything else is written by the server from the code it runs.</summary>
     public static readonly IReadOnlyList<string> Firmware = [NodeFirmware, LuxModuleFirmware];

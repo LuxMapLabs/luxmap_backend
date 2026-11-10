@@ -1622,6 +1622,10 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<int?>("MinMembers")
+                        .HasColumnType("integer")
+                        .HasColumnName("min_members");
+
                     b.Property<string>("SegmentId")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1636,7 +1640,10 @@ namespace LuxMap.Persistence.Migrations
                     b.HasIndex("SegmentId")
                         .HasDatabaseName("ix_fault_cluster_segment_id");
 
-                    b.ToTable("fault_cluster", (string)null);
+                    b.ToTable("fault_cluster", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_fault_cluster_min_members", "min_members IS NULL OR min_members >= 2");
+                        });
 
                     b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
                 });
@@ -6039,11 +6046,11 @@ namespace LuxMap.Persistence.Migrations
 
                     b.ToTable("system_setting", null, t =>
                         {
-                            t.HasCheckConstraint("ck_system_setting_key", "key IN ('dim_threshold_ratio', 'iot_offline_after_minutes')");
+                            t.HasCheckConstraint("ck_system_setting_key", "key IN ('dim_threshold_ratio', 'iot_offline_after_minutes', 'segment_outage_min_poles')");
 
                             t.HasCheckConstraint("ck_system_setting_updated_together", "(updated_at IS NULL) = (updated_by IS NULL)");
 
-                            t.HasCheckConstraint("ck_system_setting_value", "value <> 'NaN'::float8 AND value <> 'Infinity'::float8 AND value <> '-Infinity'::float8 AND CASE key WHEN 'dim_threshold_ratio' THEN value BETWEEN 0.5 AND 0.95 WHEN 'iot_offline_after_minutes' THEN value BETWEEN 5 AND 1440 AND value = trunc(value) ELSE false END");
+                            t.HasCheckConstraint("ck_system_setting_value", "value <> 'NaN'::float8 AND value <> 'Infinity'::float8 AND value <> '-Infinity'::float8 AND CASE key WHEN 'dim_threshold_ratio' THEN value BETWEEN 0.5 AND 0.95 WHEN 'iot_offline_after_minutes' THEN value BETWEEN 5 AND 1440 AND value = trunc(value) WHEN 'segment_outage_min_poles' THEN value BETWEEN 2 AND 10 AND value = trunc(value) ELSE false END");
                         });
                 });
 
@@ -6098,11 +6105,11 @@ namespace LuxMap.Persistence.Migrations
 
                     b.ToTable("system_setting_change", null, t =>
                         {
-                            t.HasCheckConstraint("ck_system_setting_change_new_value", "new_value <> 'NaN'::float8 AND new_value <> 'Infinity'::float8 AND new_value <> '-Infinity'::float8 AND CASE key WHEN 'dim_threshold_ratio' THEN new_value BETWEEN 0.5 AND 0.95 WHEN 'iot_offline_after_minutes' THEN new_value BETWEEN 5 AND 1440 AND new_value = trunc(new_value) ELSE false END");
+                            t.HasCheckConstraint("ck_system_setting_change_new_value", "new_value <> 'NaN'::float8 AND new_value <> 'Infinity'::float8 AND new_value <> '-Infinity'::float8 AND CASE key WHEN 'dim_threshold_ratio' THEN new_value BETWEEN 0.5 AND 0.95 WHEN 'iot_offline_after_minutes' THEN new_value BETWEEN 5 AND 1440 AND new_value = trunc(new_value) WHEN 'segment_outage_min_poles' THEN new_value BETWEEN 2 AND 10 AND new_value = trunc(new_value) ELSE false END");
 
                             t.HasCheckConstraint("ck_system_setting_change_note", "note IS NULL OR char_length(note) <= 500");
 
-                            t.HasCheckConstraint("ck_system_setting_change_old_value", "old_value <> 'NaN'::float8 AND old_value <> 'Infinity'::float8 AND old_value <> '-Infinity'::float8 AND CASE key WHEN 'dim_threshold_ratio' THEN old_value BETWEEN 0.5 AND 0.95 WHEN 'iot_offline_after_minutes' THEN old_value BETWEEN 5 AND 1440 AND old_value = trunc(old_value) ELSE false END");
+                            t.HasCheckConstraint("ck_system_setting_change_old_value", "old_value <> 'NaN'::float8 AND old_value <> 'Infinity'::float8 AND old_value <> '-Infinity'::float8 AND CASE key WHEN 'dim_threshold_ratio' THEN old_value BETWEEN 0.5 AND 0.95 WHEN 'iot_offline_after_minutes' THEN old_value BETWEEN 5 AND 1440 AND old_value = trunc(old_value) WHEN 'segment_outage_min_poles' THEN old_value BETWEEN 2 AND 10 AND old_value = trunc(old_value) ELSE false END");
                         });
                 });
 
@@ -6156,7 +6163,7 @@ namespace LuxMap.Persistence.Migrations
 
                     b.ToTable("artifact_version", null, t =>
                         {
-                            t.HasCheckConstraint("ck_artifact_version_component", "component IN ('clock_algorithm','association_algorithm','classification_algorithm','cv_model','frame_extractor','node_firmware','lux_module_firmware')");
+                            t.HasCheckConstraint("ck_artifact_version_component", "component IN ('clock_algorithm','association_algorithm','classification_algorithm','cv_model','frame_extractor','clustering_algorithm','node_firmware','lux_module_firmware')");
 
                             t.HasCheckConstraint("ck_artifact_version_hash", "length(version) > 0 AND ((artifact_hash IS NOT NULL AND artifact_hash ~ '^[0-9a-f]{64}$') OR (artifact_hash IS NULL AND component IN ('node_firmware','lux_module_firmware')))");
 

@@ -25,19 +25,22 @@ public sealed class SystemSettingsTests(AssetImportFixture factory)
     private const string Url = "/api/v1/admin/settings";
 
     [Fact]
-    public async Task The_list_has_both_settings_with_their_value_default_and_range()
+    public async Task The_list_has_every_setting_with_its_value_default_and_range()
     {
         var admin = await factory.SeededClientAsync("admin", "SEED_ADMIN_PASSWORD");
 
         var items = (await admin.GetFromJsonAsync<JsonElement>(Url)).GetProperty("items").EnumerateArray().ToArray();
 
-        Assert.Equal(["dim_threshold_ratio", "iot_offline_after_minutes"], items.Select(i => i.GetProperty("key").GetString()));
+        Assert.Equal(["dim_threshold_ratio", "iot_offline_after_minutes", "segment_outage_min_poles"], items.Select(i => i.GetProperty("key").GetString()));
         var dim = items[0];
         Assert.Equal((0.8, 0.5, 0.95, "ratio"), (dim.GetProperty("default_value").GetDouble(), dim.GetProperty("min").GetDouble(),
             dim.GetProperty("max").GetDouble(), dim.GetProperty("unit").GetString()));
         var offline = items[1];
         Assert.Equal((60d, 5d, 1440d, "minutes"), (offline.GetProperty("default_value").GetDouble(), offline.GetProperty("min").GetDouble(),
             offline.GetProperty("max").GetDouble(), offline.GetProperty("unit").GetString()));
+        var outage = items[2];
+        Assert.Equal((3d, 2d, 10d, "poles"), (outage.GetProperty("default_value").GetDouble(), outage.GetProperty("min").GetDouble(),
+            outage.GetProperty("max").GetDouble(), outage.GetProperty("unit").GetString()));
         Assert.All(items, i => Assert.True(i.TryGetProperty("updated_at", out _) && i.TryGetProperty("updated_by", out _)));
     }
 

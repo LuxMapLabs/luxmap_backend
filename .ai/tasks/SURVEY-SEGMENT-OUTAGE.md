@@ -1,10 +1,10 @@
 ---
 ticket: SURVEY-SEGMENT-OUTAGE
 title: Sinh sự cố cấp đoạn (`segment_outage`) khi duyệt sweep — SF-3
-status: ready
-phase: 1
+status: done
+phase: 2
 owner: claude (viết) · codex `-p river` (khảo sát độc lập + review)
-branch: docs/SURVEY-SEGMENT-OUTAGE-p1
+branch: feat/SURVEY-segment-outage
 contract_refs:
   - "docs/contract-drift.md mục SRS-FLOW, dòng SF-3 (chốt 25/10/2026)"
   - "Contract §2.3 `has_active_segment_fault`, §2.4 lọc `cluster_id`"

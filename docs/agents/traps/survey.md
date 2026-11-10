@@ -176,6 +176,29 @@ hề được kiểm (`A_pole_with_only_not_observed_history_cannot_be_deleted`)
 - Shape HTTP kiểm bằng stub classifier; thứ tự lớp kiểm riêng bằng JPEG fixture với model thật.
   Không rẽ nhánh assert theo output model thật. Drift AI-DAYNIGHT là nền tạm tới FW.
 
+## SURVEY-SEGMENT-OUTAGE — sự cố cấp đoạn khi duyệt sweep (10/11/2026, drift SEG-OUT-1)
+
+- **Chuỗi đọc từ trạng thái ĐÃ CÔNG BỐ, không từ danh sách `faults` của `Publish`.** Danh sách đó chỉ có cột `StageAsync == true`; dựng chuỗi
+  từ nó sẽ chẻ đôi một đoạn tối tại cột mà sweep mới hơn đã công bố. Vì vậy `Publish` công bố trạng thái của **mọi xã trước**, rồi mới
+  `RaiseSegmentOutages`, rồi mới sinh sự cố bóng — đừng đưa vòng sinh sự cố bóng trở lại trong vòng lặp theo xã.
+- **Thứ tự chỉ lấy từ `gis_snapshot` (`segment_id`, `chainage_m`).** Không `ORDER BY` ID, không đọc `road_segment.geom` / `pole.geom` hiện tại,
+  không dùng `position` của `GET /work-orders/{id}/poles` (tính lúc đọc). `SegmentOutageRules` là hàm thuần để gom lại được từ dữ liệu đã lưu
+  — đừng cho nó đọc DB.
+- **`unknown` / không có trạng thái CẮT chuỗi.** Bỏ qua (coi như trong suốt) là dùng "không biết" làm bằng chứng mất điện.
+- **Cụm ghi TRƯỚC sự cố bóng**, ID sinh trước bằng `NewId(PrefixedIds.FaultCluster)`: `fault → fault_cluster` không có navigation nên EF không
+  truyền được ID sinh ở DB. Cụm + dòng cấp đoạn đi **một** `SaveChanges` với **một** `AuditEvent` (`FaultCluster` không `IAudited`; đừng đổi —
+  thêm `AuditEntityType` là thêm CHECK + migration).
+- **Khoá: `work_order` → `survey_sweep` → `road_segment` (`FOR NO KEY UPDATE`, thứ tự ordinal) → `pole` → `fault` (`FaultLocks`).** Tuyến trước
+  cột là thứ tự của `AssetCrudService.UpdateSegmentAsync`; đảo lại là deadlock. `FOR UPDATE` trên tuyến sẽ chặn cả việc thêm cột (FK key-share).
+  Sự cố mở được khoá **một lần, một tập** (mọi `segment_outage` của các tuyến có chuỗi + mọi sự cố trên cột thành viên) trước khi đọc cụm đang mở:
+  duyệt sự cố (`FaultReviewService`) cũng khoá dòng `fault`, và khoá từng phần theo từng chuỗi sẽ phá thứ tự `fault_id`. Chưa có test cho cuộc đua này.
+- **Phiên bản và N ghi lúc sinh:** `clustering_model_version` = hash assembly Survey (`SurveyProcessor.AssemblyHash`), đăng ký thành phần
+  `clustering_algorithm`; `min_members` = setting lúc đó. `VersionedResultColumnTests` xanh cả khi ghi sai giá trị — giá trị được canh ở
+  `SegmentOutagePublicationTests`.
+- **Khoá `system_setting` mới = sửa `SystemSettingKeys.All` + migration seed dòng**: `SystemSettingValues.ReadAsync` ném khi thiếu dòng, và danh
+  sách khoá nằm trong bốn CHECK. `SystemSettingsTests` giữ danh sách khoá dạng literal.
+- Test dựng chuỗi JSON có số thực phải qua `JsonSerializer`, không nội suy chuỗi (máy dùng dấu phẩy thập phân sinh JSON hỏng).
+
 ## POLE-VIDEO PV-b — lấy mẫu frame cho clip một đèn (04/11/2026, nền tạm theo D-4)
 
 - **Port `IClipFrameSampler` ở `LuxMap.Shared.Media`, Survey hiện thực** (`FfmpegClipFrameSampler`): `WorkOrders` không tham chiếu được Survey

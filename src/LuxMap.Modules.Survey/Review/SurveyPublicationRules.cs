@@ -10,7 +10,10 @@ public sealed class SurveyReviewOptions
     public int BaselineMinimumMembers { get; set; } = 3;
     public Severity LampOutSeverity { get; set; } = Severity.Medium;
     public Severity LampDimSeverity { get; set; } = Severity.Low;
-    public bool IsValid() => BaselineMinimumMembers > 0
+
+    /// <summary>SF-3: a <c>segment_outage</c> has no single pole, so its severity is one value and takes no sensitive-POI step.</summary>
+    public Severity SegmentOutageSeverity { get; set; } = Severity.High;
+    public bool IsValid() => BaselineMinimumMembers > 0 && Enum.IsDefined(SegmentOutageSeverity)
         && LampOutSeverity is Severity.Low or Severity.Medium or Severity.High
         && LampDimSeverity is Severity.Low or Severity.Medium or Severity.High;
 }

@@ -53,5 +53,14 @@ public class FaultCluster : ICommuneScoped
     /// </remarks>
     public string? ClusteringModelVersion { get; set; }
 
+    /// <summary>
+    /// The <c>segment_outage_min_poles</c> setting AS IT WAS when this cluster was raised (SF-3).
+    /// </summary>
+    /// <remarks>
+    /// The setting can change afterwards; without the value used, the grouping cannot be re-derived from the run. Null only
+    /// on rows older than the column.
+    /// </remarks>
+    public int? MinMembers { get; set; }
+
     public DateTime CreatedAt { get; set; }
 }
