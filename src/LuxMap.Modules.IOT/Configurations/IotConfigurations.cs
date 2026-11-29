@@ -67,7 +67,7 @@ public sealed class IotNodeFirmwareConfiguration : IEntityTypeConfiguration<IotN
         builder.Property(change => change.NodeId).HasColumnType("text");
 
         // The device and its commune together, like feeder_control: a history row cannot name a commune its device is not in.
-        builder.HasOne<IotNode>().WithMany()
+        builder.HasOne<IotNodeIdentity>().WithMany()
             .HasForeignKey(change => new { change.NodeId, change.CommuneId })
             .HasPrincipalKey(node => new { node.NodeId, node.CommuneId })
             .OnDelete(DeleteBehavior.Restrict);

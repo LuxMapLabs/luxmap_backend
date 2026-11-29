@@ -61,7 +61,7 @@ public sealed partial class IotDiagnosticsService
         var bindings = await registry.FeederTelemetryBindingsAsync(feederId, ct);
         if (bindings.Count == 0) return PagedResult<IotFeederArchivedSample>.Empty(page);
 
-        var settings = await registry.ReadAsync([], ct);
+        var settings = await registry.ReadHistoryOptionsAsync(ct);
         Uri ResolveOrigin(FeederTelemetryBinding binding)
         {
             var address = settings.Servers.TryGetValue(binding.ServerId, out var server) ? server.BaseUrl

@@ -248,6 +248,9 @@ public sealed partial class IotDiagnosticsService(
     public async Task<IotGatewayCredential> IssueGatewayCredentialAsync(string serverId, string gatewayId,
         string? key, CancellationToken ct)
     {
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(ct) : null;
+        await registry.LockServerAsync(serverId.ToLowerInvariant(), ct);
         gatewayId = await CanonicalGatewayAsync(serverId, gatewayId, ct);
         if (!ValidMqttId(gatewayId))
             throw new LuxMapException(ErrorCodes.ValidationFailed, HttpStatusCode.BadRequest, "Gateway ID không hợp lệ.");
@@ -268,6 +271,7 @@ public sealed partial class IotDiagnosticsService(
             if (credential is null || credential.ClientId != gatewayId || credential.Username != gatewayId ||
                 credential.Password is not { Length: 64 } || credential.NodeIds is null || credential.NodeIds.Any(id => !ValidMqttId(id)))
                 throw Unavailable("IoT Bridge trả thông tin xác thực không hợp lệ.");
+            if (transaction is not null) await transaction.CommitAsync(ct);
             return credential with { ServerId = gatewayId };
         }
         catch (Exception ex) when (IsSourceFailure(ex, ct))
@@ -613,12 +617,13 @@ public sealed partial class IotDiagnosticsService(
     public async Task<PagedResult<IotCommandHistoryItem>> CommandHistoryAsync(
         string nodeId, PageRequest page, CancellationToken ct)
     {
-        await RequireNodeAsync(nodeId, ct);
+        if (!await db.Set<IotNodeIdentity>().AnyAsync(n => n.NodeId == nodeId, ct))
+            throw new LuxMapException(ErrorCodes.AssetNotFound, HttpStatusCode.NotFound, "Không tìm thấy lịch sử thiết bị IoT trong phạm vi.");
         var automatic = await ReadAutoHistoryAsync(nodeId, ct);
         var history = await registry.ReadCommandHistoryAsync(nodeId, page, ct, automatic);
         if (history.Items.Count == 0) return history;
 
-        var settings = await registry.ReadAsync([], ct);
+        var settings = await registry.ReadHistoryOptionsAsync(ct);
         Uri ResolveBridge(IotCommandHistoryItem item)
         {
             var address = settings.Servers.TryGetValue(item.ServerId, out var server) ? server.BaseUrl

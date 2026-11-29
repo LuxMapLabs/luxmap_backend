@@ -86,7 +86,7 @@ public sealed class LightingCommandConfiguration : IEntityTypeConfiguration<Ligh
         builder.HasOne<LightingRequest>().WithMany().HasForeignKey(command => command.RequestId).OnDelete(DeleteBehavior.Restrict);
 
         // Both identity keys carry commune_id: a command can only name a device and a feeder of its own commune.
-        builder.HasOne<IotNode>().WithMany()
+        builder.HasOne<IotNodeIdentity>().WithMany()
             .HasForeignKey(command => new { command.NodeId, command.CommuneId })
             .HasPrincipalKey(node => new { node.NodeId, node.CommuneId })
             .OnDelete(DeleteBehavior.Restrict);

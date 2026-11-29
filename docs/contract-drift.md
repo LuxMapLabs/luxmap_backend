@@ -1,5 +1,11 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## IOT-HARD-DELETE-1 — xóa hồ sơ, giữ lịch sử (29/11/2026)
+
+Người dùng chốt trong phiên 29/11/2026, SELF-SIGNED, chờ maintainer review. Thay hành vi xóa mềm trước đây của `DELETE /api/v1/iot/nodes/{nodeId}` bằng xóa vật lý hồ sơ `iot_node` và nguồn đang gán; giữ lịch sử điện, lệnh, lỗi, firmware và audit. Quyền node giữ ManageAssets, kiểm phạm vi xã. Giữ mã node/xã trong `iot_node_identity` riêng để các khóa ngoại lịch sử vẫn kiểm cùng xã; bảng này không phải thiết bị đang hoạt động và không có credential. ID node đã xóa không được tái sử dụng. Lịch sử lệnh của node đã xóa vẫn đọc bằng mã cũ và cùng quyền/phạm vi; điện/lỗi vẫn đọc theo feeder. `DELETE .../nodes/{nodeId}/feeder` giữ nguyên là gỡ feeder, không xóa hồ sơ.
+
+Thêm `DELETE /api/v1/iot/servers/{serverId}` (ManageSettings, chỉ system_admin, body none). Có node còn gắn server (kể cả đã gỡ feeder): 409 ASSET_IN_USE, không thu hồi key hoặc xóa. Không còn node gắn server: thu hồi MQTT key tại Bridge rồi xóa bản ghi server, trả 204. Bridge không xác nhận: 503 và giữ bản ghi server. Lưu origin Bridge trong audit để đọc lịch sử sau khi server bị xóa; không xóa SQLite/telemetry trên Bridge. ID server đã xóa không tái sử dụng. Server khai báo tĩnh trong cấu hình triển khai trả 409 để tránh tự xuất hiện lại; cần chuyển khỏi cấu hình tĩnh trước. Node/server không tồn tại trả 404. Chống đua đăng ký/chuyển nguồn với xóa server bằng khóa transaction chung theo server_id.
+
 ## IOT-NODE-FEEDER-UNLINK-ADMIN-1 — quyền gỡ feeder (29/11/2026)
 
 Khi Admin thu hồi nguồn đã lưu, server có thể đã đổi xã sau lần gán ban đầu. Cho phép gỡ và khôi phục bù liên kết cũ theo server_id/device_id đã lưu của node. Vẫn yêu cầu node và server tồn tại, địa chỉ Bridge được allowlist, khóa provisioning và kiểm tra chủ binding tại Bridge. Đăng ký hoặc chuyển nguồn vẫn yêu cầu server và node cùng xã.
