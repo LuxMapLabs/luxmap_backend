@@ -213,9 +213,9 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         var movedDetails = await manager.GetFromJsonAsync<JsonElement>($"/api/v1/iot/nodes/{node}");
         Assert.Equal(second, movedDetails.GetProperty("server_id").GetString());
         var unlinkPath = $"/api/v1/iot/nodes/{node}/feeder";
-        Assert.Equal(HttpStatusCode.Forbidden, (await admin.DeleteAsync(unlinkPath)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await foreign.DeleteAsync(unlinkPath)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await manager.DeleteAsync(unlinkPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.DeleteAsync(unlinkPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await foreign.DeleteAsync(unlinkPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(unlinkPath)).StatusCode);
         Assert.Empty(bridge.Devices[second]);
         Assert.Equal(HttpStatusCode.NotFound, (await manager.GetAsync($"/api/v1/iot/nodes/{node}")).StatusCode);
         var mounted = await manager.GetFromJsonAsync<JsonElement>($"/api/v1/assets/iot-nodes/{node}");
@@ -223,7 +223,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         var removedSource = await fixture.QueryAsync(db => db.Set<IotSourceRegistration>().SingleAsync(s => s.NodeId == node));
         Assert.NotNull(removedSource.DetachedAt);
         var auditBeforeRetry = await fixture.QueryAsync(db => db.Set<IotRegistrationAudit>().CountAsync(a => a.NodeId == node));
-        Assert.Equal(HttpStatusCode.NoContent, (await manager.DeleteAsync(unlinkPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(unlinkPath)).StatusCode);
         Assert.Equal(auditBeforeRetry, await fixture.QueryAsync(db => db.Set<IotRegistrationAudit>().CountAsync(a => a.NodeId == node)));
         // Persisted removal must suppress an old appsettings source even though the node stays mounted.
         var legacySettings = new IotOptions { Nodes = new() { [node!] = new NodeProfile {

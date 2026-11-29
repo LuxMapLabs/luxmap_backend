@@ -29,7 +29,7 @@ key và tuyến của chính nó. Một gateway hỗ trợ tối đa 32 device_i
 | POST /api/v1/iot/nodes | Bỏ gateway_id trong request/response; tự gán ACL theo server_id | ManageSettings |
 | GET /api/v1/iot/nodes/{nodeId} | Đọc cấu hình nguồn và ba chỉ số danh định; không gọi Bridge | ReadNetwork, lọc xã |
 | PUT /api/v1/iot/nodes/{nodeId} | Chuyển nguồn giữa server cùng Bridge và cùng xã: kiểm tra chủ hiện tại rồi chuyển ACL | ManageAssets (Manager), lọc xã |
-| DELETE /api/v1/iot/nodes/{nodeId}/feeder | Mới: gỡ khỏi feeder, giữ node trong tủ và giữ lịch sử | ManageAssets, lọc xã |
+| DELETE /api/v1/iot/nodes/{nodeId}/feeder | Mới: gỡ khỏi feeder, giữ node trong tủ và giữ lịch sử | ManageSettings, chỉ system_admin |
 | DELETE /api/v1/iot/nodes/{nodeId} | Gỡ quyền gửi MQTT của thiết bị khỏi gateway; giữ node và lịch sử | ManageAssets, lọc xã |
 
 Các API command, command/history, electrical, lịch sử điện theo feeder và diagnostics không đổi URL/JSON.
@@ -198,7 +198,7 @@ relay_no, pole_id, cờ hiệu chuẩn/số bóng hoặc các ngưỡng nội b�
 Tủ hiện tại giữ nguyên; feeder phải thuộc tủ đó. Nếu node đã rời tủ, BE lấy tủ từ feeder mới cùng xã.
 
 DELETE https://luxmap.com.vn/api/v1/iot/nodes/NODE-004/feeder dùng Body none.
-Manager cùng xã gọi; 204 kể cả gọi lại. Chỉ gỡ nguồn đo, binding relay/MQTT và chặn điều khiển qua nguồn đã gỡ;
+Admin hệ thống gọi; 204 kể cả gọi lại. Chỉ gỡ nguồn đo, binding relay/MQTT và chặn điều khiển qua nguồn đã gỡ;
 node vẫn trong tủ, lịch sử lệnh/điện/lỗi không mất. Dùng PUT trên để gắn lại.
 Thao tác gỡ không gửi ON/OFF vật lý; muốn đèn OFF thì gửi lệnh và kiểm ACK trước khi gỡ.
 Node chưa gán feeder có trạng thái nguồn unconfigured. DELETE /nodes/NODE-004 vẫn gỡ cả khỏi tủ như trước.
