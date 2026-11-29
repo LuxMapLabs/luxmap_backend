@@ -457,3 +457,5 @@ Inspection IoT với fault_absent; fault_present -> confirmed, inconclusive gi�
 GET lịch sử diagnostics theo feeder thêm fault_id/fault_status nullable; status vẫn
 active/resolved/interrupted, độc lập tiến độ công việc. FE không cần mở lại lỗi đã
 phục hồi để tạo Inspection. Xem docs/IOT-DIAGNOSTICS.md phần vòng đời và dữ liệu cũ.
+
+Thông tin liên kết node (29/11/2026): GET /api/v1/iot/nodes có items[].feeder_id (null nếu chưa gán hoặc đã gỡ nguồn). GET /api/v1/iot/nodes/{nodeId} có cabinet_id từ hồ sơ node. Các liên kết lấy từ DB, kể cả khi Bridge offline; không đổi quyền đọc hoặc phân trang.

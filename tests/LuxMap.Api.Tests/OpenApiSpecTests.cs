@@ -129,6 +129,8 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
     [Fact]
     public void Iot_node_update_has_seven_fields_and_feeder_unlink_has_no_body()
     {
+        Assert.True(Schema("IotNodeStatus").GetProperty("properties").TryGetProperty("feeder_id", out _));
+        Assert.True(Schema("IotNodeSourceDetails").GetProperty("properties").TryGetProperty("cabinet_id", out _));
         var fields = Schema("UpdateNodeRequest").GetProperty("properties").EnumerateObject()
             .Select(p => p.Name).Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(new[] { "device_id", "feeder_id", "nominal_current_ma", "nominal_power_mw",
