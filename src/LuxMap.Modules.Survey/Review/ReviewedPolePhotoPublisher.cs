@@ -67,14 +67,9 @@ public sealed class ReviewedPolePhotoPublisher(LuxMapDbContext db, IAuditTrail a
 
         var raised = input.EffectiveCvState == "off" ? FaultType.LampOut
             : luxDecides && status == FixtureStatus.Dim ? FaultType.LampDim : (FaultType?)null;
-        var open = FaultStatusSets.Open.ToArray();
-        if (raised is { } type && !await db.Set<Fault>().AnyAsync(f => f.PoleId == pole.PoleId
-            && open.Contains(f.FaultStatus) && (f.OverrideFaultType == type
-                || f.OverrideFaultType == null && f.FaultType == type), ct))
+        if (raised is { } type && !await LampFaults.HasOpenAsync(db, pole.PoleId, type, ct))
         {
-            // Trusted registry SQL only; never constructed from request input.
-            var nextIdSql = $"SELECT {PrefixedIds.Fault.DefaultValueSql} AS \"Value\"";
-            var id = await db.Database.SqlQueryRaw<string>(nextIdSql).SingleAsync(ct);
+            var id = await LampFaults.NextIdAsync(db, ct);
             var fault = new Fault
             {
                 FaultId = id, PoleId = pole.PoleId, CommuneId = pole.CommuneId, SegmentId = pole.SegmentId,

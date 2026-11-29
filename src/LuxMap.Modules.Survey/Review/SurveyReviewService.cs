@@ -291,18 +291,12 @@ public sealed class SurveyReviewService(LuxMapDbContext db, ICurrentActorAccesso
                 sweep.SweepId, AuditAction.Completed, null,
                 new { run.RunId, pole_ids = commune.Select(c => c.PoleId).ToArray(), settings.BaselineMinimumMembers }));
             await db.SaveChangesAsync(ct);
-            // EF cannot translate `override ?? fault_type` on text-stored enums, nor Contains on a set:
-            // two branches over the effective type, and the open set (still FaultStatusSets.Open) as an array.
-            var open = FaultStatusSets.Open.ToArray();
             foreach (var (choice, type) in faults)
             {
                 var o = choice.Observation;
-                FaultType? overridden = type;
-                if (await db.Set<Fault>().AnyAsync(f => f.PoleId == o.PoleId && open.Contains(f.FaultStatus)
-                    && (f.OverrideFaultType == overridden || (f.OverrideFaultType == null && f.FaultType == type)), ct)) continue;
+                if (await LampFaults.HasOpenAsync(db, o.PoleId, type, ct)) continue;
                 if (modelVersion is null) throw Error("SURVEY_MODEL_MISSING", HttpStatusCode.Conflict);
-                var sql = $"SELECT {PrefixedIds.Fault.DefaultValueSql} AS \"Value\"";
-                var faultId = await db.Database.SqlQueryRaw<string>(sql).SingleAsync(ct);
+                var faultId = await LampFaults.NextIdAsync(db, ct);
                 var pole = poles[o.PoleId];
                 var fault = new Fault { FaultId = faultId, PoleId = o.PoleId, CommuneId = o.CommuneId, SegmentId = pole.SegmentId,
                     FaultType = type, FaultStatus = FaultStatus.Detected, SourceChannel = SourceChannel.Cv,
