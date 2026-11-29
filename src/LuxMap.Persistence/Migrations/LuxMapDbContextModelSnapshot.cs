@@ -1961,6 +1961,39 @@ namespace LuxMap.Persistence.Migrations
                     b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
                 });
 
+            modelBuilder.Entity("LuxMap.Modules.IOT.Entities.IotNodeIdentity", b =>
+                {
+                    b.Property<string>("NodeId")
+                        .HasColumnType("text")
+                        .HasColumnName("node_id");
+
+                    b.Property<string>("CommuneId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("commune_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.HasKey("NodeId")
+                        .HasName("pk_iot_node_identity");
+
+                    b.HasAlternateKey("NodeId", "CommuneId")
+                        .HasName("ak_iot_node_identity_node_id_commune_id");
+
+                    b.HasIndex("CommuneId")
+                        .HasDatabaseName("ix_iot_node_identity_commune_id");
+
+                    b.ToTable("iot_node_identity", (string)null);
+
+                    b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
+                });
+
             modelBuilder.Entity("LuxMap.Modules.IOT.IotRegistrationAudit", b =>
                 {
                     b.Property<long>("Id")
@@ -6289,12 +6322,12 @@ namespace LuxMap.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_fault_road_segment_segment_id");
 
-                    b.HasOne("LuxMap.Modules.IOT.Entities.IotNode", null)
+                    b.HasOne("LuxMap.Modules.IOT.Entities.IotNodeIdentity", null)
                         .WithMany()
                         .HasForeignKey("OriginNodeId", "CommuneId")
                         .HasPrincipalKey("NodeId", "CommuneId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_fault_iot_node_origin_node_id_commune_id");
+                        .HasConstraintName("fk_fault_iot_node_identity_origin_node_id_commune_id");
 
                     b.HasOne("LuxMap.Modules.Survey.Entities.PoleObservation", null)
                         .WithMany()
@@ -6428,13 +6461,23 @@ namespace LuxMap.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_iot_node_firmware_artifact_version_firmware_version_id");
 
-                    b.HasOne("LuxMap.Modules.IOT.Entities.IotNode", null)
+                    b.HasOne("LuxMap.Modules.IOT.Entities.IotNodeIdentity", null)
                         .WithMany()
                         .HasForeignKey("NodeId", "CommuneId")
                         .HasPrincipalKey("NodeId", "CommuneId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_iot_node_firmware_iot_node_node_id_commune_id");
+                        .HasConstraintName("fk_iot_node_firmware_iot_node_identity_node_id_commune_id");
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.IOT.Entities.IotNodeIdentity", b =>
+                {
+                    b.HasOne("LuxMap.Persistence.AdministrativeUnit", null)
+                        .WithMany()
+                        .HasForeignKey("CommuneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_iot_node_identity_administrative_unit_commune_id");
                 });
 
             modelBuilder.Entity("LuxMap.Modules.IOT.IotServerRegistration", b =>
@@ -6480,13 +6523,13 @@ namespace LuxMap.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_lighting_command_feeder_feeder_id_commune_id");
 
-                    b.HasOne("LuxMap.Modules.IOT.Entities.IotNode", null)
+                    b.HasOne("LuxMap.Modules.IOT.Entities.IotNodeIdentity", null)
                         .WithMany()
                         .HasForeignKey("NodeId", "CommuneId")
                         .HasPrincipalKey("NodeId", "CommuneId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_lighting_command_iot_node_node_id_commune_id");
+                        .HasConstraintName("fk_lighting_command_iot_node_identity_node_id_commune_id");
                 });
 
             modelBuilder.Entity("LuxMap.Modules.IOT.Lighting.LightingRequest", b =>

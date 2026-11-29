@@ -124,6 +124,13 @@ public sealed class IotRegistrationStore(
 
     internal async Task RegisterServerAsync(string id, Uri uri, string? communeId, IotLocation? location, double radiusKm, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockServerAsync(id, ct);
+        // IDs remain reserved by their history, so reusing one cannot redirect old measurements to a new Bridge.
+        if (await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS (SELECT 1 FROM iot_registration_audit
+                WHERE server_id = {id} AND details ->> 'action' = 'server_deleted') AS "Value"
+            """).SingleAsync(ct)) throw Conflict();
         if (options.Value.Servers.Keys.Contains(id, StringComparer.OrdinalIgnoreCase))
             throw Conflict();
         var origin = uri.GetLeftPart(UriPartial.Authority);
@@ -134,6 +141,59 @@ public sealed class IotRegistrationStore(
         });
         RecordRegistration(id, null, JsonSerializer.Serialize(new { base_url = origin, commune_id = communeId, location, radius_km = radiusKm }, LuxMapJsonOptions.Default));
         await SaveAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    internal Task LockServerAsync(string serverId, CancellationToken ct)
+        => db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"iot-server/" + serverId}, 0))", ct);
+
+    internal async Task DeleteServerAsync(string serverId, Func<CancellationToken, Task> revoke, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockServerAsync(serverId, ct);
+        if (options.Value.Servers.Keys.Contains(serverId, StringComparer.OrdinalIgnoreCase))
+            throw StaticSource(); // A config-only server must not reappear after deleting its DB override.
+        var server = await db.Set<IotServerRegistration>().SingleOrDefaultAsync(s => s.ServerId == serverId, ct);
+        if (server is null)
+            throw new LuxMapException(ErrorCodes.AssetNotFound, HttpStatusCode.NotFound, "Không tìm thấy IoT server đã đăng ký trong DB.");
+        var configuredIds = options.Value.Nodes.Where(p =>
+            string.Equals(p.Value.ServerId, serverId, StringComparison.OrdinalIgnoreCase)).Select(p => p.Key).ToArray();
+        // A feeder-only detach retains the node's server association for reattachment.
+        // Do not strand that node by deleting its server; historical audit rows alone do not block deletion.
+        var inUse = await db.Set<IotSourceRegistration>().AnyAsync(s => s.ServerId == serverId, ct)
+            || await db.Set<IotNode>().AnyAsync(n => configuredIds.Contains(n.NodeId) &&
+                !db.Set<IotSourceRegistration>().Any(s => s.NodeId == n.NodeId), ct);
+        if (inUse)
+            throw new LuxMapException(ErrorCodes.AssetInUse, HttpStatusCode.Conflict,
+                "IoT server còn node đang sử dụng; hãy xóa hoặc chuyển các node trước.",
+                new Dictionary<string, object?> { ["server_id"] = serverId });
+        await revoke(ct);
+        RecordRegistration(serverId, null, JsonSerializer.Serialize(new {
+            action = "server_deleted", base_url = server.BaseUrl, commune_id = server.CommuneId,
+        }, LuxMapJsonOptions.Default));
+        db.Remove(server);
+        await SaveAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    // Historical origins never participate in node lists, registrations or control authorization.
+    internal async Task<IotOptions> ReadHistoryOptionsAsync(CancellationToken ct)
+    {
+        var settings = await ReadAsync([], ct);
+        var rows = await db.Database.SqlQuery<HistoricalServer>($"""
+            SELECT DISTINCT ON (server_id) server_id, details ->> 'base_url' AS base_url
+            FROM iot_registration_audit WHERE details ->> 'action' = 'server_deleted'
+            ORDER BY server_id, created_at DESC, id DESC
+            """).ToListAsync(ct);
+        foreach (var row in rows)
+            settings.Servers.TryAdd(row.ServerId, new(row.BaseUrl));
+        return settings;
+    }
+
+    private sealed class HistoricalServer
+    {
+        [Column("server_id")] public required string ServerId { get; init; }
+        [Column("base_url")] public required string BaseUrl { get; init; }
     }
 
     internal async Task UpdateServerLocationAsync(string id, string communeId, IotLocation location, double radiusKm, CancellationToken ct)
@@ -231,6 +291,7 @@ public sealed class IotRegistrationStore(
         FeederControllerBinding.RequireCompatible(profile.FeederId, nodeId, controller);
 
         var id = profile.ServerId!.ToLowerInvariant();
+        await LockServerAsync(id, ct);
         var settings = await ReadAsync([nodeId], ct);
         if (!settings.Servers.TryGetValue(id, out var server))
             throw new LuxMapException(ErrorCodes.AssetNotFound, HttpStatusCode.NotFound, "IoT server chưa được đăng ký.");
@@ -279,11 +340,12 @@ public sealed class IotRegistrationStore(
     }
 
     internal async Task DetachNodeAsync(string nodeId, LightingCommandService lighting, CancellationToken ct,
-        Func<string, NodeProfile, CancellationToken, Task>? detachRoute = null, bool detachCabinet = true)
+        Func<string, NodeProfile, CancellationToken, Task>? detachRoute = null, bool detachCabinet = true,
+        bool deleteNode = false)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var node = await lighting.LockDeviceAsync(nodeId, ct);
-        if (node.CabinetId is null) return;
+        if (node.CabinetId is null && !deleteNode) return;
 
         var row = await db.Set<IotSourceRegistration>().SingleOrDefaultAsync(source => source.NodeId == nodeId, ct);
         if (row is null && options.Value.Nodes.TryGetValue(nodeId, out var configured))
@@ -294,7 +356,7 @@ public sealed class IotRegistrationStore(
         }
         if (row is not null) await AuditLegacyFeederBindingAsync(node, row, ct);
         var relays = await db.Set<FeederControl>().Where(control => control.NodeId == nodeId).ToListAsync(ct);
-        if (!detachCabinet && (row is null || row.DetachedAt is not null) && relays.Count == 0) return;
+        if (!deleteNode && !detachCabinet && (row is null || row.DetachedAt is not null) && relays.Count == 0) return;
         var now = UtcMicrosecondClock.UtcNow();
         await lighting.ExpireStaleAsync([nodeId], now, ct);
         await lighting.SupersedeRelayAsync(nodeId, null, AuditActorKind.User, now, ct);
@@ -305,16 +367,18 @@ public sealed class IotRegistrationStore(
             await SaveAsync(ct);
         }
 
-        if (row is not null && detachRoute is not null)
+        if (row is { DetachedAt: null } && detachRoute is not null)
             await detachRoute(node.CommuneId, JsonSerializer.Deserialize<NodeProfile>(row.Profile, LuxMapJsonOptions.Default)!, ct);
         if (row is not null) row.DetachedAt = now;
         await IotDiagnosticHistory.InterruptNodeAsync(db, nodeId, now, ct);
         RecordRegistration(row?.ServerId ?? "default", nodeId, JsonSerializer.Serialize(new
         {
-            action = detachCabinet ? "node_detached" : "source_removed", cabinet_id = node.CabinetId, device_id = row?.DeviceId,
+            action = deleteNode ? "node_deleted" : detachCabinet ? "node_detached" : "source_removed",
+            cabinet_id = node.CabinetId, commune_id = node.CommuneId, device_id = row?.DeviceId,
         }, LuxMapJsonOptions.Default));
         if (detachCabinet) node.CabinetId = null;
         node.UpdatedAt = now;
+        if (deleteNode) db.Remove(node);
         await SaveAsync(ct);
         await transaction.CommitAsync(ct);
     }
@@ -361,7 +425,7 @@ public sealed class IotRegistrationStore(
                        coalesce((event.details ->> 'effective_from')::timestamptz, event.created_at) AS assigned_at
                 FROM iot_registration_audit event JOIN owners USING (node_id)
                 WHERE (event.details ? 'feeder_id' AND event.details ? 'nominal_voltage')
-                    OR event.details ->> 'action' IN ('node_detached', 'source_removed')
+                    OR event.details ->> 'action' IN ('node_detached', 'source_removed', 'node_deleted')
             ),
             timeline AS (
                 SELECT *, lead(assigned_at) OVER (PARTITION BY node_id ORDER BY assigned_at, id) AS until
@@ -471,7 +535,7 @@ public sealed class IotRegistrationStore(
             FROM jsonb_array_elements({sensorJson}::jsonb) AS entry
             WHERE entry ->> 'node_id' = {nodeId}
             """)
-            .Where(row => db.Set<IotNode>().Any(node => node.NodeId == row.NodeId));
+            .Where(row => db.Set<IotNodeIdentity>().Any(node => node.NodeId == row.NodeId));
 
         var total = await requests.CountAsync(ct);
         if (((long)page.Page - 1) * page.PageSize >= total)
@@ -493,7 +557,7 @@ public sealed class IotRegistrationStore(
 
     internal async Task<IReadOnlyList<AutoHistoryBinding>> AutoHistoryBindingsAsync(string nodeId, CancellationToken ct)
     {
-        var node = await db.Set<IotNode>().AsNoTracking().SingleAsync(n => n.NodeId == nodeId, ct);
+        var node = await db.Set<IotNodeIdentity>().AsNoTracking().SingleAsync(n => n.NodeId == nodeId, ct);
         var rows = await db.Database.SqlQuery<AutoHistoryBinding>($"""
             WITH changes AS (
                 SELECT id, server_id, details ->> 'device_id' AS device_id,
@@ -501,7 +565,7 @@ public sealed class IotRegistrationStore(
                        coalesce((details ->> 'effective_from')::timestamptz, created_at) AS assigned_at
                 FROM iot_registration_audit WHERE node_id = {nodeId}
                   AND ((details ? 'nominal_voltage' AND details ? 'feeder_id')
-                    OR details ->> 'action' IN ('node_detached', 'source_removed'))
+                    OR details ->> 'action' IN ('node_detached', 'source_removed', 'node_deleted'))
             ), timeline AS (
                 SELECT *, lead(assigned_at) OVER (ORDER BY assigned_at, id) AS until FROM changes
             )

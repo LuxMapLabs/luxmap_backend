@@ -55,6 +55,23 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
     }
 
 
+    /// <summary>Xóa hẳn server khỏi DB và thu hồi key; từ chối khi còn node sử dụng. Giữ lịch sử.</summary>
+    [HttpDelete("servers/{serverId}")]
+    [Authorize(Policy = LuxMapPolicies.ManageSettings)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> DeleteServerAsync(string serverId,
+        [FromServices] IotRegistrationStore registry,
+        [FromServices] Microsoft.Extensions.Configuration.IConfiguration configuration, CancellationToken ct)
+    {
+        var id = serverId.ToLowerInvariant();
+        await registry.DeleteServerAsync(id, token => diagnostics.RevokeGatewayCredentialAsync(id, id,
+            configuration["Mqtt:ProvisioningKey"], token), ct);
+        return NoContent();
+    }
+
     /// <summary>Cấp MQTT key cho đúng server_id; Client ID và username bằng server_id.</summary>
     [HttpPost("servers/{serverId}/credential")]
     [Authorize(Policy = LuxMapPolicies.ManageSettings)]
@@ -353,6 +370,7 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
         return NoContent();
     }
 
+    /// <summary>Xóa hẳn hồ sơ node và thu hồi liên kết MQTT; giữ lịch sử điện, lệnh và lỗi.</summary>
     [HttpDelete("nodes/{nodeId}")]
     [Authorize(Policy = LuxMapPolicies.ManageAssets)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -363,7 +381,7 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
         [FromServices] IotRegistrationStore registry,
         [FromServices] LuxMap.Modules.IOT.Lighting.LightingCommandService lighting,
         [FromServices] Microsoft.Extensions.Configuration.IConfiguration configuration, CancellationToken ct)
-        => DetachAsync(nodeId, registry, lighting, configuration, ct, detachCabinet: true);
+        => DetachAsync(nodeId, registry, lighting, configuration, ct, detachCabinet: true, deleteNode: true);
 
     /// <summary>Gỡ nguồn và quyền MQTT của node khỏi feeder, giữ node trong tủ và giữ lịch sử.</summary>
     [HttpDelete("nodes/{nodeId}/feeder")]
@@ -380,7 +398,8 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
 
     private async Task<IActionResult> DetachAsync(string nodeId, IotRegistrationStore registry,
         LuxMap.Modules.IOT.Lighting.LightingCommandService lighting,
-        Microsoft.Extensions.Configuration.IConfiguration configuration, CancellationToken ct, bool detachCabinet)
+        Microsoft.Extensions.Configuration.IConfiguration configuration, CancellationToken ct, bool detachCabinet,
+        bool deleteNode = false)
     {
         NodeProfile? previous = null;
         string? commune = null;
@@ -390,7 +409,7 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
                 previous = old; commune = communeId;
                 await diagnostics.DetachBindingAsync(old, communeId, configuration["Mqtt:ProvisioningKey"], token);
                 routeChanged = true;
-            }, detachCabinet: detachCabinet);
+            }, detachCabinet: detachCabinet, deleteNode: deleteNode);
         }
         catch {
             if (routeChanged && previous is not null && commune is not null) {

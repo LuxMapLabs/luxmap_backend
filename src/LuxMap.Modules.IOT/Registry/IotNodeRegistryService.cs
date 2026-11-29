@@ -107,7 +107,12 @@ public sealed class IotNodeRegistryService(
     /// <summary>Removes a device. The foreign keys decide: a wired relay (and, from 2b, a command) refuses it with 409.</summary>
     public async Task DeleteAsync(string nodeId, CancellationToken ct)
     {
-        var node = await RequireAsync(nodeId, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var node = await lighting.LockDeviceAsync(nodeId, ct);
+        if (await db.Set<IotSourceRegistration>().AnyAsync(s => s.NodeId == nodeId, ct) ||
+            await db.Set<LightingCommand>().AnyAsync(c => c.NodeId == nodeId, ct))
+            throw new LuxMapException(ErrorCodes.AssetInUse, HttpStatusCode.Conflict,
+                "Use DELETE /api/v1/iot/nodes/{nodeId} to revoke its source and retain history before deleting this device.");
         db.Remove(node);
 
         try
@@ -124,6 +129,7 @@ public sealed class IotNodeRegistryService(
                 new Dictionary<string, object?> { ["constraint"] = postgres.ConstraintName, ["table"] = postgres.TableName });
         }
 
+        await transaction.CommitAsync(ct);
         // M-15: a deleted device keeps no open session.
         await broker.DisconnectAsync(nodeId, ct);
     }

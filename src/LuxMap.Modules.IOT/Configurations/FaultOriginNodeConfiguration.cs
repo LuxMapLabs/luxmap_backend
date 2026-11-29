@@ -20,8 +20,8 @@ public sealed class FaultOriginNodeConfiguration : IEntityTypeConfiguration<Faul
             "origin_node_id IS NULL OR (source_channel = 'iot' AND pole_id IS NULL)"));
         builder.Property(fault => fault.OriginNodeId).HasColumnType("text");
 
-        // Composite with commune_id (iot_node's alternate key): a device's fault lives in the device's commune.
-        builder.HasOne<IotNode>().WithMany()
+        // The historical identity survives removal of the active device; the commune boundary stays enforced.
+        builder.HasOne<IotNodeIdentity>().WithMany()
             .HasForeignKey(fault => new { fault.OriginNodeId, fault.CommuneId })
             .HasPrincipalKey(node => new { node.NodeId, node.CommuneId })
             .OnDelete(DeleteBehavior.Restrict);

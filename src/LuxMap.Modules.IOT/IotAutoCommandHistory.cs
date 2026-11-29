@@ -13,7 +13,7 @@ public sealed partial class IotDiagnosticsService
     {
         var bindings = await registry.AutoHistoryBindingsAsync(nodeId, ct);
         if (bindings.Count == 0) return [];
-        var settings = await registry.ReadAsync([], ct);
+        var settings = await registry.ReadHistoryOptionsAsync(ct);
         var items = new List<IotCommandHistoryItem>();
         foreach (var group in bindings.GroupBy(binding => binding.ServerId))
         {

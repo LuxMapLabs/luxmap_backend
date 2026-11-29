@@ -493,7 +493,8 @@ SUMMARY.update({
     ("get", "/api/v1/iot/servers/{serverId}/gateways/routes"): "Liệt kê tuyến và trạng thái cấp secret trên bridge",
     ("put", "/api/v1/iot/nodes/{nodeId}"): "Admin hệ thống cập nhật nguồn đo và radius_km, kiểm tra liên kết cùng xã",
     ("delete", "/api/v1/iot/nodes/{nodeId}/feeder"): "Gỡ node khỏi feeder, giữ node trong tủ và giữ lịch sử",
-    ("delete", "/api/v1/iot/nodes/{nodeId}"): "Gỡ node IoT khỏi tủ và mạch điện, giữ lịch sử",
+    ("delete", "/api/v1/iot/nodes/{nodeId}"): "Xóa hẳn hồ sơ node, thu hồi MQTT, giữ lịch sử điện, lệnh và lỗi",
+    ("delete", "/api/v1/iot/servers/{serverId}"): "Admin xóa server và thu hồi key; 409 ASSET_IN_USE nếu còn node sử dụng; giữ lịch sử",
     ("post", "/api/v1/iot/servers"): "Admin đăng ký IoT server và vị trí, tự dùng Bridge cấu hình sẵn (không nhận base_url)",
     ("get", "/api/v1/iot/servers"): "Xem trạng thái các server IoT trong phạm vi truy cập",
     ("get", "/api/v1/iot/nodes/{nodeId}"): "Đọc cấu hình nguồn node và ba chỉ số danh định đã lưu, không gọi Bridge",
@@ -534,6 +535,8 @@ for path, item in d["paths"].items():
             if path.startswith(prefix):
                 op["x-luxmap-contract"] = sec
                 break
+        if method == "delete" and path in ("/api/v1/iot/nodes/{nodeId}", "/api/v1/iot/servers/{serverId}"):
+            op["x-luxmap-contract"] += " + IOT-HARD-DELETE-1 (29/11/2026, SELF-SIGNED)"
         # The auth group is anonymous EXCEPT /auth/me and /auth/me/avatar (ACCT-5), which require the bearer token (§4.7).
         # CITIZEN-QR P2b: the citizen's two endpoints are the only anonymous data endpoints (D-R1).
         is_anonymous = (path.startswith("/api/v1/auth") and path != "/api/v1/auth/me" and not path.startswith("/api/v1/auth/me/")) or path.startswith("/api/v1/public/")

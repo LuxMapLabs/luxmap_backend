@@ -240,6 +240,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         Assert.Equal("unconfigured", unbound.GetProperty("status").GetString());
         Assert.Equal(0.4, unbound.GetProperty("radius_km").GetDouble());
         Assert.Contains("identity-probe", removedSource.Profile); // preserved for historical lookups
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"/api/v1/iot/servers/{second}")).StatusCode);
         options.Nodes.Remove(node!);
         using var restoredLocation = await admin.PutAsJsonAsync($"/api/v1/iot/servers/{second}/location",
             new { commune_id = fixture.CommuneId, location = new { lat = 13.6, lng = 109.6 } });
@@ -248,9 +249,17 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         Assert.Equal(HttpStatusCode.NoContent, reattached.StatusCode);
         Assert.Contains("identity-probe", bridge.Devices[second]);
 
+        using var serverInUse = await admin.DeleteAsync($"/api/v1/iot/servers/{second}");
+        Assert.Equal(HttpStatusCode.Conflict, serverInUse.StatusCode);
+        Assert.Equal("ASSET_IN_USE", (await serverInUse.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("error").GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.DeleteAsync($"/api/v1/iot/servers/{second}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await manager.DeleteAsync($"/api/v1/iot/nodes/{node}")).StatusCode);
         Assert.Empty(bridge.Devices[second]);
-        Assert.Equal(1, await fixture.QueryAsync(db => db.Set<LuxMap.Modules.IOT.Entities.IotNode>().IgnoreQueryFilters().CountAsync(n => n.NodeId == node)));
+        Assert.Equal(0, await fixture.QueryAsync(db => db.Set<LuxMap.Modules.IOT.Entities.IotNode>().IgnoreQueryFilters().CountAsync(n => n.NodeId == node)));
+        Assert.NotNull(await fixture.QueryAsync(db => db.Set<LuxMap.Modules.IOT.Entities.IotNodeIdentity>()
+            .IgnoreQueryFilters().Where(n => n.NodeId == node).Select(n => n.DeletedAt).SingleAsync()));
+        Assert.Equal(HttpStatusCode.NotFound, (await manager.GetAsync($"/api/v1/assets/iot-nodes/{node}")).StatusCode);
 
         // Removed endpoint must not mutate existing server registrations or bindings.
         using var removedMigration = await admin.PostAsJsonAsync($"/api/v1/iot/servers/{second}/gateway-migration",
@@ -259,6 +268,12 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         var row = await fixture.QueryAsync(db => db.Set<IotServerRegistration>().SingleAsync(s => s.ServerId == second));
         Assert.Null(row.LegacyGatewayId);
         Assert.Empty(bridge.Devices[second]);
+        bridge.RejectRequests = true;
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await admin.DeleteAsync($"/api/v1/iot/servers/{second}")).StatusCode);
+        Assert.True(await fixture.QueryAsync(db => db.Set<IotServerRegistration>().AnyAsync(s => s.ServerId == second)));
+        bridge.RejectRequests = false;
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/v1/iot/servers/{second}")).StatusCode);
+        Assert.False(await fixture.QueryAsync(db => db.Set<IotServerRegistration>().AnyAsync(s => s.ServerId == second)));
     }
 
     private sealed class IdentityBridge : HttpMessageHandler
@@ -278,7 +293,8 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
             var id = parts[3]; var kind = parts[4];
             Devices.TryAdd(id, []);
             HttpResponseMessage Json(object value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
-            if (kind == "credential") return Json(new { clientId = id, username = id, password = new string('A', 64), nodeIds = Devices[id] });
+            if (kind == "credential") return request.Method == HttpMethod.Delete ? new(HttpStatusCode.NoContent)
+                : Json(new { clientId = id, username = id, password = new string('A', 64), nodeIds = Devices[id] });
             if (kind == "status") return Json(new { status = Online.Contains(id) ? "online" : "offline", credentialIssued = true });
             if (kind == "route") {
                 if (request.Method == HttpMethod.Put) {
@@ -473,10 +489,10 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         Assert.Equal(HttpStatusCode.NotFound, (await foreign.DeleteAsync(nodePath)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(nodePath, wrongFeeder)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync(nodePath, profile)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await manager.DeleteAsync(nodePath)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await manager.DeleteAsync(nodePath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(nodePath + "/feeder")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(nodePath + "/feeder")).StatusCode);
         var detached = await manager.GetFromJsonAsync<JsonElement>($"/api/v1/assets/iot-nodes/{rig.Node}");
-        Assert.Equal(JsonValueKind.Null, detached.GetProperty("cabinet_id").ValueKind);
+        Assert.NotEqual(JsonValueKind.Null, detached.GetProperty("cabinet_id").ValueKind);
         Assert.Empty(detached.GetProperty("relays").EnumerateArray());
         Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync(nodePath, profile)).StatusCode);
         var legacyDeviceId = "legacy-probe";
@@ -595,7 +611,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         using var removed = await manager.DeleteAsync(nodePath);
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
         using var detachedCommand = await manager.PostAsJsonAsync($"{nodePath}/command", new { mode = "MANUAL", command = "ON" });
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, detachedCommand.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, detachedCommand.StatusCode);
         var detachedPole = await manager.GetFromJsonAsync<JsonElement>($"/api/v1/iot/poles/{first}/control");
         Assert.Equal(JsonValueKind.Null, detachedPole.GetProperty("node_id").ValueKind);
 
@@ -1111,7 +1127,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
             Assert.Equal(HttpStatusCode.NoContent, detach.StatusCode);
             await fixture.QueryAsync(db => db.Database.ExecuteSqlAsync($"""
                 UPDATE iot_registration_audit
-                SET created_at = CASE WHEN details ->> 'action' = 'node_detached' THEN {detachedAt} ELSE {assigned} END
+                SET created_at = CASE WHEN details ->> 'action' IN ('node_detached', 'node_deleted') THEN {detachedAt} ELSE {assigned} END
                 WHERE node_id = {rig.First}
                 """));
 
@@ -1162,6 +1178,10 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
             Assert.Equal(2, empty.GetProperty("total").GetInt32());
             var newLatest = await client.GetFromJsonAsync<JsonElement>(feeder);
             Assert.Equal("online", newLatest.GetProperty("status").GetString());
+            Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/iot/nodes/{rig.Second}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await sourceAdmin.DeleteAsync($"/api/v1/iot/servers/{rig.Server}")).StatusCode);
+            var retained = await client.GetFromJsonAsync<JsonElement>($"{feeder}/history");
+            Assert.Equal(2, retained.GetProperty("total").GetInt32());
 
             using var foreignToken = await fixture.ForeignCommuneClientAsync();
             using var request = new HttpRequestMessage(HttpMethod.Get, $"{feeder}/history");
@@ -1589,6 +1609,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
                     return Json(new { gatewayId = serverId, deviceIds = new[] { "probe", "probe-2" }, credentialIssued = true });
                 if (pieces[^1] == "route" || pieces[^1] == "binding") return new(HttpStatusCode.NoContent);
                 if (pieces[^1] == "status") return Json(new { status = "online", credentialIssued = true });
+                if (pieces[^1] == "credential" && request.Method == HttpMethod.Delete) return new(HttpStatusCode.NoContent);
                 if (pieces[^1] == "authorization")
                     return new(pieces[^2] is "probe" or "probe-2" ? HttpStatusCode.NoContent : HttpStatusCode.NotFound);
             }
