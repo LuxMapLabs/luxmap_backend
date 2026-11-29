@@ -620,7 +620,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         var detachedPole = await manager.GetFromJsonAsync<JsonElement>($"/api/v1/iot/poles/{first}/control");
         Assert.Equal(JsonValueKind.Null, detachedPole.GetProperty("node_id").ValueKind);
 
-        var history = $"{nodePath}/command/history";
+        var history = $"/api/v1/iot/feeders/{feeder}/command/history";
         var page1 = await manager.GetFromJsonAsync<JsonElement>($"{history}?page=1&page_size=2");
         Assert.Equal(1, page1.GetProperty("page").GetInt32());
         Assert.Equal(2, page1.GetProperty("page_size").GetInt32());
@@ -1295,19 +1295,19 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
             var expires = pending.GetProperty("expires_at").GetDateTimeOffset();
             Assert.Equal("no_data", (await client.GetFromJsonAsync<JsonElement>(path)).GetProperty("status").GetString());
             time.SetUtcNow(expires.AddSeconds(1));
-            var expired = await client.GetFromJsonAsync<JsonElement>($"{path}/history");
+            var expired = await client.GetFromJsonAsync<JsonElement>($"/api/v1/iot/feeders/{rig.Feeder}/command/history");
             Assert.Equal("expired", expired.GetProperty("items")[0].GetProperty("status").GetString());
             bridge.ReceiptTimes[id] = time.GetUtcNow();
             bridge.ExecutionTimes[id] = expires.AddSeconds(-2).ToUnixTimeSeconds();
             bridge.ExpiryTimes[id] = expires.ToUnixTimeSeconds();
-            var success = await client.GetFromJsonAsync<JsonElement>($"{path}/history");
+            var success = await client.GetFromJsonAsync<JsonElement>($"/api/v1/iot/feeders/{rig.Feeder}/command/history");
             var item = success.GetProperty("items")[0];
             Assert.Equal(1, success.GetProperty("total").GetInt32());
             Assert.Equal(id, item.GetProperty("command_id").GetString());
             Assert.Equal("success", item.GetProperty("status").GetString());
             Assert.True(item.GetProperty("late_ack").GetBoolean());
             Assert.Equal(expires.AddSeconds(-2), item.GetProperty("executed_at").GetDateTimeOffset());
-            await client.GetFromJsonAsync<JsonElement>($"{path}/history");
+            await client.GetFromJsonAsync<JsonElement>($"/api/v1/iot/feeders/{rig.Feeder}/command/history");
             Assert.Equal(1, await fixture.QueryAsync(db => db.Database.SqlQuery<int>($"""
                 SELECT count(*)::int AS "Value" FROM iot_registration_audit
                 WHERE node_id = {rig.First} AND details ->> 'command_id' = {id}
@@ -1432,7 +1432,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
                 var current = await client.GetFromJsonAsync<JsonElement>(path);
                 Assert.Equal(type ?? "scheduled", current.GetProperty("auto_type").GetString());
                 Assert.True(current.GetProperty("command_acknowledged").GetBoolean());
-                var history = await client.GetFromJsonAsync<JsonElement>($"{path}/history");
+                var history = await client.GetFromJsonAsync<JsonElement>($"/api/v1/iot/feeders/{rig.Feeder}/command/history");
                 Assert.Equal(type ?? "scheduled", history.GetProperty("items")[0].GetProperty("auto_type").GetString());
             }
             foreach (var body in new object[] {
@@ -1453,7 +1453,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
                 eventId = "sensor-42", deviceId = "probe", feederId = rig.Feeder, command = "OFF",
                 occurredAt = DateTimeOffset.UtcNow, receivedAt = DateTimeOffset.UtcNow, autoType = "full_time"
             }];
-            var withSensor = await client.GetFromJsonAsync<JsonElement>($"{path}/history");
+            var withSensor = await client.GetFromJsonAsync<JsonElement>($"/api/v1/iot/feeders/{rig.Feeder}/command/history");
             var sensor = withSensor.GetProperty("items")[0];
             Assert.Equal("sensor", sensor.GetProperty("requested_by").GetString());
             Assert.Equal("full_time", sensor.GetProperty("auto_type").GetString());

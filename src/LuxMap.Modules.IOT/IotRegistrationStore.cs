@@ -511,8 +511,8 @@ public sealed class IotRegistrationStore(
         await transaction.CommitAsync(ct);
     }
 
-    internal async Task<PagedResult<IotCommandHistoryItem>> ReadCommandHistoryAsync(
-        string nodeId, PageRequest page, CancellationToken ct, IReadOnlyList<IotCommandHistoryItem>? automatic = null)
+    internal async Task<PagedResult<IotCommandHistoryItem>> ReadFeederCommandHistoryAsync(
+        string feederId, PageRequest page, CancellationToken ct, IReadOnlyList<IotCommandHistoryItem>? automatic = null)
     {
         var sensorJson = JsonSerializer.Serialize(automatic ?? [], LuxMapJsonOptions.Default);
         var requests = db.Database.SqlQuery<CommandHistoryRow>($"""
@@ -527,13 +527,13 @@ public sealed class IotRegistrationStore(
                    ) AS bridge_accepted_at
             FROM iot_registration_audit requested
             LEFT JOIN app_user sender ON sender.user_id = requested.created_by
-            WHERE requested.node_id = {nodeId} AND requested.details ->> 'event_type' = 'command_requested'
+            WHERE requested.details ->> 'feeder_id' = {feederId} AND requested.details ->> 'event_type' = 'command_requested'
             UNION ALL
             SELECT 0::bigint AS id, entry ->> 'node_id', entry ->> 'server_id', entry::text,
                    'sensor', (entry ->> 'requested_at')::timestamptz,
                    (entry ->> 'bridge_accepted_at')::timestamptz
             FROM jsonb_array_elements({sensorJson}::jsonb) AS entry
-            WHERE entry ->> 'node_id' = {nodeId}
+            WHERE entry ->> 'feeder_id' = {feederId}
             """)
             .Where(row => db.Set<IotNodeIdentity>().Any(node => node.NodeId == row.NodeId));
 
@@ -553,43 +553,6 @@ public sealed class IotRegistrationStore(
                 details.Mode == "AUTO" ? details.AutoType ?? "scheduled" : null, ExpiresAt: details.ExpiresAt);
         }).ToArray();
         return PagedResult<IotCommandHistoryItem>.From(page, total, items);
-    }
-
-    internal async Task<IReadOnlyList<AutoHistoryBinding>> AutoHistoryBindingsAsync(string nodeId, CancellationToken ct)
-    {
-        var node = await db.Set<IotNodeIdentity>().AsNoTracking().SingleAsync(n => n.NodeId == nodeId, ct);
-        var rows = await db.Database.SqlQuery<AutoHistoryBinding>($"""
-            WITH changes AS (
-                SELECT id, server_id, details ->> 'device_id' AS device_id,
-                       details ->> 'feeder_id' AS feeder_id,
-                       coalesce((details ->> 'effective_from')::timestamptz, created_at) AS assigned_at
-                FROM iot_registration_audit WHERE node_id = {nodeId}
-                  AND ((details ? 'nominal_voltage' AND details ? 'feeder_id')
-                    OR details ->> 'action' IN ('node_detached', 'source_removed', 'node_deleted'))
-            ), timeline AS (
-                SELECT *, lead(assigned_at) OVER (ORDER BY assigned_at, id) AS until FROM changes
-            )
-            SELECT server_id, device_id, feeder_id, assigned_at, until FROM timeline
-            WHERE feeder_id IS NOT NULL AND device_id IS NOT NULL
-              AND (until IS NULL OR until > assigned_at)
-            """).ToListAsync(ct);
-        if (rows.Count > 0) return rows;
-        var source = await db.Set<IotSourceRegistration>().AsNoTracking().SingleOrDefaultAsync(s => s.NodeId == nodeId, ct);
-        var profile = source is null ? options.Value.Nodes.GetValueOrDefault(nodeId)
-            : JsonSerializer.Deserialize<NodeProfile>(source.Profile, LuxMapJsonOptions.Default);
-        return profile is null ? [] : [new() {
-            ServerId = profile.ServerId ?? "default", DeviceId = profile.DeviceId, FeederId = profile.FeederId,
-            AssignedAt = node.CreatedAt, Until = source?.DetachedAt
-        }];
-    }
-
-    internal sealed class AutoHistoryBinding
-    {
-        [Column("server_id")] public required string ServerId { get; init; }
-        [Column("device_id")] public required string DeviceId { get; init; }
-        [Column("feeder_id")] public required string FeederId { get; init; }
-        [Column("assigned_at")] public DateTimeOffset AssignedAt { get; init; }
-        [Column("until")] public DateTimeOffset? Until { get; init; }
     }
 
     private sealed class CommandHistoryRow

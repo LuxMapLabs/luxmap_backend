@@ -64,7 +64,7 @@ public sealed class AssetCrudService(
         {
             Items = [.. result.Items.Select(item => item with
             {
-                Control = reports.GetValueOrDefault(item.FeederId),
+                NodeId = health.GetValueOrDefault(item.FeederId)?.NodeId ?? reports.GetValueOrDefault(item.FeederId)?.NodeId,
                 PowerState = InventoryHealth(health.GetValueOrDefault(item.FeederId), reports.GetValueOrDefault(item.FeederId)),
                 LampState = health.GetValueOrDefault(item.FeederId)?.LampState ?? FeederPowerState.Unknown,
             })],
@@ -203,7 +203,7 @@ public sealed class AssetCrudService(
         {
             Feeder = item with
             {
-                Control = control,
+                NodeId = health.GetValueOrDefault(feederId)?.NodeId ?? control?.NodeId,
                 PowerState = InventoryHealth(health.GetValueOrDefault(item.FeederId), control),
                 LampState = health.GetValueOrDefault(item.FeederId)?.LampState ?? FeederPowerState.Unknown,
             },

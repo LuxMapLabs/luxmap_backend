@@ -618,13 +618,12 @@ public sealed partial class IotDiagnosticsService(
             ack.ReceivedAt, command.ExpiresAt is { } expiry && ack.ReceivedAt >= expiry);
     }
 
-    public async Task<PagedResult<IotCommandHistoryItem>> CommandHistoryAsync(
-        string nodeId, PageRequest page, CancellationToken ct)
+    public async Task<PagedResult<IotCommandHistoryItem>> FeederCommandHistoryAsync(
+        string feederId, PageRequest page, CancellationToken ct)
     {
-        if (!await db.Set<IotNodeIdentity>().AnyAsync(n => n.NodeId == nodeId, ct))
-            throw new LuxMapException(ErrorCodes.AssetNotFound, HttpStatusCode.NotFound, "Không tìm thấy lịch sử thiết bị IoT trong phạm vi.");
-        var automatic = await ReadAutoHistoryAsync(nodeId, ct);
-        var history = await registry.ReadCommandHistoryAsync(nodeId, page, ct, automatic);
+        await RequireDiagnosticFeederAsync(feederId, ct);
+        var automatic = await ReadFeederAutoHistoryAsync(feederId, ct);
+        var history = await registry.ReadFeederCommandHistoryAsync(feederId, page, ct, automatic);
         if (history.Items.Count == 0) return history;
 
         var settings = await registry.ReadHistoryOptionsAsync(ct);
@@ -662,7 +661,7 @@ public sealed partial class IotDiagnosticsService(
             if (resolved.TryGetValue(item.CommandId, out var receipt) &&
                 receipt.ExecutedAtUnixSeconds is { } applied && receipt.ExpiresAtUnixSeconds is { } expiry &&
                 receipt.ReceivedAt.ToUnixTimeSeconds() >= expiry && applied < expiry)
-                await registry.AuditLateReceiptAsync(item.ServerId, nodeId, item.CommandId, receipt.ReceivedAt, applied, ct);
+                await registry.AuditLateReceiptAsync(item.ServerId, item.NodeId, item.CommandId, receipt.ReceivedAt, applied, ct);
 
         return history with
         {

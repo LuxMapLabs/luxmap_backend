@@ -65,7 +65,7 @@ API trả `201` khi tạo và `200` khi gửi lại cùng cấu hình. Response 
 - Admin hệ thống gọi `DELETE /api/v1/iot/nodes/{nodeId}/feeder` (ManageSettings, Body none) để chỉ gỡ khỏi feeder: 204 idempotent; giữ node trong tủ, giữ lịch sử, gỡ binding MQTT và relay. Sau đó dùng PUT để gắn lại.
 - Admin có thể thu hồi nguồn cũ khi server đã chuyển xã. Khi gắn lại, chọn server cùng xã với node và feeder. Server phải còn được đăng ký và Bridge phải truy cập được để thu hồi tuyến.
 - Admin hệ thống gọi `PUT /api/v1/iot/nodes/{nodeId}` với `server_id`, `device_id`, `feeder_id`, `radius_km` và các ngưỡng đo để gắn hoặc cập nhật nguồn. Thành công trả `204`. Với node đã gỡ khỏi tủ, chọn feeder có tủ trong cùng xã để gắn lại cùng `node_id`. Thiết bị phải có tuyến MQTT và gateway đã được cấp secret.
-- Admin hệ thống gọi `DELETE /api/v1/iot/nodes/{nodeId}` để **xóa hẳn hồ sơ node trong DB**, gỡ khỏi tủ/mạch và thu hồi quyền MQTT của device_id. Thành công trả `204`; mã không còn tồn tại trả `404`. Node không còn trong danh sách/map và `GET /assets/iot-nodes/{nodeId}` trả `404`. Giữ lịch sử điện/lỗi theo feeder, lịch sử lệnh theo mã node cũ, lịch sử firmware và audit. Mã định danh lịch sử được giữ riêng, không có credential hay quyền điều khiển và không tái sử dụng cho node mới. Secret của server không bị xóa theo node.
+- Admin hệ thống gọi `DELETE /api/v1/iot/nodes/{nodeId}` để **xóa hẳn hồ sơ node trong DB**, gỡ khỏi tủ/mạch và thu hồi quyền MQTT của device_id. Thành công trả `204`; mã không còn tồn tại trả `404`. Node không còn trong danh sách/map và `GET /assets/iot-nodes/{nodeId}` trả `404`. Giữ lịch sử điện/lỗi theo feeder, lịch sử lệnh theo feeder (từng bản ghi giữ mã node cũ), lịch sử firmware và audit. Mã định danh lịch sử được giữ riêng, không có credential hay quyền điều khiển và không tái sử dụng cho node mới. Secret của server không bị xóa theo node.
 - Admin gọi `DELETE /api/v1/iot/servers/{serverId}` (body none) để xóa server. Còn node đang dùng server: `409 ASSET_IN_USE`; phải xóa hoặc chuyển node sang server khác trước; chỉ gỡ feeder chưa giải phóng liên kết server. Khi không còn node gắn server, BE thu hồi key gateway và xóa bản ghi server, trả `204`. Bridge không xác nhận thu hồi: `503`, server vẫn trong DB. Giữ lịch sử và origin Bridge trong audit; không xóa dữ liệu điện trên Bridge. ID server đã xóa không được tái sử dụng. Server cấu hình tĩnh trả `409` và cần quản trị triển khai gỡ cấu hình trước.
 
 ## 3. Hiển thị trên bản đồ
@@ -128,7 +128,7 @@ Từ 07:00 đến trước 19:00, AUTO điều khiển theo cảm biến ánh s�
 
 1. Khi POST trả `202 Accepted`, giữ `command_id` và hiển thị **Đang chờ node xác nhận**.
 2. Gọi `GET /api/v1/iot/nodes/{nodeId}/command` để đọc lệnh thành công gần nhất, lịch đã xác nhận và `power_state`. Lệnh mới đang chờ không thay kết quả GET. Chưa có lệnh thành công: `status: no_data`, command_id/mode/command null, command_acknowledged false.
-3. Theo dõi lệnh vừa POST bằng command_id trong `GET /api/v1/iot/nodes/{nodeId}/command/history`. GET command chỉ đổi sang ID đó khi node xác nhận; ID khác có thể là lệnh thành công trước đó.
+3. Theo dõi lệnh vừa POST bằng command_id trong `GET /api/v1/iot/feeders/{feederId}/command/history`. GET command chỉ đổi sang ID đó khi node xác nhận; ID khác có thể là lệnh thành công trước đó.
 4. Hiển thị **Bật** hoặc **Tắt** theo `power_state` do backend trả. Trong AUTO, đọc lại để cập nhật khi lịch hoặc cảm biến làm mạch đổi đầu ra. Khi dữ liệu đầu ra thiếu hoặc quá hạn, hiển thị **Chưa rõ**.
 5. Khi cần xác minh mạch thực sự ngắt tải, đọc mẫu điện mới sau OFF. ACK xác nhận firmware đã xử lý lệnh.
 
@@ -136,9 +136,9 @@ Lệnh mới có `expires_at` theo UTC, hạn thực hiện 20 giây tính từ 
 
 ### Lịch sử điều khiển
 
-`GET /api/v1/iot/nodes/{nodeId}/command/history?page=1&page_size=20` · quyền `ReadNetwork`.
+`GET /api/v1/iot/feeders/{feederId}/command/history?page=1&page_size=20` · quyền `ReadNetwork`.
 
-Response có `page`, `page_size`, `total` và `items`. Mới nhất ở đầu. Mặc định 50, tối đa 200 mục mỗi trang. Tăng `page` để lấy trang tiếp theo. Khi node chưa có lệnh đã ghi audit, API trả trang rỗng.
+Response có `page`, `page_size`, `total` và `items`. Mới nhất ở đầu. Mặc định 50, tối đa 200 mục mỗi trang. Tăng `page` để lấy trang tiếp theo. Khi feeder chưa có lịch sử lệnh, API trả trang rỗng. Lịch sử gộp cả node cũ và mới theo khoảng gán feeder, kể cả node đã xóa.
 
 Mỗi mục có `command_id`, `node_id`, `feeder_id`, `server_id`, `device_id`, `mode`, `command`, lịch đã gửi trong `auto_schedule`, tên hiển thị của người gửi trong `requested_by` và giờ UTC `requested_at`. Nếu tài khoản đã bị xóa, `requested_by` trả mã tài khoản đã ghi audit. `bridge_accepted_at` ghi lúc backend lưu xác nhận chấp nhận lệnh từ Bridge.
 
@@ -390,7 +390,7 @@ AUTO theo giờ:
 - AUTO cũ không gửi auto_type/null vẫn là scheduled. Scheduled bỏ lịch thì dùng lịch Bridge đang có; nếu không có lịch, mặc định cũ 06:00–18:01. Muốn đúng 18:00 hãy gửi lịch như ví dụ.
 - MANUAL ON/OFF không gửi auto_type hoặc gửi null. auto_type sai, MANUAL có auto_type, full_time kèm lịch hoặc lịch không hợp lệ trả 400 VALIDATION_FAILED.
 - GET `/api/v1/iot/nodes/NODE-004/command` và POST response có auto_type. full_time có auto_schedule null; scheduled có lịch; MANUAL có auto_type null.
-- GET `/api/v1/iot/nodes/NODE-004/command/history?page=1&page_size=20` trả auto_type của lệnh lúc gửi hoặc của telemetry AUTO lúc đo. Lệnh AUTO người gửi có command null; AUTO tự đổi đầu ra có command ON/OFF và requested_by sensor. Bản ghi cũ thiếu trường được hiểu scheduled.
+- GET `/api/v1/iot/feeders/FDR-009/command/history?page=1&page_size=20` trả auto_type của lệnh lúc gửi hoặc của telemetry AUTO lúc đo. Lệnh AUTO người gửi có command null; AUTO tự đổi đầu ra có command ON/OFF và requested_by sensor. Bản ghi cũ thiếu trường được hiểu scheduled.
 - Node lưu loại AUTO và lịch trong NVS, giữ qua mất điện. ACK full_time phải có autoType full_time; ACK firmware cũ không được dùng để xác nhận full_time.
 - Không đổi R002, trung bình INA226 16 lần, chế độ đo FAST, nguồn relay hay lịch truyền LoRa. Firmware chưa được nạp tự động.
 - Cần deploy BE + Bridge mới và nạp cả firmware node/gateway. full_time vẫn dùng cơ chế xác thực, quyền, TTL và ACK hiện có; RTC cần hợp lệ để nhận lệnh mới có hạn.
@@ -459,3 +459,5 @@ active/resolved/interrupted, độc lập tiến độ công việc. FE không c
 phục hồi để tạo Inspection. Xem docs/IOT-DIAGNOSTICS.md phần vòng đời và dữ liệu cũ.
 
 Thông tin liên kết node (29/11/2026): GET /api/v1/iot/nodes có items[].feeder_id (null nếu chưa gán hoặc đã gỡ nguồn). GET /api/v1/iot/nodes/{nodeId} có cabinet_id từ hồ sơ node. Các liên kết lấy từ DB, kể cả khi Bridge offline; không đổi quyền đọc hoặc phân trang.
+
+Feeder (29/11/2026): GET /assets/feeders và /assets/feeders/{feederId} trả node_id thay control. node_id null nếu không có liên kết; mã vẫn có khi offline. Dùng mã này gửi POST /iot/nodes/{nodeId}/command. Lịch sử chuyển hẳn sang GET /iot/feeders/{feederId}/command/history?page=1&page_size=20; node_id trong từng item là thiết bị thực hiện tại thời điểm cũ. Giữ lịch sử qua các lần thay/xóa node; route lịch sử theo node cũ đã bỏ.

@@ -373,14 +373,12 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
         Assert.Equal("string", Schema("FeederPowerState").GetProperty("type").GetString());
         Assert.Equal(new[] { "on", "off", "auto" }, Schema("FeederControlMode").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
         var item = Schema("FeederListItem").GetProperty("properties");
-        Assert.True(item.TryGetProperty("control", out var control));
-        Assert.EndsWith("/FeederControlSnapshot", control.GetProperty("$ref").GetString()); // SPEC-NULLABLE baseline
+        Assert.False(item.TryGetProperty("control", out _));
+        Assert.True(item.GetProperty("node_id").GetProperty("nullable").GetBoolean());
         Assert.EndsWith("/FeederHealthState", item.GetProperty("power_state").GetProperty("$ref").GetString());
         Assert.EndsWith("/FeederPowerState", item.GetProperty("lamp_state").GetProperty("$ref").GetString());
         Assert.Equal(new[] { "unknown", "normal", "warning", "incident", "offline", "repairing" },
             Schema("FeederHealthState").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
-        var report = Schema("FeederControlSnapshot").GetProperty("properties");
-        Assert.True(report.GetProperty("mode_reported_at").GetProperty("nullable").GetBoolean());
         var cabinet = Schema("CabinetProperties").GetProperty("properties");
         Assert.True(cabinet.TryGetProperty("feeder_ids", out _));
         Assert.True(cabinet.TryGetProperty("feeders", out _));

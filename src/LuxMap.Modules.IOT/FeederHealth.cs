@@ -43,18 +43,20 @@ public sealed partial class IotDiagnosticsService
             .Where(x => feederIds.Contains(x.FeederId)).GroupBy(x => x.FeederId)
             .Select(group => new { FeederId = group.Key, Active = group.Any(x => x.EndedAt == null), EndedAt = group.Max(x => x.EndedAt) })
             .ToDictionaryAsync(x => x.FeederId, ct);
+        // Reuse this bulk ownership read for node_id as well as health; do not query sources again in Assets.
+        var (settings, links) = await sources.LinksAsync(db, feederIds, ct);
+        foreach (var (id, link) in links)
+            result[id] = new(FeederHealthState.Warning, FeederPowerState.Unknown) { NodeId = link.NodeId };
         foreach (var repair in repairs.Values.Where(x => x.Active))
-            result[repair.FeederId] = new(FeederHealthState.Repairing, FeederPowerState.Unknown);
-        var monitoredIds = feederIds.Where(id => !repairs.TryGetValue(id, out var repair) || !repair.Active).ToArray();
-        if (monitoredIds.Length == 0) return result;
-        var (settings, links) = await sources.LinksAsync(db, monitoredIds, ct);
-        foreach (var id in links.Keys) result[id] = new(FeederHealthState.Warning, FeederPowerState.Unknown);
+            result[repair.FeederId] = new(FeederHealthState.Repairing, FeederPowerState.Unknown)
+                { NodeId = links.GetValueOrDefault(repair.FeederId)?.NodeId };
+        var monitored = links.Where(entry => !repairs.TryGetValue(entry.Key, out var repair) || !repair.Active).ToArray();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
             // All scoped DB reads are complete before parallel HTTP work begins.
-            await Parallel.ForEachAsync(links, new ParallelOptions { MaxDegreeOfParallelism = 12, CancellationToken = budget.Token },
+            await Parallel.ForEachAsync(monitored, new ParallelOptions { MaxDegreeOfParallelism = 12, CancellationToken = budget.Token },
                 async (entry, token) =>
                 {
                     var profile = entry.Value.Profile;
@@ -65,7 +67,8 @@ public sealed partial class IotDiagnosticsService
                             repairs.GetValueOrDefault(entry.Key)?.EndedAt);
                         var now = clock.GetUtcNow();
                         var diagnosis = Diagnose(entry.Value.NodeId, profile, device, now);
-                        result[entry.Key] = new(FeederHealthClassifier.Classify(diagnosis), PowerStateOf(device, profile.MaxSilenceSeconds, now));
+                        result[entry.Key] = new(FeederHealthClassifier.Classify(diagnosis), PowerStateOf(device, profile.MaxSilenceSeconds, now))
+                            { NodeId = entry.Value.NodeId };
                     }
                     catch (LuxMapException error) when (error.Code == "IOT_SOURCE_UNAVAILABLE") { }
                 });

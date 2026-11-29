@@ -440,7 +440,8 @@ SUMMARY[("get", "/api/v1/statistics/warranty")] = (
 
 SECTION = {
     "/api/v1/work-orders/{id}/repair": "drift IOT-FEEDER-REPAIR-1 (27/11/2026, SELF-SIGNED)",
-    "/api/v1/assets/feeders": "§5.3 + drift FEEDER-HEALTH-1 (26/11/2026, SELF-SIGNED)",
+    "/api/v1/assets/feeders": "§5.3 + drift FEEDER-HEALTH-1 + IOT-FEEDER-COMMAND-HISTORY-1 (29/11/2026, SELF-SIGNED)",
+    "/api/v1/iot/feeders/{feederId}/command/history": "drift IOT-FEEDER-COMMAND-HISTORY-1 (29/11/2026, SELF-SIGNED)",
     "/api/v1/iot/feeders/{feederId}/electrical/history": "drift IOT-HISTORY-RAW-1 (25/11/2026, SELF-SIGNED)",
     "/api/v1/auth/password/change": "drift ACCT-PASSWORD-CHANGE (24/11/2026, SELF-SIGNED)",
     "/api/v1/admin/users/{id}/email": "drift ACCT-EMAIL (24/11/2026, SELF-SIGNED)",
@@ -501,7 +502,7 @@ SUMMARY.update({
     ("get", "/api/v1/iot/nodes"): "Xem trạng thái node và feeder_id đang gán, phân trang theo phạm vi truy cập",
     ("post", "/api/v1/iot/nodes/{nodeId}/command"): "Gửi lệnh ON, OFF hoặc AUTO đến node IoT",
     ("get", "/api/v1/iot/nodes/{nodeId}/command"): "Đọc lệnh thành công gần nhất; no_data nếu chưa có ACK hợp lệ",
-    ("get", "/api/v1/iot/nodes/{nodeId}/command/history"): "Đọc lịch sử điều khiển node IoT theo trang",
+    ("get", "/api/v1/iot/feeders/{feederId}/command/history"): "Lịch sử ON/OFF/AUTO theo feeder qua các lần thay node, phân trang, giữ lịch sử khi xóa node",
     ("get", "/api/v1/iot/nodes/{nodeId}/electrical"): "Đọc mẫu điện gần nhất của node IoT",
     ("get", "/api/v1/iot/diagnostics/summary"): "Chẩn đoán tổng hợp theo trang, job lưu DB và phạm vi xã",
     ("get", "/api/v1/iot/nodes/{nodeId}/diagnostics"): "Chẩn đoán điện trung bình năm mẫu, tương thích route node cũ",
