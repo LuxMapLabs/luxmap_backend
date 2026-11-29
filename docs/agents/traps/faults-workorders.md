@@ -411,3 +411,12 @@ Lịch có audit nội bộ `SurveyRecurringSchedule`, action `Created` / `Detai
 - `client_op_id` của ảnh chép = UUIDv5(`PolePhotoCopyJob.ClientOpNamespace`, `evidence_id`). **Không đổi namespace.**
 - Test: `PhotoStore.OpenAsync` trả `STORAGE_OBJECT_MISSING` như adapter S3 khi thiếu object; JPEG "quá 40 MP" dựng rẻ bằng cách sửa kích
   thước trong header SOF0 (`WithSize`) — reader dừng ở `IdentifyAsync`, không giải mã.
+
+## WO-PEOPLE — tên người trên phiếu (29/11/2026, drift WOP-1…WOP-3)
+
+- `work_order` **không có cột người duyệt**. `WorkOrderPeople.LoadAsync` đọc audit `work_order / verified`, **lọc theo `AuditAction.Verified`**:
+  phiếu đã duyệt vẫn nhận audit khác (quyết định ảnh cột ghi `Applied` trên phiếu), lấy "audit mới nhất" là sai người. Đổi tên hay tách
+  action `verified` của phiếu thì sửa chỗ này.
+- **Không lấy `created_by` thay người duyệt:** mọi Quản lý của xã đều `verify` được. Thiếu audit (bộ mock nạp thẳng) → `null`.
+- List, agenda và detail dùng chung `LoadAsync` (tối đa hai truy vấn cho cả trang) — không tra tên theo từng phiếu. Chỉ truyền phiếu
+  **đã đọc qua query filter**: `app_user` không bị lọc theo xã.

@@ -87,10 +87,13 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
                              select new { link.WorkOrderId, fault.FaultId, fault.PriorityScore }).ToListAsync(ct);
         var targets = await db.Set<WorkOrderPoleTarget>().AsNoTracking().Where(x => ids.Contains(x.WorkOrderId))
             .OrderBy(x => x.Position).Select(x => new { x.WorkOrderId, x.PoleId }).ToListAsync(ct);
+        var people = await WorkOrderPeople.LoadAsync(db, orders, ct);
         return orders.Select(wo => new WorkOrderItem
         {
             WorkOrderId = wo.WorkOrderId, Title = wo.Title, CommuneId = wo.CommuneId, TaskKind = wo.TaskKind,
             SegmentId = wo.SegmentId, ClusterId = wo.ClusterId, WoStatus = wo.WoStatus, AssignedTo = wo.AssignedTo,
+            AssignedToName = people.Name(wo.AssignedTo), CreatedBy = wo.CreatedBy, CreatedByName = people.Name(wo.CreatedBy),
+            VerifiedBy = people.VerifiedBy(wo.WorkOrderId), VerifiedByName = people.Name(people.VerifiedBy(wo.WorkOrderId)),
             CreatedAt = wo.CreatedAt, UpdatedAt = wo.UpdatedAt, DueDate = wo.DueDate, ScheduledDate = wo.ScheduledDate,
             CompletedAt = wo.CompletedAt, ClosedAt = wo.ClosedAt,
             CancellationRequestStatus = wo.CancellationRequestStatus, CancellationRequestNote = wo.CancellationRequestNote,
@@ -118,10 +121,13 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
                                  Lng = fault.Lng ?? (pole == null || pole.Geom == null ? 0 : pole.Geom.X) }).ToListAsync(ct);
         var targets = await db.Set<WorkOrderPoleTarget>().AsNoTracking().Where(x => x.WorkOrderId == id)
             .OrderBy(x => x.Position).ToListAsync(ct);
+        var people = await WorkOrderPeople.LoadAsync(db, [wo], ct);
         return new WorkOrderDetail
         {
             WorkOrderId = id, Title = wo.Title, CommuneId = wo.CommuneId, TaskKind = wo.TaskKind,
             SegmentId = wo.SegmentId, ClusterId = wo.ClusterId, WoStatus = wo.WoStatus, AssignedTo = wo.AssignedTo,
+            AssignedToName = people.Name(wo.AssignedTo), CreatedBy = wo.CreatedBy, CreatedByName = people.Name(wo.CreatedBy),
+            VerifiedBy = people.VerifiedBy(id), VerifiedByName = people.Name(people.VerifiedBy(id)),
             CreatedAt = wo.CreatedAt, UpdatedAt = wo.UpdatedAt, DueDate = wo.DueDate, ScheduledDate = wo.ScheduledDate,
             CancellationRequestStatus = wo.CancellationRequestStatus, CancellationRequestNote = wo.CancellationRequestNote,
             CancellationRequestedAt = wo.CancellationRequestedAt, CancellationRejectNote = wo.CancellationRejectNote,
@@ -134,7 +140,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
                 x.ReportedLat!.Value, x.ReportedLng!.Value, x.ReportedAccuracyM, x.ReportedCapturedAt!.Value)).ToArray(),
             Attachments = await WorkOrderAttachmentService.ItemsAsync(db, id, ct),
             PriorityScore = members.Select(x => x.Fault.PriorityScore).DefaultIfEmpty().Max(),
-            Note = wo.Note, ReviewNote = wo.ReviewNote, ReportNote = wo.ReportNote, CreatedBy = wo.CreatedBy,
+            Note = wo.Note, ReviewNote = wo.ReviewNote, ReportNote = wo.ReportNote,
             MaterialsNote = wo.MaterialsNote, MaterialsUsed = wo.MaterialsUsed,
             AssignedAt = wo.AssignedAt, StartedAt = wo.StartedAt, CompletedAt = wo.CompletedAt, ClosedAt = wo.ClosedAt,
             AssigneeEligible = wo.AssignedTo is null ? null : await EligibleUsers(wo.CommuneId).AnyAsync(x => x.UserId == wo.AssignedTo, ct),

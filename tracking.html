@@ -1475,6 +1475,14 @@
     <table>
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
+        <td>29/11/2026</td>
+        <td><code>WO-PEOPLE</code> (drift WOP-1…WOP-3, SELF-SIGNED): item và detail của phiếu thêm <code>assigned_to_name</code>, <code>created_by_name</code>,
+        <code>verified_by</code>, <code>verified_by_name</code>; item thêm <code>created_by</code>. Người duyệt đọc từ audit <code>verified</code>, không migration.
+        3 test mới, 2 phá thử đỏ đúng test, spec v1.5 sinh lại. Chưa báo WP5 / WP6; web còn in <code>created_by</code> là "Quản lý thẩm duyệt" (WOP-3).</td>
+        <td><code>WorkOrderPeople.cs</code>, <code>WorkOrderResponses.cs</code>, <code>WorkOrderService.cs</code>, <code>WorkOrderPeopleTests.cs</code>, drift, traps, hai OpenAPI</td>
+        <td><code>feat(work-orders): name the creator, assignee and verifier</code></td>
+      </tr>
+      <tr>
         <td>27/11/2026</td>
         <td><code>WO-SORT</code> (drift WOS-1, WOS-2, SELF-SIGNED): item của <code>GET /work-orders</code> (và agenda) thêm <code>completed_at</code>,
         <code>closed_at</code>; thêm <code>?sort=</code> (<code>created_at</code> / <code>updated_at</code> / <code>completed_at</code> / <code>closed_at</code>, <code>-</code> = giảm dần,

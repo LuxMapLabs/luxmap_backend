@@ -19776,6 +19776,7 @@
         "required": [
           "case_id",
           "commune_id",
+          "created_by",
           "fault_ids",
           "pole_ids",
           "title",
@@ -19849,6 +19850,25 @@
             "nullable": true
           },
           "assigned_to": {
+            "type": "string",
+            "nullable": true
+          },
+          "assigned_to_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_by_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "verified_by": {
+            "type": "string",
+            "nullable": true
+          },
+          "verified_by_name": {
             "type": "string",
             "nullable": true
           },
@@ -30045,6 +30065,25 @@
             "type": "string",
             "nullable": true
           },
+          "assigned_to_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_by_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "verified_by": {
+            "type": "string",
+            "nullable": true
+          },
+          "verified_by_name": {
+            "type": "string",
+            "nullable": true
+          },
           "priority_score": {
             "type": "number",
             "format": "double",
@@ -30109,9 +30148,6 @@
           "materials_used": {
             "type": "string",
             "nullable": true
-          },
-          "created_by": {
-            "type": "string"
           },
           "assigned_at": {
             "type": "string",
@@ -30214,6 +30250,7 @@
         "required": [
           "case_id",
           "commune_id",
+          "created_by",
           "fault_ids",
           "pole_ids",
           "title",
@@ -30287,6 +30324,25 @@
             "nullable": true
           },
           "assigned_to": {
+            "type": "string",
+            "nullable": true
+          },
+          "assigned_to_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_by_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "verified_by": {
+            "type": "string",
+            "nullable": true
+          },
+          "verified_by_name": {
             "type": "string",
             "nullable": true
           },

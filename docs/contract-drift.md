@@ -3241,3 +3241,21 @@ cách xử lý trước khi quay lại.
 **Rollback:** gỡ tham số và hai khoá — không dữ liệu nào phụ thuộc.
 
 **Phải báo:** WP5 / WP6 (hai khoá mới trên item, `sort`). Chưa báo.
+
+## WO-PEOPLE — tên người tạo, người được giao và người duyệt trên phiếu (29/11/2026)
+
+| | |
+|---|---|
+| **Decision maker** | **Mỹ (Dylan), 29/11/2026** trong chat, theo yêu cầu của WP5 (Khang). Bối cảnh: "Biên bản nghiệm thu" A4 của Superior chỉ có mã tài khoản, mà Superior không gọi được `/work-orders/assignees` lẫn `/admin/users`. Web đang in `created_by` dưới nhãn "Quản lý thẩm duyệt" và ở ô chữ ký, trong khi mọi Quản lý của xã đều duyệt được — nên thêm cả người duyệt thật |
+| **Chạm API** | **Có**, dạng **thêm**: khoá mới trên item và detail; không đổi / bỏ khoá cũ, không thêm quyền |
+| **Nền** | **SELF-SIGNED**, nền tạm tới FW kế tiếp. Im lặng 3 ngày làm việc = **ESCALATE**. Không migration |
+
+| Mã | Quyết định |
+|---|---|
+| WOP-1 | Item của `GET /work-orders` **và** `WorkOrderDetail` có thêm **`assigned_to_name`**, **`created_by_name`** (họ tên tài khoản **lúc đọc**, không phải bản chụp lúc tạo phiếu); item thêm cả **`created_by`** (trước đây chỉ detail có). `assigned_to_name = null` khi phiếu chưa giao. Kéo theo phiếu trong `GET /work-orders/agenda` (cùng kiểu item) và mọi nơi trả detail (`/sync/bundle`, response của các thao tác trên phiếu) |
+| WOP-2 | **`verified_by`**, **`verified_by_name`** = Quản lý đã bấm `verify`, đọc từ audit `work_order / verified` (D-R13, append-only) — không thêm cột. `null` khi `wo_status` khác `verified`, và ở phiếu `verified` không có audit đó (dữ liệu nạp thẳng vào DB, như bộ mock). **Không bao giờ thay bằng người tạo** |
+| WOP-3 | **Web (WP5):** nhãn "Quản lý thẩm duyệt", ô chữ ký (cả bản PDF) và cột "Duyệt" đọc **`verified_by_name`**, không đọc `created_by_name`; `null` → hiện `-` |
+
+**Rollback:** gỡ các khoá mới — không dữ liệu nào phụ thuộc.
+
+**Phải báo:** WP5 (WOP-1…WOP-3), WP6 (khoá mới trên item / detail / gói sync, không cần sửa code nếu bỏ qua khoá lạ). Chưa báo.
