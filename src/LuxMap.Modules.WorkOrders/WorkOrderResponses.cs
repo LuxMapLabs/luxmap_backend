@@ -28,6 +28,17 @@ public record WorkOrderItem
     public string? CancellationRejectNote { get; init; }
     public DateTime? CancellationRejectedAt { get; init; }
     public string? AssignedTo { get; init; }
+    /// <summary>Display name of <see cref="AssignedTo"/> (drift WO-PEOPLE).</summary>
+    public string? AssignedToName { get; init; }
+    /// <summary>Who created the order — not necessarily who verified it; see <see cref="VerifiedBy"/>.</summary>
+    public required string CreatedBy { get; init; }
+    public string? CreatedByName { get; init; }
+    /// <summary>
+    /// The manager who verified the order, from its <c>verified</c> audit event; NULL unless <c>wo_status</c> is verified, and on a
+    /// verified order with no such event (seeded data). Never fall back to the creator.
+    /// </summary>
+    public string? VerifiedBy { get; init; }
+    public string? VerifiedByName { get; init; }
     public double? PriorityScore { get; init; }
     public DateTime CreatedAt { get; init; }
     public DateTime UpdatedAt { get; init; }
@@ -48,7 +59,6 @@ public sealed record WorkOrderDetail : WorkOrderItem
     public string? ReportNote { get; init; }
     public string? MaterialsNote { get; init; }
     public string? MaterialsUsed { get; init; }
-    public required string CreatedBy { get; init; }
     public DateTime? AssignedAt { get; init; }
     public DateTime? StartedAt { get; init; }
     public bool? AssigneeEligible { get; init; }
