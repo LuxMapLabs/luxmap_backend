@@ -212,6 +212,9 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         Assert.Contains("identity-probe", bridge.Devices[second]);
         var movedDetails = await manager.GetFromJsonAsync<JsonElement>($"/api/v1/iot/nodes/{node}");
         Assert.Equal(second, movedDetails.GetProperty("server_id").GetString());
+        using var relocated = await admin.PutAsJsonAsync($"/api/v1/iot/servers/{second}/location",
+            new { commune_id = fixture.ForeignCommuneId, location = new { lat = 13.6, lng = 109.6 } });
+        Assert.Equal(HttpStatusCode.NoContent, relocated.StatusCode);
         var unlinkPath = $"/api/v1/iot/nodes/{node}/feeder";
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.DeleteAsync(unlinkPath)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await foreign.DeleteAsync(unlinkPath)).StatusCode);
@@ -238,6 +241,9 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         Assert.Equal(0.4, unbound.GetProperty("radius_km").GetDouble());
         Assert.Contains("identity-probe", removedSource.Profile); // preserved for historical lookups
         options.Nodes.Remove(node!);
+        using var restoredLocation = await admin.PutAsJsonAsync($"/api/v1/iot/servers/{second}/location",
+            new { commune_id = fixture.CommuneId, location = new { lat = 13.6, lng = 109.6 } });
+        Assert.Equal(HttpStatusCode.NoContent, restoredLocation.StatusCode);
         using var reattached = await admin.PutAsJsonAsync($"/api/v1/iot/nodes/{node}", Payload(second));
         Assert.Equal(HttpStatusCode.NoContent, reattached.StatusCode);
         Assert.Contains("identity-probe", bridge.Devices[second]);

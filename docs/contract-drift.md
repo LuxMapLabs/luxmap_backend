@@ -2,6 +2,8 @@
 
 ## IOT-NODE-FEEDER-UNLINK-ADMIN-1 — quyền gỡ feeder (29/11/2026)
 
+Khi Admin thu hồi nguồn đã lưu, server có thể đã đổi xã sau lần gán ban đầu. Cho phép gỡ và khôi phục bù liên kết cũ theo server_id/device_id đã lưu của node. Vẫn yêu cầu node và server tồn tại, địa chỉ Bridge được allowlist, khóa provisioning và kiểm tra chủ binding tại Bridge. Đăng ký hoặc chuyển nguồn vẫn yêu cầu server và node cùng xã.
+
 Người dùng chốt trong phiên 29/11/2026, SELF-SIGNED, chờ maintainer review. DELETE /api/v1/iot/nodes/{nodeId}/feeder chuyển sang ManageSettings, chỉ system_admin. Trả 204 khi gỡ hoặc gọi lại, giữ node trong tủ và giữ lịch sử. Quyết định này thay phần quyền của IOT-NODE-FEEDER-DETACH-1. DELETE /api/v1/iot/nodes/{nodeId} vẫn dùng ManageAssets.
 
 ## IOT-FEEDER-REPAIR-1 — khoảng sửa feeder theo phiếu (27/11/2026)
