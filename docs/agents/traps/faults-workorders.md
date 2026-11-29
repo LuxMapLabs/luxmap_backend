@@ -396,6 +396,16 @@ Lịch có audit nội bộ `SurveyRecurringSchedule`, action `Created` / `Detai
 - `/sync/push` op `work_order_complete` chuyển `pole_locations` thẳng vào `WorkOrderService.Act` — kiểm tra nằm ở service, không ở controller.
 - FK cùng xã từ mục tiêu tới cột chỉ có ở DB (`fk_work_order_pole_target_same_commune`, dùng lại `ak_pole_photo_target`), như ảnh cột.
 
+### Nhãn Sáng/Tắt (29/11/2026, drift PG-17…PG-22)
+
+- **Cờ `was_unlocated` chốt lúc tạo lệnh**, không suy từ `pole.geom` lúc `complete`: cột có thể được đặt toạ độ trong lúc kỹ sư offline, và khi đó
+  400 sẽ làm hỏng cả báo cáo mà họ không có cách nào biết trước. CHECK `ck_work_order_pole_target_lamp_state_allowed` giữ cùng luật ở DB.
+- `NULL` là **không quan sát**, không phải `off`; báo cáo mới thay luôn nhãn cũ.
+- `verify`: `MovePolesAsync` (khoá + save cột) → `ILampStatePublication.PublishAsync` → mới đổi phiếu. Sự cố lấy vị trí từ cột nên phải sau bước đặt cột;
+  mỗi sự cố **một save + một audit** nên phải trước khi phiếu / mục tiêu đổi. Port **chỉ stage** trạng thái cột; phiếu save và ghi `pole_status` vào audit.
+- Luật trạng thái dùng `SurveyPublicationRules.PhotoStatus` và `PoleStatusPublication`; chống trùng sự cố dùng `LampFaults.HasOpenAsync` (chung với
+  sweep và ảnh cột). Không chép lại. BE **không** kiểm giờ (PG-22) — đừng tự thêm khung giờ khi chưa có giờ bật / tắt thật của xã.
+
 ## POLE-GPS-PHOTO — ảnh bắt buộc và job chép ảnh (24/11/2026, drift PGP-1…PGP-8)
 
 - `complete` của `pole_gps_update` kiểm ảnh **sau** `Report(...)` (400 hình dạng đi trước 409), một truy vấn cho mọi cột. Không cần khoá:

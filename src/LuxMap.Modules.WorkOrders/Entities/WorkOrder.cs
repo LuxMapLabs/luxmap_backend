@@ -88,7 +88,7 @@ public class WorkOrderSegment : ICommuneScoped, IAudited
 /// </summary>
 /// <remarks>
 /// The reported position stays HERE until a manager verifies the order (PG-10…PG-12): only then does it reach <c>pole.geom</c>.
-/// The four <c>Reported*</c> columns are all set or all null; a later <c>complete</c> replaces the whole report.
+/// A report is latitude, longitude and time together; its accuracy and lamp state may be null. A later <c>complete</c> replaces all of it.
 /// </remarks>
 public class WorkOrderPoleTarget : ICommuneScoped, IAudited
 {
@@ -99,6 +99,13 @@ public class WorkOrderPoleTarget : ICommuneScoped, IAudited
 
     public required string PoleId { get; set; }
     public required string CommuneId { get; set; }
+
+    /// <summary>
+    /// The pole had no position when the order was created — the only poles a lamp state may be reported for (drift PG-18). Kept here
+    /// because the pole may gain one while the engineer is offline, and a report must not become invalid behind their back.
+    /// </summary>
+    public bool WasUnlocated { get; set; }
+
     public double? ReportedLat { get; set; }
     public double? ReportedLng { get; set; }
 
@@ -108,6 +115,15 @@ public class WorkOrderPoleTarget : ICommuneScoped, IAudited
     /// <summary>When the phone took the fix, as the client says (UTC, microseconds).</summary>
     public DateTime? ReportedCapturedAt { get; set; }
 
+    /// <summary>What the lamp was doing at <see cref="ReportedCapturedAt"/> (PG-17); NULL means not observed — never OFF.</summary>
+    public ObservedLampState? ReportedLampState { get; set; }
+
     /// <summary>Set when the order is verified or cancelled; while NULL no other open order may target the pole (PG-3).</summary>
     public DateTime? ReleasedAt { get; set; }
 }
+
+/// <summary>
+/// What an engineer saw at the pole (drift PG-17). Not the feeder's electrical <c>lamp_state</c>, and not a <c>fixture_status</c>:
+/// "not observed" is an absent value.
+/// </summary>
+public enum ObservedLampState { On, Off }

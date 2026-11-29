@@ -3356,3 +3356,28 @@ cách xử lý trước khi quay lại.
 **Rollback:** gỡ các khoá mới — không dữ liệu nào phụ thuộc.
 
 **Phải báo:** WP5 (WOP-1…WOP-3), WP6 (khoá mới trên item / detail / gói sync, không cần sửa code nếu bỏ qua khoá lạ). Chưa báo.
+
+## WO-POLE-GPS (tiếp) — nhãn Sáng/Tắt cho cột chưa có toạ độ (29/11/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Đề xuất của WP6 (Thịnh): kỹ sư đứng tại cột mới thì ghi luôn đèn đang Sáng hay Tắt, để lúc duyệt toạ độ cột có trạng thái ban đầu. Ảnh cột (`/pole-photos`) không dùng được vì từ chối cột chưa có toạ độ (GN-3) |
+| **Decision maker** | **Mỹ (Dylan), 29/11/2026** trong chat: không kiểm giờ ở BE, nhãn tuỳ chọn, cột có toạ độ gửi nhãn → 400. Tên trường và `lamp_state_pole_ids` theo khuyến nghị BE |
+| **Chạm API** | **Có**, dạng **thêm**: một trường tuỳ chọn ở request, hai khoá ở response, enum mới `ObservedLampState`. App cũ không gửi nhãn vẫn nộp được. **Đổi ngữ nghĩa** `verify`: thêm một nguồn trạng thái cột và sự cố |
+| **Nền** | **SELF-SIGNED**, nền tạm tới FW kế tiếp, xây trên PG-10…PG-16 và PP-9 / PP-10 / PP-14 / PP-15. Im lặng 3 ngày làm việc = **ESCALATE**. Migration `AddPoleGpsLampState`, chưa áp `luxmap_dev` / VPS |
+
+| Mã | Quyết định |
+|---|---|
+| PG-17 | Phần tử `pole_locations[]` của `POST /work-orders/{id}/complete` (và op `work_order_complete` của `/sync/push`) thêm **`observed_lamp_state`**: `on` \| `off`, **tuỳ chọn**. Thiếu khoá hoặc `null` = **không quan sát được**, không bao giờ hiểu là `off`. Nhãn là trạng thái đèn **tại `captured_at`** (ảnh album: lúc chụp ảnh). Không dùng tên `lamp_state` vì API mạch điện đã dùng tên đó cho trạng thái điện IoT |
+| PG-18 | Chỉ nhận nhãn cho cột **chưa có toạ độ lúc tạo lệnh**. Server chốt cờ này khi tạo lệnh và trả **`WorkOrderDetail.lamp_state_pole_ids`** (thứ tự `pole_ids`; `[]` ở loại khác; có trong `/sync/bundle`). Cột được đặt toạ độ giữa chừng **vẫn** nhận nhãn. Gửi `on` / `off` cho cột khác → 400 `VALIDATION_FAILED`, `details {field: "pole_locations", pole_id}`, từ chối **cả báo cáo** (qua sync: nằm trong `rejected[]`); `null` luôn hợp lệ. Giá trị lạ → 400 `details.field = "pole_locations"`. Lệnh còn mở lúc chạy migration: cột hiện chưa có toạ độ thì được nhận nhãn |
+| PG-19 | `WorkOrderDetail.pole_locations[].observed_lamp_state` trả nhãn đã báo, `null` = không ghi nhận. `return` **giữ** nhãn; `complete` sau **thay toàn bộ** báo cáo kể cả nhãn, nên mobile phải gửi lại. Trước `verify`, nhãn không chạm bản đồ hay sự cố |
+| PG-20 | `verify` công bố nhãn **cùng transaction** với toạ độ, sau khi đặt cột, qua `PoleStatusPublication`, theo luật ảnh cột người gán nhãn: chỉ áp khi `captured_at` **mới hơn** `last_evaluated_at ?? last_seen_at`, không thì `not_newer` và **không** tạo sự cố. `off` → `out`. `on` → `normal`, riêng `normal` / `dim` **giữ nguyên cùng confidence** và chỉ tiến mốc quan sát; `out` / `unknown` / chưa có → `normal`. `on` không đóng sự cố. ⚠️ `on` → `normal` mà không có lux là **cùng chỗ lệch D-R31-2** với ảnh cột (D-R31 điểm 3: thiếu số đo thì không tự coi là Normal); hai đường dùng chung `SurveyPublicationRules.PhotoStatus`, nên O-2 chốt đổi luật thì đổi cả hai. Trạng thái mới có confidence, sweep, run = `null`; không ghi `luminance_history` / baseline. Mọi lỗi duyệt (`POLE_OFF_SEGMENT`, ngoài ranh giới xã…) → không ghi toạ độ, trạng thái hay sự cố nào |
+| PG-21 | `off` được áp tạo tối đa một `lamp_out` **`confirmed`**, chỉ khi cột chưa có sự cố mở cùng loại hiệu lực. `source_channel = field_report`, `reported_by` = kỹ sư được giao, `confirmed_by` = Quản lý duyệt, `detected_at = captured_at`; xã / tuyến / `data_source` lấy từ cột; severity theo cấu hình khảo sát; không confidence, không phiên bản model. Audit `fault / created` mang `work_order_id`; kết quả từng cột nằm ở `pole_status` trong audit `verified` của phiếu |
+| PG-22 | **BE không kiểm giờ chụp** (Mỹ chọn). ⚠️ Đèn tắt ban ngày là bình thường: duyệt một nhãn `off` ghi ban ngày **tạo sự cố `lamp_out` giả**. Chặn ở hai chỗ: **mobile (WP6)** cảnh báo khi `captured_at` là ban ngày và cho chọn "Không quan sát được" (`null`); **web (WP5)** hiện nhãn (Sáng / Tắt / Không ghi nhận) cùng `captured_at` giờ VN **trước nút duyệt**, và báo rõ `off` sẽ tạo sự cố. Nghiên cứu: trạng thái này là quan sát của người, **không phải kết quả CV** — như RS-6, loại khỏi phép chấm CV |
+
+**Thứ tự triển khai:** BE → web hiện nhãn → mobile bắt đầu gửi. Mobile gửi trước web thì Quản lý duyệt mà không thấy nhãn.
+
+**Rollback:** `Down()` từ chối khi đã có nhãn. Gỡ ứng dụng thì giữ schema: code cũ chạy được với hai cột mới (cờ mặc định `false`).
+Trạng thái và sự cố đã công bố không tự thu hồi.
+
+**Phải báo:** WP6 (PG-17…PG-19, PG-22), WP5 (PG-19…PG-22). Chưa báo.
