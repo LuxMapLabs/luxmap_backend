@@ -10,15 +10,16 @@ Capstone W1–W21: 07/09/2026 – 31/01/2027 · Repo này là **WP2, phụ trác
 báo sự cố qua mã QR trên cột (`/public/…`, không token), Quản lý duyệt ở `/citizen-reports`.
 
 **Phiếu v1.3 hiện hành (31/10/2026) cô đọng hơn v1.4 và không nhắc lại BH1750 / xe khảo sát; phần dưới là chi tiết kênh đo từ v1.4, vẫn là cách repo chạy cho tới khi nhóm chốt khác.**
-**26/11/2026 — D-R30 huỷ D-R29:** lux lại **gắn trên xe, lấy mẫu khi chạy** (D-R21, pipeline sweep BE-15) — đó là kênh đo độ sáng chính.
-**LUX-BASELINE** (deploy 26/11, số lux có `protocol` gắn ảnh cột, **baseline đứng yên** ở bảng song song) giữ làm số đo đối chứng; nó vẫn
-đổi trạng thái cột khi Quản lý xác nhận ảnh — chờ quyết (D-R30 O-1). Bẫy: `docs/agents/traps/survey.md`.
+**29/11/2026 — D-R31 huỷ D-R30** (SELF-SIGNED): lux **đo đứng yên ngay dưới đèn**, ON/OFF từ ảnh cột, so với baseline của chính cột —
+bản tối giản. **LUX-BASELINE** (số lux có `protocol` gắn ảnh cột, baseline đứng yên ở bảng riêng) là đường chấm `dim` của pilot, được đổi
+trạng thái cột khi Quản lý xác nhận ảnh. Pipeline sweep vẫn còn trong code nhưng pilot không dùng. Code / app còn lệch D-R31-1…5
+(drift, mục D-R31). Bẫy: `docs/agents/traps/survey.md`.
 
-**Phiếu v1.4 (27/09/2026) — kênh đo độ sáng.** CV chỉ quyết **ON/OFF**; độ sáng đo bằng **BH1750 gắn trên xe khảo sát**, lấy mẫu
+**Phiếu v1.4 (27/09/2026) — kênh đo trên xe, phần lux đã bị D-R31 thay.** CV chỉ quyết **ON/OFF**; độ sáng đo bằng **BH1750 gắn trên xe khảo sát**, lấy mẫu
 liên tục suốt sweep; **`dim` = CV nói ON + đỉnh lux lúc ngang cột dưới ngưỡng baseline của chính cột**. Mỗi phiên = video + log lux
 BLE + GPS track + cấu hình quay, chung đồng hồ `elapsedRealtimeNanos`, server xử lý toàn bộ. Trạng thái quyết định (`docs/contract-drift.md`
 mục *Registration v1.4* và *Quyết định khảo sát 07/10*): D-R20 / D-R22 / D-R23 **chốt 07/10**; D-R21 / D-R24 **SELF-SIGNED 27/09**;
-D-R28 = **proxy streaming qua API** (BE-15 P1, 02/10); D-R25 (`calibration_rig`) và D-R27 **còn chờ**.
+D-R28 = **proxy streaming qua API** (BE-15 P1, 02/10); D-R27 **giải bằng D-R31** (29/11); D-R25 (`calibration_rig`) **còn chờ**.
 
 ## Nguồn sự thật
 
@@ -84,7 +85,7 @@ trên. Codex build đồng thời trong worktree sandbox: build / test ở cây 
 
 | Ở đâu | Làm gì | `data_source` |
 |---|---|---|
-| **Ngoài thực địa** (xã đối tác) | Quay video đêm đèn thật, đo lux bằng BH1750 trên xe, kiểm tra bằng mắt ban đêm. **Không** lắp thiết bị, **không** thao tác lưới chiếu sáng của xã | `field` |
+| **Ngoài thực địa** (xã đối tác) | Chụp ảnh / quay video đêm đèn thật, đo lux đứng yên dưới đèn (D-R31), kiểm tra bằng mắt ban đêm. **Không** lắp thiết bị, **không** thao tác lưới chiếu sáng của xã | `field` |
 | **Testbed tự dựng** (đèn LED) | Toàn bộ IoT, demo điều khiển ON/OFF/AUTO | `calibration_rig` (Contract O-9) |
 | **Khởi động AI** | Ảnh đêm công khai | `public_imagery` |
 | Telemetry mô phỏng | Runtime khi chưa có thiết bị | `simulated` |

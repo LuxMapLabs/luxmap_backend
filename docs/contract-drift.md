@@ -1,5 +1,76 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## D-R31 — đo lux đứng yên dưới đèn, bản tối giản (29/11/2026)
+
+| | |
+|---|---|
+| **Decision** | **Huỷ D-R30**, quay lại hướng đứng yên của D-R29 ở **bản tối giản** dưới đây: dừng tại từng cột, chụp ảnh lấy ON/OFF, đứng ngay dưới đèn đo lux bằng module của nhóm, so với **baseline của chính cột**. Chỗ D-R31 khác D-R29 thì theo D-R31. Phân loại giữ D-R20 |
+| **Decision maker** | **Mỹ (Dylan)**, trực tiếp ("chốt bản tối giản, ghi D-R31"). Chạm việc của WP6 / IoT / WP4 / FO → xác nhận với nhóm ở FW kế tiếp (FW-00 mục 3) · `SELF-SIGNED` |
+| **Date** | 29/11/2026 |
+| **Scope** | Chỉ tầng tài liệu: mục này, banner và ghi chú ở các quyết định liên quan, con trỏ ở `CLAUDE.md`, `docs/agents/traps/survey.md`, `docs/field/BE-15-pilot-drive.md`, `tracking.html`. **Không** đổi Contract, `docs/openapi/*`, migration, `src/`, app |
+
+Lý do: Phiếu v1.3 chỉ cần số đọc **tương đối** của từng cột so với baseline của chính nó. Đo đứng yên bỏ được bước khớp đồng hồ, tìm
+đỉnh lux và ghép cột bằng GPS track; LUX-BASELINE (Contract v1.24) đã có phần nhận, kiểm và chấm số đo.
+
+**Đã chốt:**
+
+1. **Đo:** đứng ngay dưới đầu đèn, cảm biến nằm ngang, hướng lên, cao **1,0 m**. Lấy **12 mẫu trong khoảng 3 giây**, dùng trung vị;
+   dao động quá ngưỡng thì đo lại tại chỗ. ON/OFF lấy từ ảnh cột chụp lúc dừng, không từ video sweep.
+2. **Baseline của từng cột:** trung vị của **3 đêm đầu**, khi đèn được xem là bình thường; chấm từ đêm thứ 4.
+3. **Chấm:** tắt → `out`; sáng và tỉ lệ < 0,80 → `dim`; sáng và tỉ lệ ≥ 0,80 → `normal`. 0,80 là ngưỡng vận hành của nhóm
+   (`dim_threshold_ratio`, cấu hình được), không lấy từ tiêu chuẩn. **Thiếu số đo hoặc baseline → "chưa đủ dữ liệu để chấm Dim", không
+   tự coi là Normal.** Quản lý xác nhận kết quả.
+4. **App (WP6):** bắt buộc đo lux khi kỹ sư chọn Sáng; có chỗ khai tấm lọc. Luồng "kỹ sư chọn Sáng / Tắt trước khi xem AI" trong bản
+   nháp v0.1 của nhóm **chưa chốt**, D-R31 không quyết phần đó.
+5. **Đánh giá:** khoảng 10–20 cột (cỡ mẫu của nhóm, Phiếu không quy định; báo cáo ghi rõ số cột). Ba đêm để lập baseline và tính CV%.
+   Đêm thứ 4 đo mỗi cột một lần không tấm lọc và một lần với **một** tấm có độ truyền khoảng 0,5–0,6, khai trong app, **mỗi lần một ảnh
+   riêng**. Cách này chỉ thử phản ứng với **giảm sáng mô phỏng**: không chứng minh phát hiện được bóng xuống cấp thật, không cho biết
+   hệ thống xử lý mức giảm nhẹ ra sao. Báo cáo phải ghi hai giới hạn này.
+6. **Mũ cầu:** chọn dùng hoặc không **trước đêm đo đầu tiên**, giữ nguyên tới cuối. Chỉ chỉnh MTreg nếu số đo thử quá thấp.
+7. **Bỏ hoặc để hướng phát triển:** đo trên xe, đo lưới, so với đèn cùng loại, làm mờ đèn testbed bằng PWM, nhiều mức tấm lọc.
+
+**Code và app đang khác bản đã chốt** (backend `8211173`, mobile `dev` `acf4fe4b`; chưa sửa gì):
+
+| Mã | Đã chốt | Đang chạy | Hệ quả |
+|---|---|---|---|
+| D-R31-1 | Baseline từ 3 đêm đầu | `StationaryLuxEvaluator` dựng lại baseline bằng trung vị **cộng dồn**: mỗi đêm một số đo đủ điều kiện, tối thiểu 3 đêm. Chỉ chấm bằng baseline gồm toàn đêm **trước** | Đêm thứ 4 **giống nhau** nếu baseline chỉ có đúng 3 đêm đầu. Các lần sau có thể khác: số đo ≥ 0,80 vẫn được thêm vào, nên bóng mờ dần có thể kéo baseline xuống |
+| D-R31-2 | Thiếu dữ liệu thì không coi là Normal | Có số đo `protocol` nhưng thiếu baseline: `classified_as = normal`, `dim_evaluation_eligible = false`, lý do `baseline_missing`. Ảnh ON không có số đo `protocol` thì không có `evaluation`. Cả hai: cột đang `normal` / `dim` giữ nguyên, trạng thái khác (hoặc chưa có) thành **`normal`** nếu ảnh mới hơn lần quan sát gần nhất | Thống kê đánh giá Normal / Dim **chỉ lấy** số đo có `dim_evaluation_eligible = true`, không đọc từ trạng thái cột. Baseline không ổn định (`baseline_unstable`) cũng bị loại |
+| D-R31-3 | 12 mẫu | App lấy **5 mẫu** (`LuxSamplingWindow`); server nhận từ 5 mẫu trở lên, không ép 12 | WP6 sửa app. Server vẫn giới hạn dao động 0,05 |
+| D-R31-4 | Khai tấm lọc trong app | API có `protocol.optical_filter_transmittance`, nhưng DTO của app **chưa có** trường này | 🔴 **Chưa đo tấm lọc qua app trước khi WP6 thêm trường.** Nếu không khai, số đo bị coi là số đo thường: có thể đổi trạng thái cột, sinh `lamp_dim` đã xác nhận hoặc lọt vào baseline |
+| D-R31-5 | Giữ nguyên mũ cầu | Baseline phân biệt thiết bị bằng `module_id` + độ cao cấu hình. App gửi **địa chỉ BLE** làm `module_id`, trong khi Contract §5.7 ghi "nhãn dán trên module" | Lắp hoặc bỏ mũ cầu **không** tự làm mới baseline; số đo có và không có mũ cầu sẽ bị trộn |
+
+**Thứ tự duyệt:** baseline chỉ được tạo khi Quản lý xác nhận ảnh, và mỗi số đo chỉ được chấm **một lần**. Với từng cột, phải xác nhận
+xong ảnh của ba đêm đầu **trước** ảnh đêm thứ 4; nếu không, số đo đêm thứ 4 nhận `baseline_missing` và không được chấm lại. Mỗi đêm chỉ
+số đo đủ điều kiện được quyết định **đầu tiên** vào baseline. Đêm tính theo `StationaryLuxRules.Night` (cắt lúc 12:00 trưa giờ VN).
+
+**Ảnh hưởng tới quyết định cũ:**
+
+| Quyết định | Sau D-R31 |
+|---|---|
+| D-R30 | **Bị huỷ.** O-1: bộ chấm ảnh cột **giữ quyền** đổi trạng thái và sinh `lamp_dim`. O-2: app không cần ghi phiên sweep, giữ thẻ đo đứng yên. O-3: không cần ~8 mẫu/giây; firmware có đủ 12 mẫu trong khoảng 3 giây hay không thì **chưa kiểm** |
+| D-R21, D-FS-20 | Phần lux của D-R21 và yêu cầu ~8 mẫu/giây, `module_ms` từng mẫu hết hiệu lực |
+| D-R23 | B dùng **một** tấm khoảng 0,5–0,6, thay ba mức 0,9 / 0,8 / 0,7. A (lux kế) **chưa bỏ**, xem O-1 |
+| D-R27 | Được giải như ở D-R29: backend nhận số đo đứng yên theo cột |
+| D-05 | Giữ tối thiểu 3 đêm và trung vị; bỏ chia theo chiều. Cộng dồn hay cố định 3 đêm đầu: xem O-2 |
+| D-7 / P2 / D-FS-01; Q3, Q4, Q5, Q7, Q8 của `BE-15-pilot-drive.md` | Không còn áp cho lux |
+| LUX-BASELINE, Contract v1.24 | Giữ nguyên. Đây là đường chấm `dim` dùng cho pilot; các số của `LuxProtocol` vẫn là đề xuất cho tới buổi đo thử (LUX-BASELINE-6) |
+
+**Còn mở** (owner: Mỹ; hạn: FW kế tiếp; riêng O-1…O-3 phải xong **trước đêm đo đầu tiên**):
+
+- **O-1** Xin giảng viên xác nhận việc chỉ dùng tấm lọc. NFR của Phiếu v1.3 ghi **cả** lux kế tham chiếu trên một nhóm cột **lẫn** tấm
+  lọc; câu dự phòng không nói rõ được bỏ lux kế. Nếu mượn được lux kế thì dùng ngay trong đợt đo. Lux kế chỉ để đối chứng, không tạo baseline.
+- **O-2** D-R31-1 và D-R31-2: sửa code hay sửa lời. Khuyến nghị cho pilot: **không sửa code**, dừng đánh giá ở đêm thứ 4 và hiển thị
+  "chưa đủ dữ liệu" theo `dim_evaluation_eligible` / `reason_codes`, hoặc khi `evaluation = null` ở ảnh ON đã được quyết định. Cách này
+  chỉ sửa phần hiển thị: trạng thái cột vẫn có thể là `normal`. Muốn cố định baseline hoặc đổi luật trạng thái cột thì cần ticket có
+  đặc tả và duyệt Contract.
+- **O-3** FO / IoT: chọn vật liệu tấm lọc, **đo độ truyền** bằng đúng module (và mũ cầu nếu dùng) trước khi khai; chọn mũ cầu; chốt điểm
+  tính độ cao 1,0 m; thống nhất `module_id` (D-R31-5).
+- **O-4** Pipeline sweep (BE-15) vẫn chạy và vẫn ghi được `dim`. Pilot không dùng nó; đóng băng hay giữ thì chưa quyết (D-R29 O-5), kèm
+  cách đáp ứng "gửi phiên khảo sát" và "khảo sát lại đoạn bị từ chối" của Phiếu khi đi theo ảnh cột.
+
+**Phải báo:** WP6 (D-R31-3, -4, -5, bắt buộc đo khi Sáng), WP5 (hiển thị "chưa đủ dữ liệu"), IoT / Member 2 (tần số mẫu, mũ cầu),
+WP4 (ON/OFF từ ảnh cột), FO (quy trình đo, thứ tự duyệt). **Chưa báo.**
+
 ## IOT-HARD-DELETE-1 — xóa hồ sơ, giữ lịch sử (29/11/2026)
 
 Người dùng chốt trong phiên 29/11/2026, SELF-SIGNED, chờ maintainer review. Thay hành vi xóa mềm trước đây của `DELETE /api/v1/iot/nodes/{nodeId}` bằng xóa vật lý hồ sơ `iot_node` và nguồn đang gán; giữ lịch sử điện, lệnh, lỗi, firmware và audit. Quyền xóa node dùng ManageSettings, chỉ system_admin (người dùng chốt bổ sung 29/11/2026); Manager nhận 403. Giữ mã node/xã trong `iot_node_identity` riêng để các khóa ngoại lịch sử vẫn kiểm cùng xã; bảng này không phải thiết bị đang hoạt động và không có credential. ID node đã xóa không được tái sử dụng. Lịch sử lệnh của node đã xóa vẫn đọc bằng mã cũ và cùng quyền/phạm vi; điện/lỗi vẫn đọc theo feeder. `DELETE .../nodes/{nodeId}/feeder` giữ nguyên là gỡ feeder, không xóa hồ sơ.
@@ -21,6 +92,8 @@ Người dùng duyệt triển khai luồng trong phiên làm việc ngày 27/11
 Theo yêu cầu người dùng ngày 27/11/2026, `PUT /api/v1/iot/nodes/{nodeId}` chuyển sang `cap:manage_settings`, chỉ dành cho `system_admin`. Manager gọi PUT nhận `403 ROLE_FORBIDDEN`. Node, feeder và server vẫn phải cùng xã, feeder vẫn phải khớp tủ của node nếu node đã được gắn. Quyết định API này là **SELF-SIGNED**, chờ maintainer review.
 
 ## D-R30 — đo lux lại gắn trên xe, lấy mẫu khi xe chạy (26/11/2026)
+
+> ⛔ **Bị huỷ bởi D-R31 (29/11/2026)** — lux đo đứng yên dưới đèn, bản tối giản. Giữ mục này làm lịch sử.
 
 | | |
 |---|---|
@@ -122,7 +195,7 @@ sync push). **Chưa báo.**
 
 ## D-R29 — đo lux đứng yên, ngay dưới đèn (25/11/2026)
 
-> ⛔ **Bị huỷ bởi D-R30 (26/11/2026)** — lux lại gắn trên xe, lấy mẫu khi chạy. Giữ mục này làm lịch sử.
+> ⛔ **Bị huỷ bởi D-R30 (26/11/2026)**, rồi hướng đứng yên được **D-R31 (29/11/2026)** lấy lại ở bản tối giản. Bản hiện hành là D-R31; giữ mục này làm lịch sử.
 
 | | |
 |---|---|
@@ -216,6 +289,7 @@ thành Open item ở mục 9 của Contract. **Không sửa file archive.**
 > với v1.2; D-R21, D-R24 **đã chốt hướng (SELF-SIGNED)**; D-R20, D-R22, D-R23 **chốt 07/10/2026**; D-R28 = A **chốt 02/10** (BE-15 Phase 1); D-R26 ghi nhận; D-R25, D-R27 **còn chờ quyết**.
 > **25/11/2026 — D-R29** (đầu file): lux đo **đứng yên ngay dưới đèn**, thay phần lux của D-R21 và giải D-R27; code chưa đổi.
 > **26/11/2026 — D-R30** (đầu file): **huỷ D-R29**, lux lại **gắn trên xe, lấy mẫu khi chạy** (D-R21); LUX-BASELINE giữ làm số đo đối chứng.
+> **29/11/2026 — D-R31** (đầu file): **huỷ D-R30**, lux đo **đứng yên ngay dưới đèn**, bản tối giản; LUX-BASELINE là đường chấm `dim` của pilot. Giải D-R27, sửa D-R23 bước B.
 
 **Nguyên tắc vận hành quyết định (FW-00, 07/09/2026)** giữ nguyên hiệu lực — năm mục ở đầu file
 archive: (1) ghi ngay, bốn trường Decision / Decision maker / Date / Scope; (2) policy là một vai trò
@@ -737,7 +811,7 @@ Ma trận §2 dùng con số 13.
 
 | Chỗ | v1.3 hiện hành | Ghi chú cho backend |
 |---|---|---|
-| Kênh đo độ sáng | "light sensor", "paired light-sensing module", mỗi cột một "light reading"; **không** nêu BH1750FVI, xe khảo sát, đỉnh lux lúc ngang cột, đồng bộ đồng hồ | Phiếu bớt chi tiết chứ không phủ định v1.4; D-R20 / D-R21 / D-R23 vẫn là cách repo chạy. Hỏi nhóm nếu muốn bỏ hẳn mô hình "đỉnh lux ngang cột" → **đã bỏ: D-R29 (25/11), đo đứng yên dưới đèn** |
+| Kênh đo độ sáng | "light sensor", "paired light-sensing module", mỗi cột một "light reading"; **không** nêu BH1750FVI, xe khảo sát, đỉnh lux lúc ngang cột, đồng bộ đồng hồ | Phiếu bớt chi tiết chứ không phủ định v1.4; D-R20 / D-R21 / D-R23 vẫn là cách repo chạy. Hỏi nhóm nếu muốn bỏ hẳn mô hình "đỉnh lux ngang cột" → **đã bỏ: D-R29 (25/11), đo đứng yên dưới đèn**; D-R30 (26/11) đưa lại, **D-R31 (29/11) bỏ lần nữa** |
 | Mức quan trọng của đoạn đường | Có (`importance level`), dùng xếp ưu tiên sửa chữa | Đối chiếu cột/field tương ứng ở `road_segments` trước khi coi là đã đủ |
 | NFR có số | toạ độ ≤ 5 m; ≥ 95% quan sát gắn đúng cột; ON/OFF F1 ≥ 0,85; Normal/Dim/Out khớp thực địa ≥ 85%; CV số đọc ≤ 10%; phiên ≤ 100 cột có kết quả ≤ 5 phút; offline ≥ 24 giờ không mất bản ghi; ≥ 90% tác vụ usability với ≥ 3 người thử | Đây là chỉ tiêu chấm đồ án, không phải ràng buộc API; ≤ 5 phút / 100 cột và ≥ 24 giờ offline đụng trực tiếp xử lý phiên khảo sát và đồng bộ |
 | Manager | "segments with consecutive failed poles"; "supported streetlights" cho ON/OFF/AUTO | Chưa kiểm tra có endpoint/rule cho đoạn có cột hỏng liên tiếp hay chưa |
@@ -772,7 +846,7 @@ thẳng v1.2 → v1.4. Enum Contract mục 1 **không phải lật** — đó l�
 |---|---|---|---|
 | **D-R19** | Phiếu v1.4 thay v1.2 làm nguồn chuẩn. Vai trò, ma trận capability, Citizen/QR, điều khiển testbed, audit trail (D-R1…D-R18) **giữ nguyên** — v1.4 không đổi actor | Không | ✅ Tầng tài liệu, 27/09 |
 | **D-R20** | `fixture_status` **giữ** `normal \| dim \| out \| unknown`. Quy tắc: CV `OFF` → `out`; CV `ON` + `baseline_ratio` < `dim_threshold_ratio` → `dim`; còn lại `normal`; không có quan sát → `unknown`. `lamp_out` / `lamp_dim` vẫn `source_channel = cv` (kênh = sweep khảo sát) — **cần xác nhận**, vì `lamp_dim` nay do CV **và** cảm biến cùng quyết | Có (ngữ nghĩa, không đổi hình dạng) | **Chốt 07/10 (Mỹ): giữ `cv`**, không thêm giá trị enum — kênh là phiên khảo sát, cảm biến lux là một phần của phiên. Không đổi Contract, mock, FE |
-| **D-R21** | **Mô hình dữ liệu một phiên khảo sát — hướng (B), chốt 27/09.** App quay riêng (WP6) sinh **bốn file thô, không ai nhập tay**: (1) **video**; (2) **log lux** — module ESP32 + BH1750 gửi **từng mẫu** qua **BLE notify** (`seq`, `module_ms`, `lux`), app gắn `phone_elapsed_ns` lúc nhận; (3) **GPS track** theo thời gian (không phải một toạ độ cho cả file); (4) **cấu hình quay** thực tế. **Cả ba luồng video / GPS / lux dùng CHUNG một đồng hồ** `SystemClock.elapsedRealtimeNanos()` — Camera2 gắn `SENSOR_TIMESTAMP` cùng hệ thời gian khi `SENSOR_INFO_TIMESTAMP_SOURCE = REALTIME` (**phải kiểm trên máy quay thật**); quy đổi UTC **một lần** mỗi phiên, nên **không cần mốc flash**. Jitter BLE ~10–50 ms (≈0,4 m ở 30 km/h) — server khớp tuyến tính `(module_ms, phone_elapsed_ns)` trên cả phiên để khử. **Điện thoại không xử lý gì**: server lưu nguyên byte bốn file, parse log lux thành bảng mẫu theo sweep (không gắn cột), tìm đỉnh, ghép cột bằng GPS track + vị trí cột GIS, lấy ON/OFF của CV, rồi ghi **một dòng cho mỗi cột mỗi sweep** (`peak_at, peak_lux, cv_state, baseline_ratio, classified_as, association_confidence`) vào chuỗi luminance. Khoảng `seq` bị hổng trùng lúc ngang cột → `unknown`, không đoán. `LuxReading` (BE-42) **giữ** cho số đo **thủ công** lúc kiểm tra thực địa — ứng viên ground truth của D-R23. Người quyết: **Mỹ (Dylan)** · `SELF-SIGNED` | **Có** — BE-15 mới, §5.7 diễn đạt lại | **Chốt hướng, SELF-SIGNED** — nền tạm tới FW kế tiếp; **đặc tả BE-15 chưa viết**. ⚠️ Phần lux thay bởi D-R29 (25/11), **hiệu lực lại từ D-R30 (26/11)** |
+| **D-R21** | **Mô hình dữ liệu một phiên khảo sát — hướng (B), chốt 27/09.** App quay riêng (WP6) sinh **bốn file thô, không ai nhập tay**: (1) **video**; (2) **log lux** — module ESP32 + BH1750 gửi **từng mẫu** qua **BLE notify** (`seq`, `module_ms`, `lux`), app gắn `phone_elapsed_ns` lúc nhận; (3) **GPS track** theo thời gian (không phải một toạ độ cho cả file); (4) **cấu hình quay** thực tế. **Cả ba luồng video / GPS / lux dùng CHUNG một đồng hồ** `SystemClock.elapsedRealtimeNanos()` — Camera2 gắn `SENSOR_TIMESTAMP` cùng hệ thời gian khi `SENSOR_INFO_TIMESTAMP_SOURCE = REALTIME` (**phải kiểm trên máy quay thật**); quy đổi UTC **một lần** mỗi phiên, nên **không cần mốc flash**. Jitter BLE ~10–50 ms (≈0,4 m ở 30 km/h) — server khớp tuyến tính `(module_ms, phone_elapsed_ns)` trên cả phiên để khử. **Điện thoại không xử lý gì**: server lưu nguyên byte bốn file, parse log lux thành bảng mẫu theo sweep (không gắn cột), tìm đỉnh, ghép cột bằng GPS track + vị trí cột GIS, lấy ON/OFF của CV, rồi ghi **một dòng cho mỗi cột mỗi sweep** (`peak_at, peak_lux, cv_state, baseline_ratio, classified_as, association_confidence`) vào chuỗi luminance. Khoảng `seq` bị hổng trùng lúc ngang cột → `unknown`, không đoán. `LuxReading` (BE-42) **giữ** cho số đo **thủ công** lúc kiểm tra thực địa — ứng viên ground truth của D-R23. Người quyết: **Mỹ (Dylan)** · `SELF-SIGNED` | **Có** — BE-15 mới, §5.7 diễn đạt lại | **Chốt hướng, SELF-SIGNED** — nền tạm tới FW kế tiếp; **đặc tả BE-15 chưa viết**. ⚠️ Phần lux thay bởi D-R29 (25/11), hiệu lực lại từ D-R30 (26/11), **hết hiệu lực từ D-R31 (29/11)** |
 | **D-R22** | `luminance_history` / `luminance_baseline` **giữ hình dạng** (`baseline_ratio`, `classified_as`, `dim_threshold_ratio` 0.80) nhưng **nguồn đổi**: đỉnh lux theo cột, không phải độ sáng ảnh. `out_threshold_ratio` (0.15) **mất vai trò phân loại** vì Out nay do CV quyết — giữ làm kiểm tra nhất quán (CV nói ON mà lux gần 0), hay bỏ? Tên `luminance_*` giữ dù đại lượng là độ rọi (đổi tên = BREAKING không mua được gì) | **Có** — §5.2 detail, BE-33 | **Chốt 07/10 (Mỹ): giữ trường, luôn `null`, ghi Contract "không còn dùng phân loại"** (hướng b) — xem mục *Quyết định khảo sát 07/10/2026* |
 | **D-R23** | **Lux không còn là ground truth của `dim`** — nó là đầu vào. Quy tắc BE-42 số 1 trong `CLAUDE.md` (*"ghi lux vào chuỗi luminance là để CV tự chấm chính mình"*) **đảo nghĩa**: ở v1.4 chuỗi luminance **chính là** lux. Cần chốt ground truth mới cho `dim` (kiểm tra thực địa bằng gì, ai làm, trên tập con nào) và cho độ lặp lại của phép đo (nhiều lượt qua cùng cột). `out` vẫn = kiểm tra bằng mắt ban đêm | Không (nghiên cứu) — nhưng đổi tiêu chí CV-12 | **Chốt 07/10 (Mỹ): B (tấm lọc ND) trước, A (lux kế tay) sau** — xem mục *Quyết định khảo sát 07/10/2026* |
 | **D-R24** | **Cấu hình quay CỐ ĐỊNH, kiểm ở cấp PHIÊN thay cho kiểm từng JPEG (BE-16).** Camera2 (hoặc CameraX + Camera2Interop): tắt AE, cố định ISO + shutter; lấy nét cố định vô cực; WB cố định; độ phân giải + fps cố định; **tắt EIS / HDR / night mode** (crop, bóp méo, ghép frame). App ghi cấu hình **thực tế** vào file cấu hình phiên; server so với **một profile đã chốt** và **từ chối** phiên lệch, kèm lý do — cùng tinh thần "không nhận, không suy đoán" của BE-16. Con số ISO / shutter chốt sau buổi quay thử. Metadata phiên thêm: làn, chiều đi, tần số lấy mẫu module, phiên bản firmware module (BE-34). Người quyết: **Mỹ (Dylan)** · `SELF-SIGNED` | **Có** — BE-15/16 chưa đặc tả | **Chốt hướng, SELF-SIGNED**; chờ profile từ buổi quay thử |
@@ -1721,7 +1795,7 @@ time base của file (`1/90000`). **Chưa báo** (gộp vào tin phản hồi pa
 |---|---|---|
 | **D-FS-20** | Firmware module lux: **H-Resolution Mode 2, ~8 mẫu/giây, `module_ms` = `millis()` lúc đo, `seq` từng mẫu** (hướng a). Firmware cũ 1 Hz / `module_ms` theo giây: log thật bị `FitClocks` từ chối `CLOCK_QUALITY`, mô phỏng S1 cho **0 đỉnh** ở mọi kịch bản | **Đã báo nhóm IoT (Đạt) 07/10.** `docs/field/BE-15-pilot-drive.md` v3 |
 | **D-R22** | `out_threshold_ratio` **giữ trường, luôn `null`**; Contract ghi "không còn dùng để phân loại — Out do CV quyết" (hướng b) | Sửa câu Contract §5.2 ở lần lên version kế tiếp |
-| **D-R23** | Ground truth `dim`: **B trước** (tấm lọc ND độ truyền 0,9 / 0,8 / 0,7 trên cột đã có baseline), **A sau** (lux kế tay cùng đêm). B chỉ chứng minh độ nhạy cảm biến + thuật toán, không chứng minh bóng mờ thật — báo cáo phải nói thẳng | **BE phải làm TRƯỚC buổi quay B:** trường khai tấm lọc trong `capture_config` (ví dụ `optical_filter_transmittance`), loại lượt có tấm lọc khỏi baseline, xuất tỉ lệ kỳ vọng. A về sau cần nối `nearest_luminance` (drift 17). A không làm bù được cho đêm đã qua |
+| **D-R23** | Ground truth `dim`: **B trước** (tấm lọc ND độ truyền 0,9 / 0,8 / 0,7 trên cột đã có baseline), **A sau** (lux kế tay cùng đêm). B chỉ chứng minh độ nhạy cảm biến + thuật toán, không chứng minh bóng mờ thật — báo cáo phải nói thẳng | **BE phải làm TRƯỚC buổi quay B:** trường khai tấm lọc trong `capture_config` (ví dụ `optical_filter_transmittance`), loại lượt có tấm lọc khỏi baseline, xuất tỉ lệ kỳ vọng. A về sau cần nối `nearest_luminance` (drift 17). A không làm bù được cho đêm đã qua. ⚠️ **D-R31 (29/11):** B còn một tấm khoảng 0,5–0,6, khai ở `protocol` của số đo lux; A chờ giảng viên xác nhận |
 | **D-7 / P2 / D-FS-01** | **Không** thêm trường chiều đi khi giao tuyến. Quy trình: **mỗi đêm đi–về trọn tuyến trong một phiên**, camera cố định một bên; ngoại lệ đi một chiều thì chọn chiều để cột cùng phía camera. Lý do: `camera_side` khai cho cả phiên, cột khác phía camera ra `unknown` (`DetectionAssociation.cs:17`); 11/27 tuyến thực địa có cột hai bên | `docs/field/BE-15-pilot-drive.md` v3 (quy trình + lượt 14 đi–về). Câu Phiếu P2 gợi ý: *"the actual travel direction of each pass is recorded; each night the route is surveyed in both directions so that fixtures on both sides of the road are captured"*. Gợi ý chiều tự tính (phía đa số cột) chỉ làm khi có tuyến buộc đi một chiều |
 | **D-05** | Baseline **N = 3, trung vị**. Mô phỏng: N 3 → 5 chỉ giảm báo nhầm "mờ" 3,9% → 3,3% (sai số mỗi lượt 10%); độ lặp lại của phép đo mới là yếu tố quyết định | Câu Phiếu gợi ý: *"at least three approved surveys on different nights per pole (pilot default, configurable), so Dim is evaluated from the fourth night"*. ⚠️ **Code hiện đếm theo PHIÊN, không theo ĐÊM** (`SurveyPublicationRules.Members` → `GroupBy(RunId)`): ba phiên trong một đêm đủ baseline. **Duyệt 07/10 (Mỹ):** mỗi đêm tối đa một thành viên (mỗi cột / chiều), baseline chỉ từ đêm trước — hiện thực ở ticket BE-15 follow-up |
 | **BE-26** | Hàng đợi job bằng **DB** (khuôn lease của BE-15, D-09), **không** thêm Hangfire | Phase 1 của BE-26 |

@@ -4,8 +4,8 @@ Tra cứu tách từ `CLAUDE.md` (20/10/2026). Đọc trước khi pipeline kh�
 
 ## Bốn quy tắc chốt ở BE-42 — số đo lux
 
-**BH1750FVI gắn ở đầu xe máy khảo sát**; vị trí/cách gắn theo `docs/field/BE-15-pilot-drive.md`, không tự đổi bố trí giữa các lượt.
-**D-R30 (26/11/2026) huỷ D-R29:** lux lại đo **trên xe, khi chạy** — đường dưới đây là kênh chính. Số đo đứng yên (LUX-BASELINE, cuối file) là đối chứng.
+**D-R31 (29/11/2026) huỷ D-R30:** lux đo **đứng yên ngay dưới đèn**; LUX-BASELINE (cuối file) là đường chấm `dim` của pilot. Phần lux theo
+sweep dưới đây (BH1750FVI gắn đầu xe máy, `docs/field/BE-15-pilot-drive.md`) mô tả pipeline **còn trong code** nhưng pilot không dùng.
 
 Nền BH1750/v1.4: xem `CLAUDE.md`, phần mở đầu; D-R22/D-R23 chốt 07/10, D-R21/D-R24 là nền SELF-SIGNED.
 
@@ -24,7 +24,7 @@ phân loại `dim` chỉ dùng baseline **của chính cột** (`CLAUDE.md`, m�
 Giữ cùng dụng cụ, app và tư thế giữa các lượt đo: sai số hệ thống chung mới cho phép so tương đối có nghĩa.
 Ngưỡng cảnh báo 200 chỉ kiểm hợp lệ dữ liệu thô, không mang nghĩa trắc quang; giữ tên cột.
 Lux BH1750 theo sweep là **đầu vào** phân loại, không dùng chính nó làm ground truth của `dim`.
-D-R23 chọn tấm lọc ND (B) trước, lux kế tay (A) sau (`docs/contract-drift.md`, Quyết định khảo sát 07/10).
+D-R23 chọn tấm lọc (B) trước, lux kế tay (A) sau; D-R31 rút B còn một tấm khoảng 0,5–0,6, A chờ giảng viên xác nhận (`docs/contract-drift.md`, mục D-R31).
 `nearest_luminance` dự kiến ghép theo **thời gian ±48 giờ**, không theo không gian.
 
 **2. `commune_id` do SERVER tra từ `pole_id`, client gửi là 400.**
@@ -232,6 +232,9 @@ hề được kiểm (`A_pole_with_only_not_observed_history_cannot_be_deleted`)
 - **Chấm trước nhánh `not_newer`** trong `ReviewedPolePhotoPublisher`: ảnh quyết định muộn vẫn là số đo hợp lệ của đêm đó. Đánh giá được
   save với **một** audit `Analyzed` riêng, trước save công bố trạng thái (`Applied`).
 - **Baseline chỉ dùng các đêm TRƯỚC** số đo đang chấm (`StationaryLuxEvaluator`): kiểm từng thành viên, không chỉ số đếm.
+  Baseline tạo lúc Quản lý quyết định và mỗi số đo chỉ chấm một lần: duyệt ảnh đêm sau trước đêm trước thì số đo đó kẹt ở `baseline_missing`.
+- **Dấu vân tay chỉ có `module_id` + độ cao cấu hình** (không có mũ cầu, tấm lọc). App gửi địa chỉ BLE làm `module_id`: lắp / bỏ mũ cầu
+  không làm mới baseline (D-R31-5). Số đo có tấm lọc mà không khai `optical_filter_transmittance` bị chấm như số đo thường (D-R31-4).
 - **Ảnh ON trần không phản bác `dim`; số đo chấm được thì có** — chỉ khi `dim_evaluation_eligible` và không tấm lọc. `baseline_missing` /
   `baseline_unstable` ra `normal` nhưng **không** được dùng để đổi trạng thái cột.
 - **Tạo lux có `photo_id` khoá `work_order → pole → work_order_pole_photo`** (cùng thứ tự `DecideAsync`) rồi đọc lại `decision`; không
