@@ -493,7 +493,7 @@ SUMMARY.update({
     ("get", "/api/v1/iot/servers/{serverId}/gateways/routes"): "Liệt kê tuyến và trạng thái cấp secret trên bridge",
     ("put", "/api/v1/iot/nodes/{nodeId}"): "Admin hệ thống cập nhật nguồn đo và radius_km, kiểm tra liên kết cùng xã",
     ("delete", "/api/v1/iot/nodes/{nodeId}/feeder"): "Gỡ node khỏi feeder, giữ node trong tủ và giữ lịch sử",
-    ("delete", "/api/v1/iot/nodes/{nodeId}"): "Xóa hẳn hồ sơ node, thu hồi MQTT, giữ lịch sử điện, lệnh và lỗi",
+    ("delete", "/api/v1/iot/nodes/{nodeId}"): "Admin hệ thống xóa hẳn hồ sơ node, thu hồi MQTT, giữ lịch sử điện, lệnh và lỗi",
     ("delete", "/api/v1/iot/servers/{serverId}"): "Admin xóa server và thu hồi key; 409 ASSET_IN_USE nếu còn node sử dụng; giữ lịch sử",
     ("post", "/api/v1/iot/servers"): "Admin đăng ký IoT server và vị trí, tự dùng Bridge cấu hình sẵn (không nhận base_url)",
     ("get", "/api/v1/iot/servers"): "Xem trạng thái các server IoT trong phạm vi truy cập",

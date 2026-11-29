@@ -64,7 +64,12 @@ public sealed partial class IotDiagnosticsTests
             var faultId = await fixture.QueryAsync(db => db.Set<Fault>().IgnoreQueryFilters()
                 .Where(f => f.OriginNodeId == rig.First).Select(f => f.FaultId).SingleAsync());
             Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"/api/v1/iot/servers/{rig.Server}")).StatusCode);
-            Assert.Equal(HttpStatusCode.NoContent, (await manager.DeleteAsync(path)).StatusCode);
+            using var forbiddenDelete = await manager.DeleteAsync(path);
+            Assert.Equal(HttpStatusCode.Forbidden, forbiddenDelete.StatusCode);
+            Assert.Equal("ROLE_FORBIDDEN", (await forbiddenDelete.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("error").GetProperty("code").GetString());
+            Assert.Equal(HttpStatusCode.OK, (await manager.GetAsync(path)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(path)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await manager.GetAsync(path)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await manager.PostAsJsonAsync(path + "/command",
                 new { mode = "MANUAL", command = "OFF" })).StatusCode);
