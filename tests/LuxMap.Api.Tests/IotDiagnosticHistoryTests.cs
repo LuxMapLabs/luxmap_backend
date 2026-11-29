@@ -84,7 +84,8 @@ public sealed class IotDiagnosticHistoryTests(AssetImportFixture fixture)
             Assert.Equal("active", rows[2].Status);
         }
         using var manager = await fixture.ManagerClientAsync();
-        Assert.Equal(HttpStatusCode.NoContent, (await manager.DeleteAsync($"/api/v1/iot/nodes/{rig.Node}")).StatusCode);
+        using var admin = await fixture.SeededClientAsync("admin", "SEED_ADMIN_PASSWORD");
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/v1/iot/nodes/{rig.Node}")).StatusCode);
         var path = $"/api/v1/iot/feeders/{rig.Feeders[0]}/diagnostics/history";
         var page = await manager.GetFromJsonAsync<JsonElement>(path + "?page=1&page_size=1");
         Assert.Equal(3, page.GetProperty("total").GetInt32());

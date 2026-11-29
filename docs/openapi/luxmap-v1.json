@@ -9857,9 +9857,9 @@
             }
           }
         },
-        "x-luxmap-capability": "cap:manage_assets",
+        "x-luxmap-capability": "cap:manage_settings",
         "x-luxmap-roles": [
-          "manager"
+          "system_admin"
         ],
         "x-luxmap-client": "shared"
       }

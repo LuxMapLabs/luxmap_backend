@@ -254,7 +254,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         Assert.Equal("ASSET_IN_USE", (await serverInUse.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("error").GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.DeleteAsync($"/api/v1/iot/servers/{second}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await manager.DeleteAsync($"/api/v1/iot/nodes/{node}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/v1/iot/nodes/{node}")).StatusCode);
         Assert.Empty(bridge.Devices[second]);
         Assert.Equal(0, await fixture.QueryAsync(db => db.Set<LuxMap.Modules.IOT.Entities.IotNode>().IgnoreQueryFilters().CountAsync(n => n.NodeId == node)));
         Assert.NotNull(await fixture.QueryAsync(db => db.Set<LuxMap.Modules.IOT.Entities.IotNodeIdentity>()
@@ -486,7 +486,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         Assert.DoesNotContain(hidden.EnumerateArray(), item => item.GetProperty("server_id").GetString() == id);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await foreign.PutAsJsonAsync(nodePath, profile)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await foreign.DeleteAsync(nodePath)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await foreign.DeleteAsync(nodePath)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(nodePath, wrongFeeder)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync(nodePath, profile)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(nodePath + "/feeder")).StatusCode);
@@ -504,7 +504,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         Assert.True(legacy.IsSuccessStatusCode, legacyJson.GetRawText());
         Assert.Equal(profile.feeder_id, legacyJson.GetProperty("feeder_id").GetString());
         Assert.Equal("no_data", legacyJson.GetProperty("status").GetString());
-        Assert.Equal(HttpStatusCode.NoContent, (await manager.DeleteAsync(nodePath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(nodePath)).StatusCode);
         var empty = await manager.GetFromJsonAsync<JsonElement>($"{root}/nodes?page=2147483647&page_size=200");
         Assert.Empty(empty.GetProperty("items").EnumerateArray());
         var routesPath = $"{root}/servers/{id}/gateways/routes";
@@ -608,7 +608,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         bridge.RejectCommand = true;
         using var rejected = await manager.PostAsJsonAsync($"{nodePath}/command", new { mode = "MANUAL", command = "OFF" });
         Assert.Equal(HttpStatusCode.ServiceUnavailable, rejected.StatusCode);
-        using var removed = await manager.DeleteAsync(nodePath);
+        using var removed = await admin.DeleteAsync(nodePath);
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
         using var detachedCommand = await manager.PostAsJsonAsync($"{nodePath}/command", new { mode = "MANUAL", command = "ON" });
         Assert.Equal(HttpStatusCode.NotFound, detachedCommand.StatusCode);
@@ -942,7 +942,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
             var control = await client.GetFromJsonAsync<JsonElement>($"/api/v1/iot/poles/{rig.Pole}/control");
             Assert.Equal(rig.First, control.GetProperty("node_id").GetString());
 
-            using var detached = await client.DeleteAsync($"/api/v1/iot/nodes/{rig.First}");
+            using var detached = await sourceAdmin.DeleteAsync($"/api/v1/iot/nodes/{rig.First}");
             Assert.Equal(HttpStatusCode.NoContent, detached.StatusCode);
             var updatedCabinet = await client.GetFromJsonAsync<JsonElement>($"/api/v1/assets/cabinets/{rig.Cabinet}");
             Assert.Equal(rig.Second, Assert.Single(updatedCabinet.GetProperty("cabinet").GetProperty("iot_node_ids")
@@ -1123,7 +1123,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
 
             using var attach = await sourceAdmin.PutAsJsonAsync($"/api/v1/iot/nodes/{rig.First}", SourceBody(rig));
             Assert.Equal(HttpStatusCode.NoContent, attach.StatusCode);
-            using var detach = await client.DeleteAsync($"/api/v1/iot/nodes/{rig.First}");
+            using var detach = await sourceAdmin.DeleteAsync($"/api/v1/iot/nodes/{rig.First}");
             Assert.Equal(HttpStatusCode.NoContent, detach.StatusCode);
             await fixture.QueryAsync(db => db.Database.ExecuteSqlAsync($"""
                 UPDATE iot_registration_audit
@@ -1178,7 +1178,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
             Assert.Equal(2, empty.GetProperty("total").GetInt32());
             var newLatest = await client.GetFromJsonAsync<JsonElement>(feeder);
             Assert.Equal("online", newLatest.GetProperty("status").GetString());
-            Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/iot/nodes/{rig.Second}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await sourceAdmin.DeleteAsync($"/api/v1/iot/nodes/{rig.Second}")).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent, (await sourceAdmin.DeleteAsync($"/api/v1/iot/servers/{rig.Server}")).StatusCode);
             var retained = await client.GetFromJsonAsync<JsonElement>($"{feeder}/history");
             Assert.Equal(2, retained.GetProperty("total").GetInt32());
@@ -1216,7 +1216,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
             Assert.Equal(HttpStatusCode.NoContent,
                 (await sourceAdmin.PutAsJsonAsync($"/api/v1/iot/nodes/{rig.First}", SourceBody(rig))).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent,
-                (await client.DeleteAsync($"/api/v1/iot/nodes/{rig.First}")).StatusCode);
+                (await sourceAdmin.DeleteAsync($"/api/v1/iot/nodes/{rig.First}")).StatusCode);
             Assert.Equal(HttpStatusCode.NoContent,
                 (await sourceAdmin.PutAsJsonAsync($"/api/v1/iot/nodes/{rig.Second}", new
                 {

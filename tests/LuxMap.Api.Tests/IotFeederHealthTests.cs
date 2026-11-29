@@ -44,7 +44,7 @@ public sealed partial class IotDiagnosticsTests
                         sequenceNumber = 1, firmwareVersion = "health-v1", codes = new[] { code } } } };
                 await Check(expected, "unknown");
             }
-            Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/iot/nodes/{rig.First}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await sourceAdmin.DeleteAsync($"/api/v1/iot/nodes/{rig.First}")).StatusCode);
             await Check("unknown", "unknown");
 
             async Task Check(string expectedHealth, string expectedLamp)

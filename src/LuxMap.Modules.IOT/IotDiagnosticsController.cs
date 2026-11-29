@@ -372,7 +372,7 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
 
     /// <summary>Xóa hẳn hồ sơ node và thu hồi liên kết MQTT; giữ lịch sử điện, lệnh và lỗi.</summary>
     [HttpDelete("nodes/{nodeId}")]
-    [Authorize(Policy = LuxMapPolicies.ManageAssets)]
+    [Authorize(Policy = LuxMapPolicies.ManageSettings)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]

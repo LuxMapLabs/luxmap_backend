@@ -4,7 +4,7 @@ Quyết định IOT-HARD-DELETE-1, 29/11/2026. Chưa thay đổi code FE.
 
 ## 1. Xóa node
 
-Manager có phạm vi xã của node gọi (Bearer token, không body):
+Admin hệ thống gọi (Bearer token, không body):
 
 ```http
 DELETE https://luxmap.com.vn/api/v1/iot/nodes/NODE-004
