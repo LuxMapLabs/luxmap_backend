@@ -59,13 +59,12 @@ public sealed class AssetCrudService(
         var result = await ListAsync(communes, page, (Feeder feeder) => feeder.FeederId, FeederRow, null, ct);
         var feederIds = result.Items.Select(item => item.FeederId).ToArray();
         var reports = await controls.ControlsAsync(feederIds, ct);
-        var sourceNodes = await devices.SourceControllersAsync(feederIds, ct);
         var health = await feederHealth.ReadHealthAsync(feederIds, ct);
         return result with
         {
             Items = [.. result.Items.Select(item => item with
             {
-                NodeId = sourceNodes.GetValueOrDefault(item.FeederId) ?? reports.GetValueOrDefault(item.FeederId)?.NodeId,
+                NodeId = health.GetValueOrDefault(item.FeederId)?.NodeId ?? reports.GetValueOrDefault(item.FeederId)?.NodeId,
                 PowerState = InventoryHealth(health.GetValueOrDefault(item.FeederId), reports.GetValueOrDefault(item.FeederId)),
                 LampState = health.GetValueOrDefault(item.FeederId)?.LampState ?? FeederPowerState.Unknown,
             })],
@@ -200,12 +199,11 @@ public sealed class AssetCrudService(
 
         var health = await feederHealth.ReadHealthAsync([feederId], ct);
         var control = (await controls.ControlsAsync([feederId], ct)).GetValueOrDefault(feederId);
-        var sourceNode = (await devices.SourceControllersAsync([feederId], ct)).GetValueOrDefault(feederId);
         return new FeederDetail
         {
             Feeder = item with
             {
-                NodeId = sourceNode ?? control?.NodeId,
+                NodeId = health.GetValueOrDefault(feederId)?.NodeId ?? control?.NodeId,
                 PowerState = InventoryHealth(health.GetValueOrDefault(item.FeederId), control),
                 LampState = health.GetValueOrDefault(item.FeederId)?.LampState ?? FeederPowerState.Unknown,
             },

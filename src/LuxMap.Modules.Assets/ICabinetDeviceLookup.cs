@@ -17,8 +17,6 @@ namespace LuxMap.Modules.Assets;
 /// </remarks>
 public interface ICabinetDeviceLookup
 {
-    Task<IReadOnlyDictionary<string, string>> SourceControllersAsync(IReadOnlyCollection<string> feederIds, CancellationToken ct)
-        => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
     /// <summary>
     /// cabinet_id → mounted node ids for those of <paramref name="cabinetIds"/> that carry devices,
     /// ordered by creation time, id length, then id.

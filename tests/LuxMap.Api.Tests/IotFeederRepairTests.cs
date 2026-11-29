@@ -73,6 +73,7 @@ public sealed partial class IotDiagnosticsTests
             Assert.Equal(period.GetProperty("id").GetInt64(), (await Repair(start)).GetProperty("id").GetInt64());
             var inventory = await manager.GetFromJsonAsync<JsonElement>($"/api/v1/assets/feeders/{rig.Feeder}");
             Assert.Equal("repairing", inventory.GetProperty("feeder").GetProperty("power_state").GetString());
+            Assert.Equal(rig.First, inventory.GetProperty("feeder").GetProperty("node_id").GetString());
             var diagnosis = await manager.GetFromJsonAsync<JsonElement>(diagnosticRoute);
             Assert.Equal("repairing", diagnosis.GetProperty("status").GetString());
             Assert.Empty(diagnosis.GetProperty("anomalies").EnumerateArray());

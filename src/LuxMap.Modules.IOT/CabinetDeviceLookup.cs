@@ -6,10 +6,8 @@ using Microsoft.EntityFrameworkCore;
 namespace LuxMap.Modules.IOT;
 
 /// <summary>Answers <see cref="ICabinetDeviceLookup"/> from <c>iot_node</c> and <c>feeder_control</c>.</summary>
-public sealed class CabinetDeviceLookup(LuxMapDbContext db, IFeederSourceLookup sources) : ICabinetDeviceLookup
+public sealed class CabinetDeviceLookup(LuxMapDbContext db) : ICabinetDeviceLookup
 {
-    public Task<IReadOnlyDictionary<string, string>> SourceControllersAsync(IReadOnlyCollection<string> feederIds, CancellationToken ct)
-        => sources.ControllersAsync(db, feederIds, ct);
     public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> DevicesAsync(
         IReadOnlyCollection<string> cabinetIds, CancellationToken ct)
     {
