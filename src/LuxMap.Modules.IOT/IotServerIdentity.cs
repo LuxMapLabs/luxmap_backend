@@ -76,7 +76,7 @@ public sealed partial class IotDiagnosticsService
         return PagedResult<IotServerNode>.From(page, matches.Count, result);
     }
 
-    private async Task ChangeBindingAsync(NodeProfile target, string? expected, bool detach, string commune,
+    private async Task ChangeBindingAsync(NodeProfile target, string? expected, bool detach, string? commune,
         string? key, CancellationToken ct)
     {
         var serverId = target.ServerId!.ToLowerInvariant();
@@ -118,9 +118,11 @@ public sealed partial class IotDiagnosticsService
     }
 
     public Task DetachBindingAsync(NodeProfile previous, string commune, string? key, CancellationToken ct)
-        => ChangeBindingAsync(previous, previous.ServerId!.ToLowerInvariant(), true, commune, key, ct);
+        // Admin can clean up a persisted binding after its server moves to another commune.
+        => ChangeBindingAsync(previous, previous.ServerId!.ToLowerInvariant(), true,
+            db.CurrentCommuneScope.IsSystemWide ? null : commune, key, ct);
 
     public Task RestoreBindingAsync(NodeProfile previous, NodeProfile? target, string commune, string? key, CancellationToken ct)
         => ChangeBindingAsync(previous, previous.DeviceId == target?.DeviceId ? target.ServerId?.ToLowerInvariant() : null,
-            false, commune, key, ct);
+            false, db.CurrentCommuneScope.IsSystemWide ? null : commune, key, ct);
 }
