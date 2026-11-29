@@ -186,10 +186,14 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         Assert.Equal(HttpStatusCode.OK, detailsResponse.StatusCode);
         Assert.True(detailsResponse.Headers.CacheControl?.NoStore == true);
         var details = await detailsResponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(8, details.EnumerateObject().Count());
+        Assert.Equal(9, details.EnumerateObject().Count());
+        Assert.Equal(cabinet, details.GetProperty("cabinet_id").GetString());
         Assert.Equal(node, details.GetProperty("node_id").GetString());
         Assert.Equal(first, details.GetProperty("server_id").GetString());
         Assert.Equal("identity-probe", details.GetProperty("device_id").GetString());
+        var unavailableList = await manager.GetFromJsonAsync<JsonElement>("/api/v1/iot/nodes?page_size=200");
+        Assert.Equal(feeder, unavailableList.GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("node_id").GetString() == node).GetProperty("feeder_id").GetString());
         Assert.Equal(feeder, details.GetProperty("feeder_id").GetString());
         Assert.Equal(5, details.GetProperty("nominal_voltage").GetDouble());
         Assert.Equal(100, details.GetProperty("nominal_current_ma").GetDouble());
@@ -238,6 +242,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         var nodeList = await manager.GetFromJsonAsync<JsonElement>("/api/v1/iot/nodes?page=1&page_size=200");
         var unbound = nodeList.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("node_id").GetString() == node);
         Assert.Equal("unconfigured", unbound.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, unbound.GetProperty("feeder_id").ValueKind);
         Assert.Equal(0.4, unbound.GetProperty("radius_km").GetDouble());
         Assert.Contains("identity-probe", removedSource.Profile); // preserved for historical lookups
         Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"/api/v1/iot/servers/{second}")).StatusCode);

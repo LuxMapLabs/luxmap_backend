@@ -56,7 +56,10 @@ public sealed record NodeProfile
 
 /// <summary>Persisted source configuration; independent of MQTT availability.</summary>
 public sealed record IotNodeSourceDetails(string NodeId, string ServerId, string DeviceId, string FeederId,
-    double NominalVoltage, double NominalCurrentMa, double NominalPowerMw, double RadiusKm = 0);
+    double NominalVoltage, double NominalCurrentMa, double NominalPowerMw, double RadiusKm = 0)
+{
+    public string? CabinetId { get; init; }
+}
 
 public sealed record IotMeasurement(
     DateTime ReceivedAt, string LampCommand, double Voltage, double CurrentMa, double PowerMw);
@@ -91,6 +94,7 @@ public sealed record IotDiagnosticResult(
 public sealed record IotNodeStatus(
     string NodeId, string? ServerId, string Status, DateTime? LastReceivedAt)
 {
+    public string? FeederId { get; init; }
     public string ElectricalStatus { get; init; } = "no_data";
     public DateTime? LastSeenAt { get; init; }
     public DateTime? LastCommandAckAt { get; init; }
@@ -713,16 +717,16 @@ public sealed partial class IotDiagnosticsService(
 
     public async Task<IotNodeSourceDetails> NodeSourceDetailsAsync(string nodeId, CancellationToken ct)
     {
-        var communeId = await db.Set<IotNode>().AsNoTracking().Where(node => node.NodeId == nodeId)
-            .Select(node => node.CommuneId).SingleOrDefaultAsync(ct);
-        if (communeId is null)
+        var node = await db.Set<IotNode>().AsNoTracking().Where(node => node.NodeId == nodeId)
+            .Select(node => new { node.CommuneId, node.CabinetId }).SingleOrDefaultAsync(ct);
+        if (node is null)
             throw new LuxMapException(ErrorCodes.AssetNotFound, HttpStatusCode.NotFound, "Không tìm thấy thiết bị IoT.");
         var settings = await registry.ReadAsync([nodeId], ct);
-        if (!settings.Nodes.TryGetValue(nodeId, out var profile) || !ServerMatchesCommune(settings, profile, communeId))
+        if (!settings.Nodes.TryGetValue(nodeId, out var profile) || !ServerMatchesCommune(settings, profile, node.CommuneId))
             throw new LuxMapException(ErrorCodes.AssetNotFound, HttpStatusCode.NotFound,
                 "Node chưa có cấu hình nguồn đo đang hoạt động.");
         return new(nodeId, profile.ServerId ?? "default", profile.DeviceId, profile.FeederId,
-            profile.NominalVoltage, profile.NominalCurrentMa, profile.NominalPowerMw, profile.RadiusKm);
+            profile.NominalVoltage, profile.NominalCurrentMa, profile.NominalPowerMw, profile.RadiusKm) { CabinetId = node.CabinetId };
     }
 
     public async Task<IotElectricalResult> ElectricalAsync(string nodeId, CancellationToken ct)
@@ -784,6 +788,7 @@ public sealed partial class IotDiagnosticsService(
                 result[index] = result[index] with
                 {
                     CabinetId = position.CabinetId, CommuneId = position.CommuneId,
+                    FeederId = settings.Nodes.GetValueOrDefault(ids[index])?.FeederId,
                     Location = new(position.Lat, position.Lng), RadiusKm = position.RadiusKm,
                 };
         return PagedResult<IotNodeStatus>.From(page, total, result);

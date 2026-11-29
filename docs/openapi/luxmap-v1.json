@@ -24787,6 +24787,10 @@
           "radius_km": {
             "type": "number",
             "format": "double"
+          },
+          "cabinet_id": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -24816,6 +24820,10 @@
             "type": "string",
             "description": "UTC nhận mẫu điện latestTelemetry, giữ nghĩa cũ; không phải thời điểm ACK.",
             "format": "date-time",
+            "nullable": true
+          },
+          "feeder_id": {
+            "type": "string",
             "nullable": true
           },
           "electrical_status": {

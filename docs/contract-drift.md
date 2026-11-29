@@ -1,5 +1,9 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## IOT-NODE-READ-LINKS-1 — feeder trong danh sách, tủ trong chi tiết (29/11/2026)
+
+Người dùng chốt trong phiên 29/11/2026, SELF-SIGNED, chờ maintainer review. `GET /api/v1/iot/nodes` thêm `items[].feeder_id` từ nguồn đo đang gán; null khi chưa gán hoặc đã gỡ nguồn. Trả liên kết đã lưu cả khi Bridge không truy cập được, không phát sinh thêm request Bridge. `GET /api/v1/iot/nodes/{nodeId}` thêm `cabinet_id` từ hồ sơ node trong DB. Giữ nguyên phân trang, quyền đọc và phạm vi xã; không đổi request POST/PUT.
+
 ## IOT-HARD-DELETE-1 — xóa hồ sơ, giữ lịch sử (29/11/2026)
 
 Người dùng chốt trong phiên 29/11/2026, SELF-SIGNED, chờ maintainer review. Thay hành vi xóa mềm trước đây của `DELETE /api/v1/iot/nodes/{nodeId}` bằng xóa vật lý hồ sơ `iot_node` và nguồn đang gán; giữ lịch sử điện, lệnh, lỗi, firmware và audit. Quyền xóa node dùng ManageSettings, chỉ system_admin (người dùng chốt bổ sung 29/11/2026); Manager nhận 403. Giữ mã node/xã trong `iot_node_identity` riêng để các khóa ngoại lịch sử vẫn kiểm cùng xã; bảng này không phải thiết bị đang hoạt động và không có credential. ID node đã xóa không được tái sử dụng. Lịch sử lệnh của node đã xóa vẫn đọc bằng mã cũ và cùng quyền/phạm vi; điện/lỗi vẫn đọc theo feeder. `DELETE .../nodes/{nodeId}/feeder` giữ nguyên là gỡ feeder, không xóa hồ sơ.
