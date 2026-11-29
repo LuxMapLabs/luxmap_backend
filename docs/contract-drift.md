@@ -1,5 +1,12 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## IOT-FEEDER-COMMAND-HISTORY-1 — node_id của feeder và lịch sử lệnh theo mạch (29/11/2026)
+
+Người dùng chốt trong phiên 29/11/2026, SELF-SIGNED, chờ maintainer review. GET /assets/feeders và /assets/feeders/{feederId} bỏ JSON control, thay bằng node_id nullable: ưu tiên nguồn Bridge đang gán, dự phòng liên kết relay cũ khi chỉ có kênh cũ. Không xóa bảng relay; giữ tính power_state/lamp_state nội bộ. Gỡ hoặc xóa node thì nguồn không còn xuất hiện. Node offline vẫn giữ mã gán, không đồng nghĩa điều khiển chắc chắn thành công.
+
+Bỏ GET /iot/nodes/{nodeId}/command/history, thay bằng GET /iot/feeders/{feederId}/command/history (ReadNetwork, scope theo feeder, page/page_size tối đa 200, mới nhất trước). Không đổi POST/GET command theo node. Lệnh thủ công lọc feeder_id đã chụp lúc gửi trong audit, không theo node hiện tại. AUTO lọc theo khoảng thời gian node/device/server gán feeder, gộp nhiều node lịch sử trước khi phân trang. Giữ requested_by, status pending/success/expired và các trường ACK/hạn 20 giây. Không mất lịch sử cũ, không đoán feeder cho bản ghi thiếu feeder_id. Không cần migration; không sửa FE.
+
+
 ## D-R31 — đo lux đứng yên dưới đèn, bản tối giản (29/11/2026)
 
 | | |

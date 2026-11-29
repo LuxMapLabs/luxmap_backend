@@ -106,7 +106,7 @@ BE tự đặt data_source=calibration_rig và supports_remote_control=true khi 
 
 ## 4. API lịch sử lệnh ON, OFF và AUTO
 
-**[GET /api/v1/iot/nodes/NODE-004/command/history?page=1&page_size=20](https://luxmap.com.vn/api/v1/iot/nodes/NODE-004/command/history?page=1&page_size=20)** · quyền `ReadNetwork`
+**[GET /api/v1/iot/feeders/FDR-009/command/history?page=1&page_size=20](https://luxmap.com.vn/api/v1/iot/feeders/FDR-009/command/history?page=1&page_size=20)** · quyền `ReadNetwork`
 
 API đọc audit từ database LuxMap, mỗi yêu cầu gửi lệnh qua Bridge là một dòng, mới nhất trước theo `requested_at`. Có thể xem khi gateway đang offline.
 
@@ -194,7 +194,7 @@ AUTO theo giờ:
 - AUTO cũ không gửi auto_type/null vẫn là scheduled. Scheduled bỏ lịch thì dùng lịch Bridge đang có; nếu không có lịch, mặc định cũ 06:00–18:01. Muốn đúng 18:00 hãy gửi lịch như ví dụ.
 - MANUAL ON/OFF không gửi auto_type hoặc gửi null. auto_type sai, MANUAL có auto_type, full_time kèm lịch hoặc lịch không hợp lệ trả 400 VALIDATION_FAILED.
 - GET `/api/v1/iot/nodes/NODE-004/command` và POST response có auto_type. full_time có auto_schedule null; scheduled có lịch; MANUAL có auto_type null.
-- GET `/api/v1/iot/nodes/NODE-004/command/history?page=1&page_size=20` trả auto_type của lệnh lúc gửi hoặc của telemetry AUTO lúc đo. Lệnh AUTO người gửi có command null; AUTO tự đổi đầu ra có command ON/OFF và requested_by sensor. Bản ghi cũ thiếu trường được hiểu scheduled.
+- GET `/api/v1/iot/feeders/FDR-009/command/history?page=1&page_size=20` trả auto_type của lệnh lúc gửi hoặc của telemetry AUTO lúc đo. Lệnh AUTO người gửi có command null; AUTO tự đổi đầu ra có command ON/OFF và requested_by sensor. Bản ghi cũ thiếu trường được hiểu scheduled.
 - Node lưu loại AUTO và lịch trong NVS, giữ qua mất điện. ACK full_time phải có autoType full_time; ACK firmware cũ không được dùng để xác nhận full_time.
 - Không đổi R002, trung bình INA226 16 lần, chế độ đo FAST, nguồn relay hay lịch truyền LoRa. Firmware chưa được nạp tự động.
 - Cần deploy BE + Bridge mới và nạp cả firmware node/gateway. full_time vẫn dùng cơ chế xác thực, quyền, TTL và ACK hiện có; RTC cần hợp lệ để nhận lệnh mới có hạn.

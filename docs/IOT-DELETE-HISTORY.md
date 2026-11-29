@@ -25,7 +25,7 @@ Ví dụ đọc lịch sử sau khi xóa (dùng token có quyền đọc và đ�
 ```http
 GET https://luxmap.com.vn/api/v1/iot/feeders/FDR-009/electrical/history?page=1&page_size=20
 GET https://luxmap.com.vn/api/v1/iot/feeders/FDR-009/diagnostics/history?page=1&page_size=20
-GET https://luxmap.com.vn/api/v1/iot/nodes/NODE-004/command/history?page=1&page_size=20
+GET https://luxmap.com.vn/api/v1/iot/feeders/FDR-009/command/history?page=1&page_size=20
 ```
 
 Endpoint `/assets/iot-nodes/{nodeId}` là CRUD thiết bị gốc. Nếu có nguồn/lệnh cần thu hồi, DELETE tại đây trả `409`, hướng sang endpoint `/iot/nodes/{nodeId}` ở trên.

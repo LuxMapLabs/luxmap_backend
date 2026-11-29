@@ -9,9 +9,9 @@ public sealed partial class IotDiagnosticsService
     private sealed record AutoHistoryEvent(string EventId, string DeviceId, string FeederId, string Command,
         DateTimeOffset OccurredAt, DateTimeOffset ReceivedAt, string? AutoType = null);
 
-    private async Task<IReadOnlyList<IotCommandHistoryItem>> ReadAutoHistoryAsync(string nodeId, CancellationToken ct)
+    private async Task<IReadOnlyList<IotCommandHistoryItem>> ReadFeederAutoHistoryAsync(string feederId, CancellationToken ct)
     {
-        var bindings = await registry.AutoHistoryBindingsAsync(nodeId, ct);
+        var bindings = await registry.FeederTelemetryBindingsAsync(feederId, ct);
         if (bindings.Count == 0) return [];
         var settings = await registry.ReadHistoryOptionsAsync(ct);
         var items = new List<IotCommandHistoryItem>();
@@ -21,7 +21,7 @@ public sealed partial class IotDiagnosticsService
                 : group.Key == "default" ? settings.BaseUrl : null;
             if (!IotOrigin.TryAllowed(settings, address, out var uri))
                 throw Unavailable("Chưa cấu hình Bridge để đọc lịch sử AUTO.");
-            var windows = group.Select(b => new AutoHistoryWindow(b.DeviceId, b.FeederId, b.AssignedAt, b.Until)).ToArray();
+            var windows = group.Select(b => new AutoHistoryWindow(b.DeviceId, feederId, b.From, b.Until)).ToArray();
             try
             {
                 using var response = await client.PostAsJsonAsync(new Uri(uri, "api/luxmap/devices/auto-transitions"), windows, ct);
@@ -30,11 +30,13 @@ public sealed partial class IotDiagnosticsService
                 var events = await response.Content.ReadFromJsonAsync<AutoHistoryEvent[]>(cancellationToken: ct);
                 if (events is null || events.Any(e => e is null || string.IsNullOrWhiteSpace(e.EventId) ||
                     e.Command is not ("ON" or "OFF") || (e.AutoType is not (null or "scheduled" or "full_time")) || !windows.Any(w => w.DeviceId == e.DeviceId &&
-                        w.FeederId == e.FeederId && e.OccurredAt >= w.From && (w.Until == null || e.OccurredAt < w.Until))) ||
+                        w.FeederId == e.FeederId && e.OccurredAt >= w.From && (w.Until == null || e.OccurredAt < w.Until)) ||
+                    group.Count(b => b.DeviceId == e.DeviceId && e.OccurredAt >= b.From && (b.Until == null || e.OccurredAt < b.Until)) != 1) ||
                     events.Select(e => e.EventId).Distinct(StringComparer.Ordinal).Count() != events.Length)
                     throw Unavailable("Bridge trả lịch sử AUTO không hợp lệ.");
                 items.AddRange(events.Select(e => new IotCommandHistoryItem(
-                    e.EventId, nodeId, e.FeederId, group.Key, e.DeviceId, "AUTO", e.Command, null,
+                    e.EventId, group.Single(b => b.DeviceId == e.DeviceId && e.OccurredAt >= b.From &&
+                        (b.Until == null || e.OccurredAt < b.Until)).NodeId, e.FeederId, group.Key, e.DeviceId, "AUTO", e.Command, null,
                     "sensor", e.OccurredAt.UtcDateTime, e.ReceivedAt.UtcDateTime, IotCommandHistoryStatus.Success, e.AutoType ?? "scheduled")));
             }
             catch (Exception ex) when (IsSourceFailure(ex, ct))

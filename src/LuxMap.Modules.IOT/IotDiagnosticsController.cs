@@ -488,15 +488,15 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
         => diagnostics.CommandAsync(nodeId, ct);
 
     /// <summary>Đọc lịch sử lệnh pending/success/expired, hạn thực hiện 20 giây; mới nhất trước.</summary>
-    [HttpGet("nodes/{nodeId}/command/history")]
+    [HttpGet("feeders/{feederId}/command/history")]
     [Authorize(Policy = LuxMapPolicies.ReadNetwork)]
     [ProducesResponseType<PagedResult<IotCommandHistoryItem>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status503ServiceUnavailable)]
-    public Task<PagedResult<IotCommandHistoryItem>> CommandHistoryAsync(string nodeId, CancellationToken ct,
+    public Task<PagedResult<IotCommandHistoryItem>> CommandHistoryAsync(string feederId, CancellationToken ct,
         [FromQuery(Name = "page")] int? page = null, [FromQuery(Name = "page_size")] int? pageSize = null)
-        => diagnostics.CommandHistoryAsync(nodeId, PageRequest.Create(page, pageSize), ct);
+        => diagnostics.FeederCommandHistoryAsync(feederId, PageRequest.Create(page, pageSize), ct);
 
     [HttpGet("nodes/{nodeId}/electrical")]
     [ProducesResponseType<IotElectricalResult>(StatusCodes.Status200OK)]

@@ -52,6 +52,8 @@ public sealed partial class IotDiagnosticsTests
                 var detail = (await client.GetFromJsonAsync<JsonElement>(path)).GetProperty("feeder");
                 Assert.Equal(expectedHealth, detail.GetProperty("power_state").GetString());
                 Assert.Equal(expectedLamp, detail.GetProperty("lamp_state").GetString());
+                Assert.False(detail.TryGetProperty("control", out var removedControl));
+                Assert.Equal(expectedHealth == "unknown" ? null : rig.First, detail.GetProperty("node_id").GetString());
                 for (var page = 1; ; page++)
                 {
                     var list = await client.GetFromJsonAsync<JsonElement>($"/api/v1/assets/feeders?page={page}&page_size=200");
@@ -60,6 +62,7 @@ public sealed partial class IotDiagnosticsTests
                     {
                         Assert.Equal(expectedHealth, Assert.Single(matches).GetProperty("power_state").GetString());
                         Assert.Equal(expectedLamp, matches[0].GetProperty("lamp_state").GetString());
+                        Assert.Equal(detail.GetProperty("node_id").GetString(), matches[0].GetProperty("node_id").GetString());
                         break;
                     }
                     Assert.True((long)page * 200 < list.GetProperty("total").GetInt32());

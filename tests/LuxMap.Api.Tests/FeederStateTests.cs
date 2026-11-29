@@ -30,16 +30,8 @@ public sealed class FeederStateTests(AssetImportFixture fixture)
         {
             Assert.Equal(connected ? "warning" : "unknown", row.GetProperty("power_state").GetString());
             Assert.Equal("unknown", row.GetProperty("lamp_state").GetString());
-            var control = row.GetProperty("control");
-            if (!connected) Assert.Equal(JsonValueKind.Null, control.ValueKind);
-            else
-            {
-                Assert.Equal(rig.Node, control.GetProperty("node_id").GetString());
-                Assert.Equal(1, control.GetProperty("relay_no").GetInt32());
-                Assert.Equal(mode, control.GetProperty("control_mode").GetString());
-                Assert.Equal(mode is null ? JsonValueKind.Null : JsonValueKind.String, control.GetProperty("mode_reported_at").ValueKind);
-                if (mode is not null) Assert.EndsWith("Z", control.GetProperty("mode_reported_at").GetString());
-            }
+            Assert.False(row.TryGetProperty("control", out _));
+            Assert.Equal(connected ? rig.Node : null, row.GetProperty("node_id").GetString());
         }
 
         var props = Cabinet(await Json(client, MapUrl), rig.Cabinet);
@@ -72,7 +64,7 @@ public sealed class FeederStateTests(AssetImportFixture fixture)
         var empty = await Plant(fixture, 0, null);
         var client = await fixture.ManagerClientAsync();
         var detail = (await Json(client, $"/api/v1/assets/feeders/{rig.Feeders[0]}")).GetProperty("feeder");
-        Assert.Equal("on", detail.GetProperty("control").GetProperty("control_mode").GetString());
+        Assert.Equal(rig.Node, detail.GetProperty("node_id").GetString());
         Assert.Equal("warning", detail.GetProperty("power_state").GetString());
         Assert.Equal("unknown", detail.GetProperty("lamp_state").GetString());
         var map = await Json(client, MapUrl);

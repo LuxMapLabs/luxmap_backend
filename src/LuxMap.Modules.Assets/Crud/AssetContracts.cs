@@ -814,7 +814,7 @@ public sealed record SegmentDetail
 /// </remarks>
 public sealed record FeederListItem
 {
-    public FeederControlSnapshot? Control { get; init; }
+    public string? NodeId { get; init; }
 
     /// <summary>Inventory health: unknown/normal/warning/incident/offline. Not the ON/OFF output.</summary>
     public FeederHealthState PowerState { get; init; }
