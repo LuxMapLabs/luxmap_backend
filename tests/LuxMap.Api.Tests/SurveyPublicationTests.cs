@@ -707,7 +707,8 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
     private WorkOrderService Orders(LuxMapDbContext db) => new(db, new Actor(user), new AuditTrail(db, new Correlation()),
         new FaultTransitions(), new SurveyFindingLookup(db), new LuxMap.Modules.Assets.Crud.PoleRelocation(db, new Actor(user),
             new LuxMap.Modules.Survey.Processing.SurveyCorridor(Options.Create(new LuxMap.Modules.Survey.Processing.SurveyProcessingOptions())), new AuditTrail(db, new Correlation())),
-        new RepairStatusPublisher(db));
+        new RepairStatusPublisher(db),
+        new LampStatePublisher(db, new AuditTrail(db, new Correlation()), new Actor(user), Options.Create(new SurveyReviewOptions())));
 
     private async Task VerifyOrder()
     {

@@ -1481,6 +1481,15 @@
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
         <td>29/11/2026</td>
+        <td><code>POLE-GPS-LAMP</code> (drift PG-17…PG-22, SELF-SIGNED): lệnh đo GPS nhận nhãn <code>observed_lamp_state</code> (tuỳ chọn) cho cột chưa có toạ độ
+        lúc tạo lệnh, trả <code>lamp_state_pole_ids</code>; <code>verify</code> công bố trạng thái cột và tạo <code>lamp_out</code> khi <code>off</code>. Migration
+        <code>AddPoleGpsLampState</code> chưa áp <code>luxmap_dev</code> / VPS. 7 test mới, 5 phá thử đỏ đúng test, spec v1.5 sinh lại. BE không kiểm giờ chụp:
+        nhãn <code>off</code> ban ngày mà được duyệt sẽ thành sự cố giả, nên web phải hiện nhãn trước khi mobile bắt đầu gửi. Chưa báo WP5 / WP6.</td>
+        <td><code>LampStatePublisher.cs</code>, <code>LampFaults.cs</code>, <code>ILampStatePublication.cs</code>, <code>WorkOrderService.cs</code>, <code>WorkOrder.cs</code>, migration, <code>WorkOrderPoleGpsLampTests.cs</code>, drift, traps, <code>CLAUDE.md</code>, hai OpenAPI</td>
+        <td><code>feat(work-orders): publish lamp states from pole GPS orders</code></td>
+      </tr>
+      <tr>
+        <td>29/11/2026</td>
         <td><code>D-R31</code> (Mỹ): huỷ D-R30 — lux <strong>đo đứng yên dưới đèn</strong>, bản tối giản. Đối chiếu với code backend và app, ghi năm chỗ lệch
         D-R31-1…5 và O-1…O-4. Chỉ tài liệu.</td>
         <td>drift, <code>CLAUDE.md</code>, <code>traps/survey.md</code>, <code>BE-15-pilot-drive.md</code></td>
