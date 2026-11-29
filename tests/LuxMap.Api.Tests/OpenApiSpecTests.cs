@@ -135,8 +135,8 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
             "nominal_voltage", "radius_km", "server_id" }, fields);
         var unlink = Spec.GetProperty("paths").GetProperty("/api/v1/iot/nodes/{nodeId}/feeder").GetProperty("delete");
         Assert.False(unlink.TryGetProperty("requestBody", out _));
-        Assert.Equal(LuxMapPolicies.ManageAssets, unlink.GetProperty("x-luxmap-capability").GetString());
-        Assert.Equal(new[] { "manager" }, unlink.GetProperty("x-luxmap-roles").EnumerateArray().Select(v => v.GetString()));
+        Assert.Equal(LuxMapPolicies.ManageSettings, unlink.GetProperty("x-luxmap-capability").GetString());
+        Assert.Equal(new[] { "system_admin" }, unlink.GetProperty("x-luxmap-roles").EnumerateArray().Select(v => v.GetString()));
     }
 
     [Fact]

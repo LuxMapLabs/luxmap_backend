@@ -1,5 +1,9 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## IOT-NODE-FEEDER-UNLINK-ADMIN-1 — quyền gỡ feeder (29/11/2026)
+
+Người dùng chốt trong phiên 29/11/2026, SELF-SIGNED, chờ maintainer review. DELETE /api/v1/iot/nodes/{nodeId}/feeder chuyển sang ManageSettings, chỉ system_admin. Trả 204 khi gỡ hoặc gọi lại, giữ node trong tủ và giữ lịch sử. Quyết định này thay phần quyền của IOT-NODE-FEEDER-DETACH-1. DELETE /api/v1/iot/nodes/{nodeId} vẫn dùng ManageAssets.
+
 ## IOT-FEEDER-REPAIR-1 — khoảng sửa feeder theo phiếu (27/11/2026)
 
 Người dùng duyệt triển khai luồng trong phiên làm việc ngày 27/11/2026. **SELF-SIGNED**, chờ maintainer review. API `POST /work-orders/{id}/repair` cho kỹ sư được giao phiếu repair đang in_progress. Feeder lấy từ lỗi hoặc trụ liên kết. Thêm `repairing` vào trạng thái sức khỏe feeder và chẩn đoán đang sửa, thêm `repair_periods` vào lịch sử điện. Backend lưu khoảng sửa có audit và tạm dừng chẩn đoán feeder. Hướng dẫn và JSON trong [IOT-FEEDER-REPAIR.md](IOT-FEEDER-REPAIR.md).
