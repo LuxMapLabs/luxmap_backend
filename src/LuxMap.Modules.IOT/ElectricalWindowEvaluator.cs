@@ -12,7 +12,22 @@ internal static class ElectricalWindowEvaluator
     internal const int WindowSize = 5;
     internal const double CurrentDropLimit = 5;
     internal const double VoltageLossLimit = 0.1;
-    internal const string Version = "electrical-mean5-batched-v2";
+    internal const string Version = "electrical-mean5-off1-v3";
+
+    internal static (ElectricalWindowAssessment Window, IReadOnlyList<IotAnomaly> Anomalies)
+        EvaluateOff(IotMeasurement? sample)
+    {
+        if (sample is not { LampCommand: "OFF" } || !double.IsFinite(sample.CurrentMa) ||
+            !double.IsFinite(sample.Voltage) || !double.IsFinite(sample.PowerMw))
+            return (new("insufficient_samples", 0, 1, null, null, null), []);
+        IotAnomaly[] anomalies = sample.CurrentMa > 10
+            ? [new("current_when_off", sample.CurrentMa, 0, null, 10) { Metric = "current_ma", Unit = "mA" }]
+            : sample.Voltage > 1
+                ? [new("current_when_off", sample.Voltage, 0, null, 1) { Metric = "voltage", Unit = "V" }] : [];
+        return (new("evaluated", 1, 1, sample.Voltage, sample.CurrentMa, sample.PowerMw) {
+            CurrentEvaluationAvailable = true,
+        }, anomalies);
+    }
 
     internal static bool ValidCurrentVoltage(double voltage, NodeProfile profile) =>
         double.IsFinite(voltage) && voltage > VoltageLossLimit &&

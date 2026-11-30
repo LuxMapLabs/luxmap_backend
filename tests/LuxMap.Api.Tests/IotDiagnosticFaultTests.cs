@@ -15,6 +15,53 @@ namespace LuxMap.Api.Tests;
 [Collection(nameof(AssetDatabaseCollection))]
 public sealed class IotDiagnosticFaultTests(AssetImportFixture fixture)
 {
+    [Fact]
+    public async Task Off_single_sample_creates_one_fault_and_merges_metrics_until_safe_off_sample()
+    {
+        var rig = await new LightingTestRig(fixture).RigAsync(issueSecret: false);
+        var contexts = fixture.Services.GetRequiredService<JobContextFactory>();
+        var profile = new NodeProfile { ServerId = "test", DeviceId = "P001", FeederId = rig.Feeders[0] };
+        var origin = DateTime.UtcNow.AddMinutes(-2);
+        async Task Pass(int seconds, string mode, double voltage, double current)
+        {
+            var now = origin.AddSeconds(seconds);
+            var reading = new IotMeasurement(now, mode, voltage, current, voltage * current);
+            var assessment = ElectricalWindowEvaluator.EvaluateOff(reading);
+            var result = new IotDiagnosticResult(rig.Node, profile.FeederId, assessment.Anomalies.Count > 0 ? "anomaly" : "normal",
+                reading, assessment.Anomalies) {
+                ConnectionStatus = "online", ElectricalStatus = "fresh", MeasuredAt = now,
+                MeasurementKey = $"session/{seconds + 1}", MeasurementSequence = seconds + 1,
+                ElectricalWindow = assessment.Window,
+            };
+            await using var db = contexts.Open(fixture.CommuneId);
+            await IotDiagnosticJob.SaveAsync(db, new Assignments(false), rig.Node, profile, result, result.Status, now, "test:off", default);
+        }
+        await Pass(0, "OFF", 5, 0);
+        await Pass(5, "OFF", 5, 65);
+        await Pass(10, "ON", 5, 100); // ON is not evidence of safe OFF.
+        await using (var db = contexts.Open(fixture.CommuneId))
+        {
+            var fault = Assert.Single(await db.Set<Fault>().Where(f => f.OriginNodeId == rig.Node).ToListAsync());
+            Assert.Equal("current_when_off", fault.IotAnomalyCode);
+            Assert.Equal(FaultType.CurrentAnomaly, fault.FaultType);
+            Assert.Equal(Severity.High, fault.Severity);
+            Assert.Null(fault.RecoveredAt);
+            var episode = Assert.Single(await db.Set<LuxMap.Modules.IOT.Entities.IotDiagnosticEpisode>().Where(e => e.NodeId == rig.Node).ToListAsync());
+            Assert.Equal("active", episode.Status);
+            Assert.Equal(origin.AddSeconds(5).Ticks / TimeSpan.TicksPerSecond / 5 * 5,
+                episode.EndedAt.Ticks / TimeSpan.TicksPerSecond);
+            Assert.Contains("current_ma", episode.Anomaly);
+        }
+        await Pass(15, "OFF", 0, 0);
+        await using (var db = contexts.Open(fixture.CommuneId))
+        {
+            var episode = Assert.Single(await db.Set<LuxMap.Modules.IOT.Entities.IotDiagnosticEpisode>().Where(e => e.NodeId == rig.Node).ToListAsync());
+            Assert.Equal("resolved", episode.Status);
+            Assert.NotNull(episode.ClosedAt);
+            Assert.Single(await db.Set<Fault>().Where(f => f.OriginNodeId == rig.Node).ToListAsync());
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

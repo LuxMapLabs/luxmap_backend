@@ -151,13 +151,15 @@ iot_values = {
     ("IotDiagnosticResult", "status"): ["normal", "anomaly", "stale", "no_data", "insufficient_samples", "repairing"],
     ("IotDiagnosticSummaryItem", "diagnostic_status"): ["normal", "anomaly", "stale", "no_data", "insufficient_samples", "unconfigured", "source_unavailable", "repairing"],
     ("IotAnomaly", "code"): [
-        "telemetry_stale", "voltage_loss", "voltage_deviation", "current_drop",
+        "telemetry_stale", "voltage_loss", "voltage_deviation", "current_drop", "current_when_off",
         "ds3231_unavailable", "ds3231_read_failed", "ds3231_time_invalid",
         "ina226_unavailable", "ina226_read_failed", "ina226_shunt_out_of_range",
         "bh1750_unavailable", "bh1750_read_failed",
         "microsd_unavailable", "microsd_read_failed", "microsd_write_failed",
         "lora_tx_blocked", "lora_rx_frame_error",
     ],
+    ("IotAnomaly", "metric"): ["current_ma", "voltage", None],
+    ("IotAnomaly", "unit"): ["mA", "V", None],
     ("IotSensorHealth", "status"): ["fresh", "stale", "unknown"],
     ("ElectricalWindowAssessment", "status"): ["insufficient_samples", "evaluated"],
 }
@@ -176,7 +178,8 @@ iot_property("IotDiagnosticHistoryItem", "code")["enum"] = iot_values[("IotAnoma
 
 iot_property("IotDiagnosticSummaryItem", "anomaly_codes")["items"]["enum"] = iot_values[("IotAnomaly", "code")]
 
-iot_property("ElectricalWindowAssessment", "required_samples")["enum"] = [5]
+iot_property("ElectricalWindowAssessment", "required_samples")["enum"] = [1, 5]
+iot_property("ElectricalWindowAssessment", "required_samples")["description"] = "OFF: 1 mẫu mới nhất; ON: trung bình 5 mẫu hợp lệ."
 
 repair_request = S["FeederRepairRequest"]
 repair_request["required"] = ["action"]

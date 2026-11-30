@@ -1,6 +1,6 @@
 # Chẩn đoán và lịch sử lỗi IoT theo feeder
 
-Cập nhật 19/11/2026. Chỉ BE; FE không cần tính lại ngưỡng. Thời gian API: UTC, ISO 8601 hậu tố Z.
+Cập nhật 30/11/2026. Chỉ BE; FE không cần tính lại ngưỡng. Thời gian API: UTC, ISO 8601 hậu tố Z.
 Quyền ReadNetwork, Bearer token; feeder ngoài phạm vi xã hoặc không tồn tại trả 404 ASSET_NOT_FOUND.
 
 ## 1. Lỗi hiện tại
@@ -59,7 +59,7 @@ Năm mẫu phải ON, V/mA/mW hữu hạn, cùng session và có sequence khác 
 Giờ đo DS3231 tăng theo sequence, giờ đo/giờ nhận CẢ NĂM mẫu còn trong max_silence_seconds.
 Mẫu gửi bù không được tính và bản tin lặp chỉ tính một lần. Cửa sổ dừng khi gặp mẫu OFF hoặc dữ liệu không hợp lệ. Không đánh giá lỗi điện khi INA226/DS3231 báo lỗi.
 Chưa đủ 5 mẫu: status=insufficient_samples và electrical_window.status=insufficient_samples, required_samples=5, các trung bình null. Đây là chưa đủ bằng chứng, không phải điện bình thường và không phải một mã anomaly mới.
-Đủ năm mẫu: status=evaluated. OFF/stale/hardware lỗi: electrical_window=null.
+Đủ năm mẫu ON: status=evaluated. OFF dùng một mẫu cho current_when_off, required_samples=1; các trường *_avg chính là giá trị mẫu đó. Stale/hardware lỗi: electrical_window=null.
 Đây là năm bản tin đo độc lập, không phải số lần INA226 lấy trung bình nội bộ.
 
 ### current_drop
@@ -84,11 +84,31 @@ Giữ INA226 R002 và AVG16; cách đo/truyền LoRa theo firmware đã nạp. V
 - Job khoảng 5 giây: đủ năm mẫu có thể tạo Fault ở lần đánh giá tiếp theo, không còn chờ 25 mẫu/3 phút.
   API hiện tại không đợi job.
 
-## 3. Danh sách 17 mã lỗi — DTO chung
+### current_when_off — một mẫu OFF
+
+Node báo OFF và mẫu live mới nhất có **current_ma > 10 HOẶC voltage > 1** thì cảnh báo ngay khi GET.
+Không chờ 5 mẫu; đúng 10 mA hoặc 1 V chưa vượt ngưỡng. Cần giờ đo/giờ nhận còn mới, session/sequence hợp lệ,
+không phải gửi bù hoặc nhận dạng mẫu bị xung đột; không kết luận nếu INA226/DS3231 báo lỗi.
+Nếu cả hai vượt ngưỡng, chỉ trả một anomaly, ưu tiên dòng điện. measurement vẫn chứa cả dòng và áp.
+metric/unit mới là tùy chọn trên DTO chung; lỗi cũ có thể không có hai trường này. Ví dụ áp còn 5 V, dòng 0 mA:
+
+```json
+{"code":"current_when_off","metric":"voltage","unit":"V","observed":5,"reference":0,"deviation_percent":null,"limit":1}
+```
+
+Nếu dòng >10 mA: metric=current_ma, unit=mA, observed=dòng đo, limit=10. Không tính phần trăm so với 0.
+Feeder được phân loại incident; Fault dùng current_anomaly, severity=high, không có debounce 5 phút của lỗi phần cứng.
+Job vẫn chạy theo lịch khoảng 5 giây; API hiện tại không chờ job. Lịch sử gộp theo code, cập nhật mỗi 5 giây.
+Chỉ mẫu OFF hợp lệ dưới cả hai ngưỡng chứng minh hết lỗi; ON, replay, stale hoặc sensor lỗi không tự chứng minh phục hồi.
+Vòng đời Fault/recovery/review hiện có giữ nguyên. Đo áp phía nguồn trước relay có thể vẫn >1 V khi OFF;
+điều kiện này mô tả kiểm tra điện áp phía tải sau relay, không tự chứng minh relay đã hỏng.
+
+## 3. Danh sách 18 mã lỗi — DTO chung
 
 | code | Ý nghĩa |
 |---|---|
 | current_drop | Dòng trung bình 5 mẫu giảm quá 5% |
+| current_when_off | Một mẫu OFF có dòng >10 mA hoặc áp >1 V |
 | telemetry_stale | Điện cũ, không đồng nghĩa node mất kết nối |
 | voltage_loss | Áp trung bình gần 0 khi ON |
 | voltage_deviation | Áp trung bình lệch quá dung sai |
@@ -106,14 +126,14 @@ Giữ INA226 R002 và AVG16; cách đo/truyền LoRa theo firmware đã nạp. V
 | lora_tx_blocked | LoRa bị bận lâu |
 | lora_rx_frame_error | LoRa sai CRC/khung nhận |
 
-Mọi anomalies[] dùng chung {code, observed, reference, deviation_percent, limit}.
+Mọi anomalies[] dùng chung {code, observed, reference, deviation_percent, limit}, thêm metric/unit tùy chọn để phân biệt đại lượng.
 Lỗi hardware không có trị số: bốn trường số là null.
-Bỏ current_deviation/power_deviation/current_when_off/lamp_count_shortfall.
+Bỏ current_deviation/power_deviation/lamp_count_shortfall. current_when_off được thêm lại theo quyết định 30/11/2026.
 
 status chẩn đoán: normal | anomaly | stale | no_data | insufficient_samples.
 electrical_window.status: evaluated | insufficient_samples.
 sensor_health.status: fresh | stale | unknown.
-Summary diagnostic_status thêm unconfigured | source_unavailable; anomaly_codes[] chỉ chứa 17 mã trên.
+Summary diagnostic_status thêm unconfigured | source_unavailable; anomaly_codes[] chỉ chứa 18 mã trên.
 Kết nối và độ mới điện độc lập: xem [IOT-NODE-STATUS.md](IOT-NODE-STATUS.md).
 
 ## 4. Lịch sử theo từng đợt lỗi
@@ -167,7 +187,7 @@ total là số đợt sau lọc, không phải số mẫu hay số phút.
 
 ## 5. Fault và audit
 
-current_drop -> current_anomaly; voltage_loss -> segment_outage; voltage_deviation -> voltage_anomaly;
+current_drop/current_when_off -> current_anomaly; voltage_loss -> segment_outage; voltage_deviation -> voltage_anomaly;
 hardware -> iot_hardware_fault. telemetry_stale chỉ tạo node_offline khi node thực sự offline (không chỉ replay/điện cũ).
 Lỗi điện đủ 5 mẫu tạo Fault, hardware giữ debounce 5 phút, chống trùng Fault chưa đóng giữ nguyên.
 Phục hồi đủ chứng cứ mới 90 giây: giữ nguyên fault_status (kể cả detected), ghi recovered_at + audit Reported;
@@ -223,7 +243,7 @@ Ví dụ các trường liên quan (không phải toàn response):
 
 ### Phân loại mã lỗi
 
-- **incident**: voltage_loss; ina226_unavailable; ina226_read_failed; ina226_shunt_out_of_range.
+- **incident**: current_when_off; voltage_loss; ina226_unavailable; ina226_read_failed; ina226_shunt_out_of_range.
 - **current_drop**: giảm trên 5% đến dưới20% là warning; từ20% trở lên là incident, chỉ khi API chẩn đoán đã xác nhận lỗi và điện áp hợp lệ.
 - **voltage_deviation**: đã vượt dung sai cấu hình, lệch dưới20% là warning; từ20% trở lên là incident (cả tăng và giảm).
 - **warning**: telemetry_stale; ds3231_unavailable/read_failed/time_invalid; bh1750_unavailable/read_failed; microsd_unavailable/read_failed/write_failed; lora_tx_blocked; lora_rx_frame_error.

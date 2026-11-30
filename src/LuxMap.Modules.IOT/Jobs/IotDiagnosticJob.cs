@@ -148,7 +148,7 @@ public sealed class IotDiagnosticJob(
                         FeederId = profile.FeederId, CabinetId = node.CabinetId, IotAnomalyCode = code,
                         Lat = cabinet.Geom.Y, Lng = cabinet.Geom.X,
                         FaultType = IotDiagnosticRules.TypeOf(code), FaultStatus = FaultStatus.Detected,
-                        Severity = code == "voltage_loss" ? Severity.High : Severity.Medium,
+                        Severity = code is "voltage_loss" or "current_when_off" ? Severity.High : Severity.Medium,
                         SourceChannel = SourceChannel.Iot, DataSource = node.DataSource,
                         DetectedAt = tracked.FirstSeen!.Value, CreatedAt = now, UpdatedAt = now,
                         Note = $"IoT {nodeId}, feeder {profile.FeederId}: {code}.",
@@ -257,14 +257,14 @@ public sealed class DiagnosticCodeEvidence
 
     public bool Ready(string code, DateTime now) => FirstSeen is { } first &&
         now - first >= TimeSpan.FromMinutes(
-            code == "telemetry_stale" || code == "current_drop" || code.StartsWith("voltage_", StringComparison.Ordinal) ? 0 : 5);
+            code is "telemetry_stale" or "current_drop" or "current_when_off" || code.StartsWith("voltage_", StringComparison.Ordinal) ? 0 : 5);
 }
 
 public static class IotDiagnosticRules
 {
-    public const string Version = "iot-faults-v5-recovery-review";
+    public const string Version = "iot-faults-v6-off-single-sample";
     public static readonly string[] Codes = [
-        "telemetry_stale", "voltage_loss", "voltage_deviation", "current_drop",
+        "telemetry_stale", "voltage_loss", "voltage_deviation", "current_drop", "current_when_off",
         "ds3231_unavailable", "ds3231_read_failed", "ds3231_time_invalid",
         "ina226_unavailable", "ina226_read_failed", "ina226_shunt_out_of_range",
         "bh1750_unavailable", "bh1750_read_failed",
@@ -281,7 +281,7 @@ public static class IotDiagnosticRules
         "telemetry_stale" => FaultType.NodeOffline,
         "voltage_loss" => FaultType.SegmentOutage,
         "voltage_deviation" => FaultType.VoltageAnomaly,
-        "current_drop" => FaultType.CurrentAnomaly,
+        "current_drop" or "current_when_off" => FaultType.CurrentAnomaly,
         _ => FaultType.IotHardwareFault,
     };
 
@@ -300,7 +300,7 @@ public static class IotDiagnosticRules
             key = silent ? $"contact/{seen.Ticks}/{now.Ticks}" : $"contact/{seen.Ticks}";
             return true;
         }
-        if (code.Contains('_') && !code.StartsWith("voltage_") && code != "current_drop")
+        if (code.Contains('_') && !code.StartsWith("voltage_") && code is not ("current_drop" or "current_when_off"))
         {
             key = result.SensorHealthKey ?? "";
             var component = code.Split('_')[0] + "_";
@@ -309,11 +309,12 @@ public static class IotDiagnosticRules
             return result.SensorHealth.Status == "fresh" && key.Length > 0 && !changedFailure;
         }
         key = result.MeasurementKey ?? "";
-        if (key.Length == 0 || result.Measurement is not { LampCommand: "ON" } ||
+        if (key.Length == 0 || result.Measurement?.LampCommand != (code == "current_when_off" ? "OFF" : "ON") ||
             result.MeasuredAt is not { } measured || measured > now || now - measured > TimeSpan.FromSeconds(profile.MaxSilenceSeconds) ||
             result.Measurement.ReceivedAt > now || now - result.Measurement.ReceivedAt > TimeSpan.FromSeconds(profile.MaxSilenceSeconds) ||
             result.Anomalies.Any(a => a.Code.StartsWith("ina226_") || a.Code.StartsWith("ds3231_"))) return false;
         return result.ElectricalWindow?.Status == "evaluated" &&
+            (code != "current_when_off" || result.ElectricalWindow.RequiredSamples == 1) &&
             (code != "current_drop" || result.ElectricalWindow.CurrentEvaluationAvailable);
     }
 }

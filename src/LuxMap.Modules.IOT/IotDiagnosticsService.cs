@@ -69,7 +69,11 @@ public sealed record IotAnomaly(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Observed = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Reference = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? DeviationPercent = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Limit = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Limit = null)
+{
+    public string? Metric { get; init; }
+    public string? Unit { get; init; }
+}
 
 public sealed record IotSensorHealth(string Status, DateTime? ReceivedAt);
 
@@ -203,6 +207,22 @@ public sealed partial class IotDiagnosticsService(
                     ElectricalWindow = window,
                     Status = alerts.Count > 0 ? "anomaly"
                         : window.Status == "insufficient_samples" ? "insufficient_samples" : diagnosis.Status,
+                    Anomalies = [.. diagnosis.Anomalies, .. alerts],
+                };
+            }
+            else if (electricalAvailable && !codes.Any(code => SensorHealthCode.GroupOf(code) == SensorHealthCode.Rtc) &&
+                diagnosis.Status != "stale" && measurement.LampCommand == "OFF")
+            {
+                var latest = device!.LatestTelemetry!;
+                var data = latest.Data!;
+                var eligible = data.ReceptionType != "backfill" && !string.IsNullOrWhiteSpace(data.SessionId) &&
+                    data.SequenceNumber is > 0 && diagnosis.MeasuredAt is not null &&
+                    !(device.History ?? []).Any(r => r.Data?.SessionId == data.SessionId &&
+                        r.Data.SequenceNumber == data.SequenceNumber && r.Data != data);
+                var (window, alerts) = ElectricalWindowEvaluator.EvaluateOff(eligible ? measurement : null);
+                diagnosis = diagnosis with {
+                    ElectricalWindow = window,
+                    Status = alerts.Count > 0 ? "anomaly" : window.Status == "insufficient_samples" ? "insufficient_samples" : diagnosis.Status,
                     Anomalies = [.. diagnosis.Anomalies, .. alerts],
                 };
             }
@@ -988,7 +1008,7 @@ public sealed partial class IotDiagnosticsService(
                 Status = "stale", Measurement = reading,
                 Anomalies = [new("telemetry_stale", silence, null, null, profile.MaxSilenceSeconds)],
             };
-        // Electrical anomalies are decided together by the five-sample window.
+        // Callers assess ON with five samples and OFF with one eligible live sample.
         return result with { Status = "normal", Measurement = reading, Anomalies = [] };
     }
 

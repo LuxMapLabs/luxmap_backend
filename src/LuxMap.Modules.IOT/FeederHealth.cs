@@ -21,7 +21,7 @@ internal static class FeederHealthClassifier
 
     private static bool IsIncident(IotAnomaly anomaly) => anomaly.Code switch
     {
-        "voltage_loss" or "ina226_unavailable" or "ina226_read_failed" or "ina226_shunt_out_of_range" => true,
+        "current_when_off" or "voltage_loss" or "ina226_unavailable" or "ina226_read_failed" or "ina226_shunt_out_of_range" => true,
         "current_drop" => anomaly.Reference is > 0 && anomaly.Observed is { } current
             ? current <= anomaly.Reference.Value * 0.8 : anomaly.DeviationPercent <= -20,
         "voltage_deviation" => anomaly.Reference is > 0 && anomaly.Observed is { } voltage

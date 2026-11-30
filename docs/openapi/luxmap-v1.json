@@ -23708,6 +23708,14 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "metric": {
+            "type": "string",
+            "nullable": true
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
