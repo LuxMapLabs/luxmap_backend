@@ -19808,6 +19808,34 @@
         ],
         "type": "object",
         "properties": {
+          "rated_lifetime_hours": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "total_on_hours": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "remaining_lifetime_hours": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "readOnly": true
+          },
+          "runtime_tracked_from": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "runtime_updated_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
           "fixture_id": {
             "type": "string"
           },
@@ -22078,6 +22106,13 @@
         ],
         "type": "object",
         "properties": {
+          "rated_lifetime_hours": {
+            "maximum": 10000000,
+            "minimum": 1E-06,
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
           "pole_id": {
             "maxLength": 32,
             "minLength": 1,
@@ -26076,6 +26111,34 @@
         ],
         "type": "object",
         "properties": {
+          "rated_lifetime_hours": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "total_on_hours": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "remaining_lifetime_hours": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "readOnly": true
+          },
+          "runtime_tracked_from": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "runtime_updated_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
           "power_state": {
             "$ref": "#/components/schemas/FeederPowerState"
           },
@@ -29380,6 +29443,13 @@
         ],
         "type": "object",
         "properties": {
+          "rated_lifetime_hours": {
+            "maximum": 10000000,
+            "minimum": 1E-06,
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
           "fixture_type": {
             "$ref": "#/components/schemas/FixtureType"
           },

@@ -88,6 +88,13 @@ public class Fixture : ICommuneScoped, IUpdateStamped
     /// <summary>Nullable: not every fitting comes with a warranty on record.</summary>
     public DateOnly? WarrantyExpiry { get; set; }
 
+    /// <summary>Manufacturer's nominal operating life. Null means not recorded, independently of warranty.</summary>
+    public double? RatedLifetimeHours { get; set; }
+    /// <summary>Observed energised time, maintained only by telemetry accounting.</summary>
+    public double? TotalOnSeconds { get; set; }
+    public DateTime? RuntimeTrackedFrom { get; set; }
+    public DateTime? RuntimeUpdatedAt { get; set; }
+
     /// <summary>See <see cref="Pole.DataSource"/> — the FO-07 rig's lamps carry <c>calibration_rig</c>.</summary>
     public DataSource DataSource { get; set; }
 

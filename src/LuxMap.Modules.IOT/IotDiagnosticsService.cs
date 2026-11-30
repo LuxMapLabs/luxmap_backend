@@ -926,7 +926,7 @@ public sealed partial class IotDiagnosticsService(
             sample.Voltage!.Value, sample.Current!.Value, sample.Power!.Value);
     }
 
-    private static DateTimeOffset? MeasuredAt(string? timestamp) =>
+    internal static DateTimeOffset? MeasuredAt(string? timestamp) =>
         DateTime.TryParseExact(timestamp, "yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture,
             System.Globalization.DateTimeStyles.None, out var local) && local.Ticks >= TimeSpan.FromHours(7).Ticks
             ? new DateTimeOffset(local, TimeSpan.FromHours(7)) : null;

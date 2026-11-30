@@ -437,6 +437,7 @@ public sealed class AssetCrudService(
             InstallDate = request.InstallDate!.Value,
             RemovedDate = request.RemovedDate,
             WarrantyExpiry = request.WarrantyExpiry,
+            RatedLifetimeHours = request.RatedLifetimeHours,
             DataSource = request.DataSource!.Value,
             Note = PoleNoteInput.Normalize(request.Note),
         };
@@ -1089,6 +1090,7 @@ public sealed class AssetCrudService(
         fixture.LampCount = request.LampCount!.Value;
         fixture.InstallDate = request.InstallDate!.Value;
         fixture.WarrantyExpiry = request.WarrantyExpiry;
+        if (request.RatedLifetimeHoursSpecified) fixture.RatedLifetimeHours = request.RatedLifetimeHours;
         if (noteSent)
         {
             fixture.Note = note;
@@ -1335,6 +1337,10 @@ public sealed class AssetCrudService(
                     LampCount = lamp.LampCount,
                     InstallDate = lamp.InstallDate,
                     WarrantyExpiry = lamp.WarrantyExpiry,
+                    RatedLifetimeHours = lamp.RatedLifetimeHours,
+                    TotalOnHours = lamp.TotalOnSeconds / 3600d,
+                    RuntimeTrackedFrom = lamp.RuntimeTrackedFrom,
+                    RuntimeUpdatedAt = lamp.RuntimeUpdatedAt,
                     DataSource = lamp.DataSource,
                     Note = lamp.Note,
                 })

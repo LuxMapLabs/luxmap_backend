@@ -508,13 +508,29 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("power_source");
 
+                    b.Property<double?>("RatedLifetimeHours")
+                        .HasColumnType("double precision")
+                        .HasColumnName("rated_lifetime_hours");
+
                     b.Property<DateOnly?>("RemovedDate")
                         .HasColumnType("date")
                         .HasColumnName("removed_date");
 
+                    b.Property<DateTime?>("RuntimeTrackedFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("runtime_tracked_from");
+
+                    b.Property<DateTime?>("RuntimeUpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("runtime_updated_at");
+
                     b.Property<short>("Slot")
                         .HasColumnType("smallint")
                         .HasColumnName("slot");
+
+                    b.Property<double?>("TotalOnSeconds")
+                        .HasColumnType("double precision")
+                        .HasColumnName("total_on_seconds");
 
                     b.Property<DateTime>("UpdatedAt")
                         .ValueGeneratedOnAdd()
@@ -532,6 +548,9 @@ namespace LuxMap.Persistence.Migrations
 
                     b.HasKey("FixtureId")
                         .HasName("pk_fixture");
+
+                    b.HasAlternateKey("FixtureId", "CommuneId")
+                        .HasName("ak_fixture_fixture_id_commune_id");
 
                     b.HasIndex("CommuneId")
                         .HasDatabaseName("ix_fixture_commune_id");
@@ -558,9 +577,13 @@ namespace LuxMap.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_fixture_power_source", "\"power_source\" IN ('grid')");
 
+                            t.HasCheckConstraint("ck_fixture_rated_lifetime_hours", "rated_lifetime_hours IS NULL OR (rated_lifetime_hours > 0 AND rated_lifetime_hours <= 10000000)");
+
                             t.HasCheckConstraint("ck_fixture_removed_after_install", "removed_date IS NULL OR removed_date >= install_date");
 
                             t.HasCheckConstraint("ck_fixture_slot", "slot BETWEEN 1 AND 2");
+
+                            t.HasCheckConstraint("ck_fixture_total_on_seconds", "total_on_seconds IS NULL OR (total_on_seconds >= 0 AND total_on_seconds < 'Infinity'::float8)");
                         });
 
                     b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
@@ -1670,6 +1693,170 @@ namespace LuxMap.Persistence.Migrations
                             t.HasCheckConstraint("ck_feeder_control_mode_seq_has_mode", "mode_seq IS NULL OR control_mode IS NOT NULL");
 
                             t.HasCheckConstraint("ck_feeder_control_relay_no_positive", "relay_no > 0");
+                        });
+
+                    b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.IOT.Entities.FixtureRuntimeBinding", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("CommuneId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("commune_id");
+
+                    b.Property<string>("FeederId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("feeder_id");
+
+                    b.Property<string>("FixtureId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("fixture_id");
+
+                    b.Property<DateTime>("From")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("from");
+
+                    b.Property<DateTime>("LastObservedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_observed_at");
+
+                    b.Property<DateTime?>("Until")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("until");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fixture_runtime_binding");
+
+                    b.HasIndex("CommuneId")
+                        .HasDatabaseName("ix_fixture_runtime_binding_commune_id");
+
+                    b.HasIndex("FeederId")
+                        .HasDatabaseName("ix_fixture_runtime_binding_feeder_id");
+
+                    b.HasIndex("FixtureId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_fixture_runtime_binding_fixture_id")
+                        .HasFilter("until IS NULL");
+
+                    b.HasIndex("FeederId", "CommuneId")
+                        .HasDatabaseName("ix_fixture_runtime_binding_feeder_id_commune_id");
+
+                    b.HasIndex("FixtureId", "CommuneId")
+                        .HasDatabaseName("ix_fixture_runtime_binding_fixture_id_commune_id");
+
+                    b.ToTable("fixture_runtime_binding", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_fixture_runtime_binding_time", "last_observed_at >= \"from\" AND (until IS NULL OR until >= \"from\")");
+                        });
+
+                    b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.IOT.Entities.FixtureRuntimeCursor", b =>
+                {
+                    b.Property<string>("FeederId")
+                        .HasColumnType("text")
+                        .HasColumnName("feeder_id");
+
+                    b.Property<string>("CommuneId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("commune_id");
+
+                    b.Property<DateTime?>("ReceivedThrough")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_through");
+
+                    b.HasKey("FeederId")
+                        .HasName("pk_fixture_runtime_cursor");
+
+                    b.HasIndex("CommuneId")
+                        .HasDatabaseName("ix_fixture_runtime_cursor_commune_id");
+
+                    b.HasIndex("FeederId", "CommuneId")
+                        .HasDatabaseName("ix_fixture_runtime_cursor_feeder_id_commune_id");
+
+                    b.ToTable("fixture_runtime_cursor", (string)null);
+
+                    b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.IOT.Entities.FixtureRuntimeSample", b =>
+                {
+                    b.Property<string>("FeederId")
+                        .HasColumnType("text")
+                        .HasColumnName("feeder_id");
+
+                    b.Property<string>("SampleKey")
+                        .HasColumnType("text")
+                        .HasColumnName("sample_key");
+
+                    b.Property<string>("CommuneId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("commune_id");
+
+                    b.Property<string>("DeviceId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("device_id");
+
+                    b.Property<bool>("IsOn")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_on");
+
+                    b.Property<DateTime>("MeasuredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("measured_at");
+
+                    b.Property<string>("NodeId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("node_id");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sequence");
+
+                    b.Property<string>("ServerId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("server_id");
+
+                    b.Property<string>("SessionId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("session_id");
+
+                    b.Property<DateTime>("WindowFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("window_from");
+
+                    b.HasKey("FeederId", "SampleKey")
+                        .HasName("pk_fixture_runtime_sample");
+
+                    b.HasIndex("CommuneId")
+                        .HasDatabaseName("ix_fixture_runtime_sample_commune_id");
+
+                    b.HasIndex("FeederId", "CommuneId")
+                        .HasDatabaseName("ix_fixture_runtime_sample_feeder_id_commune_id");
+
+                    b.HasIndex("FeederId", "MeasuredAt")
+                        .HasDatabaseName("ix_fixture_runtime_sample_feeder_id_measured_at");
+
+                    b.ToTable("fixture_runtime_sample", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_fixture_runtime_sample_sequence", "sequence >= 0");
                         });
 
                     b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
@@ -6397,6 +6584,68 @@ namespace LuxMap.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_feeder_control_iot_node_node_id_commune_id");
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.IOT.Entities.FixtureRuntimeBinding", b =>
+                {
+                    b.HasOne("LuxMap.Persistence.AdministrativeUnit", null)
+                        .WithMany()
+                        .HasForeignKey("CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fixture_runtime_binding_administrative_unit_commune_id");
+
+                    b.HasOne("LuxMap.Modules.Assets.Entities.Feeder", null)
+                        .WithMany()
+                        .HasForeignKey("FeederId", "CommuneId")
+                        .HasPrincipalKey("FeederId", "CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fixture_runtime_binding_feeder_feeder_id_commune_id");
+
+                    b.HasOne("LuxMap.Modules.Assets.Entities.Fixture", null)
+                        .WithMany()
+                        .HasForeignKey("FixtureId", "CommuneId")
+                        .HasPrincipalKey("FixtureId", "CommuneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_fixture_runtime_binding_fixture_fixture_id_commune_id");
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.IOT.Entities.FixtureRuntimeCursor", b =>
+                {
+                    b.HasOne("LuxMap.Persistence.AdministrativeUnit", null)
+                        .WithMany()
+                        .HasForeignKey("CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fixture_runtime_cursor_administrative_unit_commune_id");
+
+                    b.HasOne("LuxMap.Modules.Assets.Entities.Feeder", null)
+                        .WithMany()
+                        .HasForeignKey("FeederId", "CommuneId")
+                        .HasPrincipalKey("FeederId", "CommuneId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_fixture_runtime_cursor_feeder_feeder_id_commune_id");
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.IOT.Entities.FixtureRuntimeSample", b =>
+                {
+                    b.HasOne("LuxMap.Persistence.AdministrativeUnit", null)
+                        .WithMany()
+                        .HasForeignKey("CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fixture_runtime_sample_administrative_unit_commune_id");
+
+                    b.HasOne("LuxMap.Modules.Assets.Entities.Feeder", null)
+                        .WithMany()
+                        .HasForeignKey("FeederId", "CommuneId")
+                        .HasPrincipalKey("FeederId", "CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fixture_runtime_sample_feeder_feeder_id_commune_id");
                 });
 
             modelBuilder.Entity("LuxMap.Modules.IOT.Entities.IotDiagnosticEpisode", b =>

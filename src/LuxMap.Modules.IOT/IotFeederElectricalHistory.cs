@@ -19,6 +19,12 @@ public sealed record IotFeederArchivedSample(long Cursor, IotArchivedReading Rea
 
 public sealed partial class IotDiagnosticsService
 {
+    internal Task<IReadOnlyList<FeederTelemetryBinding>> RuntimeBindingsAsync(string feederId, CancellationToken ct)
+        => registry.FeederTelemetryBindingsAsync(feederId, ct);
+
+    internal Task<LuxMap.Shared.Contracts.Paging.PagedResult<IotFeederArchivedSample>> RuntimeSamplesAsync(
+        string feederId, LuxMap.Shared.Contracts.Paging.PageRequest page, DateTime from, DateTime to, CancellationToken ct)
+        => FeederTelemetryHistoryAsync(feederId, page, "received_at", ct, new DateTimeOffset(from), new DateTimeOffset(to));
     public async Task<IotFeederElectricalResult> FeederElectricalAsync(string feederId, CancellationToken ct)
     {
         await RequireDiagnosticFeederAsync(feederId, ct);

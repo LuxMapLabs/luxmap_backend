@@ -1,5 +1,17 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## FIXTURE-RUNTIME-1 — tuổi thọ và giờ bật từ telemetry (30/11/2026)
+
+Người dùng chốt trong phiên 30/11/2026: tự cộng từ dữ liệu IoT, SELF-SIGNED, chờ maintainer review.
+POST/PUT /assets/fixtures thêm rated_lifetime_hours nullable (>0, <=10.000.000); PUT bỏ trường giữ cũ, null xóa.
+GET /assets/poles/{id} và /map/poles/{id} thêm rated_lifetime_hours, total_on_hours, remaining_lifetime_hours,
+runtime_tracked_from, runtime_updated_at trong DTO bóng. Giờ còn lại có thể âm; thiếu dữ liệu trả null.
+Không đổi quyền, không sửa FE. Migration AddFixtureRuntimeAccounting.
+Job 30 giây tính thời gian cấp điện feeder theo measured_at, ON/OFF telemetry; sequence liền nhau cùng session/nguồn,
+gap <=30 giây. Dedup, nhận gửi bù, không extrapolate mất mạng, không suy quá khứ trước mốc theo dõi.
+Thay Fixture không kế thừa giờ cũ; lamp_count không nhân bộ đếm. Đây không phải chứng cứ từng bóng thực sự sáng.
+Chi tiết và giới hạn ngày lắp/ngừng dùng, polling liên kết, lưu trữ: [IOT-FIXTURE-RUNTIME.md](IOT-FIXTURE-RUNTIME.md).
+
 ## IOT-FEEDER-COMMAND-HISTORY-1 — node_id của feeder và lịch sử lệnh theo mạch (29/11/2026)
 
 Người dùng chốt trong phiên 29/11/2026, SELF-SIGNED, chờ maintainer review. GET /assets/feeders và /assets/feeders/{feederId} bỏ JSON control, thay bằng node_id nullable: ưu tiên nguồn Bridge đang gán, dự phòng liên kết relay cũ khi chỉ có kênh cũ. Không xóa bảng relay; giữ tính power_state/lamp_state nội bộ. Gỡ hoặc xóa node thì nguồn không còn xuất hiện. Node offline vẫn giữ mã gán, không đồng nghĩa điều khiển chắc chắn thành công.
