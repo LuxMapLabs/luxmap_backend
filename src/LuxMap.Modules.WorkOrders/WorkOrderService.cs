@@ -23,7 +23,7 @@ namespace LuxMap.Modules.WorkOrders;
 
 public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAccessor actor,
     IAuditTrail audit, FaultTransitions transitions, ISurveyFindingLookup surveys, PoleRelocation relocation,
-    IRepairStatusPublication repairStatus)
+    IRepairStatusPublication repairStatus, ILampStatePublication lampStates)
 {
     private string ActorId => actor.UserId ?? throw new LuxMapException("UNAUTHENTICATED", HttpStatusCode.Unauthorized, "Authentication required.");
 
@@ -136,8 +136,8 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             SegmentIds = await db.Set<WorkOrderSegment>().Where(x => x.WorkOrderId == id).OrderBy(x => x.Position).Select(x => x.SegmentId).ToArrayAsync(ct),
             FaultIds = members.Select(x => x.Fault.FaultId).ToArray(),
             PoleIds = targets.Select(x => x.PoleId).ToArray(),
-            PoleLocations = targets.Where(x => x.ReportedLat is not null).Select(x => new WorkOrderPoleLocation(x.PoleId,
-                x.ReportedLat!.Value, x.ReportedLng!.Value, x.ReportedAccuracyM, x.ReportedCapturedAt!.Value)).ToArray(),
+            PoleLocations = Reported(targets),
+            LampStatePoleIds = targets.Where(x => x.WasUnlocated).Select(x => x.PoleId).ToArray(),
             Attachments = await WorkOrderAttachmentService.ItemsAsync(db, id, ct),
             PriorityScore = members.Select(x => x.Fault.PriorityScore).DefaultIfEmpty().Max(),
             Note = wo.Note, ReviewNote = wo.ReviewNote, ReportNote = wo.ReportNote,
@@ -258,7 +258,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         var road = await db.Set<RoadSegment>().AsNoTracking().FirstOrDefaultAsync(x => x.SegmentId == request.SegmentId, ct)
             ?? throw Error("ASSET_NOT_FOUND", HttpStatusCode.NotFound, ("segment_id", request.SegmentId));
         var poles = await db.Set<Pole>().AsNoTracking().Where(x => ids.Contains(x.PoleId))
-            .Select(x => new { x.PoleId, x.SegmentId, x.CommuneId }).ToListAsync(ct);
+            .Select(x => new { x.PoleId, x.SegmentId, x.CommuneId, Unlocated = x.Geom == null }).ToListAsync(ct);
         var missing = ids.Except(poles.Select(x => x.PoleId)).ToArray();
         if (missing.Length != 0) throw Error("ASSET_NOT_FOUND", HttpStatusCode.NotFound, ("pole_ids", missing));
         var elsewhere = ids.Where(x => poles.Single(p => p.PoleId == x).SegmentId != road.SegmentId).ToArray();
@@ -284,7 +284,11 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         };
         db.Add(wo);
         for (var position = 0; position < ids.Length; position++)
-            db.Add(new WorkOrderPoleTarget { WorkOrderId = id, Position = position, PoleId = ids[position], CommuneId = road.CommuneId });
+            db.Add(new WorkOrderPoleTarget
+            {
+                WorkOrderId = id, Position = position, PoleId = ids[position], CommuneId = road.CommuneId,
+                WasUnlocated = poles.Single(x => x.PoleId == ids[position]).Unlocated,
+            });
         Record(wo, AuditAction.Created, null, new { work_order = Snapshot(wo), pole_ids = ids }, now, request.Note);
         Notify(WorkOrderNotices.Assigned(wo), [wo.AssignedTo], now);
         await Save(id, [], ct, ids);
@@ -614,7 +618,8 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         var before = Snapshot(wo, ids, links: links);
         // PG-12 / RS-5: pole changes and verification commit together, or neither happens.
         var repairVerify = wo.TaskKind == TaskKind.Repair && action == "verify";
-        if (action == "verify" && wo.TaskKind == TaskKind.PoleGpsUpdate) await MovePolesAsync(wo, targets, ct);
+        var gpsVerify = wo.TaskKind == TaskKind.PoleGpsUpdate && action == "verify";
+        if (gpsVerify) await MovePolesAsync(wo, targets, ct);
         if (action == "complete")
         {
             if (wo.TaskKind == TaskKind.Inspection && links.Count > 0)
@@ -636,6 +641,9 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             else if (OptionalJson.Present(poleLocations)) throw OptionalJson.Invalid("pole_locations");
         }
         var now = UtcMicrosecondClock.UtcNow();
+        // PG-20: after the poles are placed (a fault takes its place from its pole) and before the order changes (one audit per save).
+        var lampOutcomes = gpsVerify
+            ? await lampStates.PublishAsync(LampReports(targets), id, wo.AssignedTo!, now, ct) : [];
         var closedRepairs = wo.TaskKind == TaskKind.Repair && action is "complete" or "cancel"
             ? await CloseFeederRepairsAsync(id, now, ct) : [];
         var changes = new List<FaultChange>();
@@ -715,6 +723,8 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             Record(wo, auditAction, before, new { work_order = after, pole_locations = Reported(targets) }, now, note);
         else if (repairVerify)
             Record(wo, auditAction, before, new { work_order = after, pole_status = statusOutcomes }, now, note);
+        else if (lampOutcomes.Count > 0)
+            Record(wo, auditAction, before, new { work_order = after, pole_status = lampOutcomes }, now, note);
         else if (closedRepairs.Length > 0)
             Record(wo, auditAction, before, new { work_order = after, closed_feeder_repairs = closedRepairs }, now, note);
         else Record(wo, auditAction, before, after, now, note);
@@ -732,12 +742,17 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
 
     private static WorkOrderPoleLocation[] Reported(IEnumerable<WorkOrderPoleTarget> targets)
         => targets.Where(x => x.ReportedLat is not null).Select(x => new WorkOrderPoleLocation(x.PoleId,
-            x.ReportedLat!.Value, x.ReportedLng!.Value, x.ReportedAccuracyM, x.ReportedCapturedAt!.Value)).ToArray();
+            x.ReportedLat!.Value, x.ReportedLng!.Value, x.ReportedAccuracyM, x.ReportedCapturedAt!.Value, x.ReportedLampState)).ToArray();
+
+    private static LampStateReport[] LampReports(IEnumerable<WorkOrderPoleTarget> targets)
+        => targets.Where(x => x.ReportedLampState is not null)
+            .Select(x => new LampStateReport(x.PoleId, x.ReportedLampState!.Value, x.ReportedCapturedAt!.Value)).ToArray();
 
     /// <summary>
     /// PG-10/PG-11: what the engineer measured, kept on the order — NOT the GIS. At least one pole (a pole not found is left out, never
     /// invented), each a target of this order, once. Replaces the previous report as a whole. <c>accuracy_m</c> may be absent (PG-14): a
-    /// position read from a gallery photo's EXIF has none, and a made-up number would pass for a measured one.
+    /// position read from a gallery photo's EXIF has none, and a made-up number would pass for a measured one. So may the lamp state
+    /// (PG-17), which only a pole without a position at creation takes: one sent for another pole is refused, not dropped (PG-18).
     /// </summary>
     private static void Report(List<WorkOrderPoleTarget> targets, JsonElement body)
     {
@@ -749,10 +764,11 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             || reports.Select(x => x.PoleId).Distinct(StringComparer.Ordinal).Count() != reports.Length)
             throw OptionalJson.Invalid("pole_locations");
         var latest = UtcMicrosecondClock.UtcNow() + FaultReportService.FutureTolerance;
-        var accepted = new Dictionary<string, (double Lat, double Lng, double? Accuracy, DateTime At)>(StringComparer.Ordinal);
+        var accepted = new Dictionary<string, (double Lat, double Lng, double? Accuracy, DateTime At, ObservedLampState? Lamp)>(StringComparer.Ordinal);
         foreach (var report in reports)
         {
-            if (report.PoleId is null || targets.All(x => x.PoleId != report.PoleId)
+            if (report.PoleId is null || targets.Find(x => x.PoleId == report.PoleId) is not { } named
+                || (report.ObservedLampState is not null && !named.WasUnlocated)
                 || report.Lat is not { } lat || !double.IsFinite(lat) || Math.Abs(lat) > 90
                 || report.Lng is not { } lng || !double.IsFinite(lng) || Math.Abs(lng) > 180
                 || (report.AccuracyM is { } accuracy && (!double.IsFinite(accuracy) || accuracy < 0))
@@ -762,7 +778,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             // timestamptz keeps microseconds; trim so the response equals what is stored.
             var at = new DateTime(utc.Ticks / 10 * 10, DateTimeKind.Utc);
             if (at > latest) throw Error("VALIDATION_FAILED", HttpStatusCode.BadRequest, ("field", "pole_locations"), ("pole_id", report.PoleId));
-            accepted[report.PoleId] = (lat, lng, report.AccuracyM, at);
+            accepted[report.PoleId] = (lat, lng, report.AccuracyM, at, report.ObservedLampState);
         }
         foreach (var target in targets)
         {
@@ -771,6 +787,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             target.ReportedLng = found ? value.Lng : null;
             target.ReportedAccuracyM = found ? value.Accuracy : null;
             target.ReportedCapturedAt = found ? value.At : null;
+            target.ReportedLampState = found ? value.Lamp : null;
         }
     }
 

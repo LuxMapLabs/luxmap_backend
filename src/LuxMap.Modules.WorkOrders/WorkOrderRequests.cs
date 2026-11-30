@@ -116,4 +116,9 @@ public sealed class ReviewWorkOrderRequest
 public sealed record FaultOutcomeRequest(string FaultId, InspectionOutcome? Outcome);
 
 /// <summary>One position an engineer took at a pole (WO-POLE-GPS PG-10). Nullable members so an omitted value is missing, not 0.</summary>
-public sealed record PoleLocationReport(string? PoleId, double? Lat, double? Lng, double? AccuracyM, DateTime? CapturedAt);
+/// <param name="ObservedLampState">
+/// The lamp at <paramref name="CapturedAt"/> (PG-17): absent or null = not observed. Only for a pole in the order's
+/// <c>lamp_state_pole_ids</c>; on any other pole a value is a 400 (PG-18).
+/// </param>
+public sealed record PoleLocationReport(string? PoleId, double? Lat, double? Lng, double? AccuracyM, DateTime? CapturedAt,
+    ObservedLampState? ObservedLampState = null);

@@ -71,12 +71,20 @@ public sealed record WorkOrderDetail : WorkOrderItem
     /// </summary>
     public WorkOrderPoleLocation[] PoleLocations { get; init; } = [];
 
+    /// <summary>
+    /// The poles of a pole_gps_update order that had no position when it was created, in <c>pole_ids</c> order: only these may report an
+    /// <c>observed_lamp_state</c> (PG-18). Empty for other kinds.
+    /// </summary>
+    public string[] LampStatePoleIds { get; init; } = [];
+
     /// <summary>The PDFs handed to the engineer, oldest first (PG-9).</summary>
     public WorkOrderAttachmentItem[] Attachments { get; init; } = [];
 }
 
 /// <param name="AccuracyM">Null when the phone's source gave none, e.g. a gallery photo's EXIF (PG-14) — "unknown", not "exact".</param>
-public sealed record WorkOrderPoleLocation(string PoleId, double Lat, double Lng, double? AccuracyM, DateTime CapturedAt);
+/// <param name="ObservedLampState">Null when the engineer did not observe the lamp (PG-17) — "not recorded", not OFF.</param>
+public sealed record WorkOrderPoleLocation(string PoleId, double Lat, double Lng, double? AccuracyM, DateTime CapturedAt,
+    ObservedLampState? ObservedLampState);
 
 /// <param name="DownloadUrl">Relative path through the API, never presigned (BE-11 rule 1).</param>
 public sealed record WorkOrderAttachmentItem(string AttachmentId, string FileName, long ByteCount, DateTime UploadedAt, string DownloadUrl);

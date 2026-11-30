@@ -149,7 +149,8 @@ v1.6), không để treo: CHECK ở DB sẽ cho ghi nó.
 - **`unknown` không phải lỗi** — lần quan sát công bố gần nhất không phủ được cột. Ký hiệu riêng ở FE, **không gộp vào `out`** ở bất kỳ
   thống kê nào.
 - **Nguồn `fault_type`:** `runtime_decline`, `node_offline` chỉ từ IoT. `lamp_out` / `lamp_dim` từ **sweep đã duyệt** (`cv`), từ **kỹ sư
-  báo tại chỗ** (`field_report`, BE-41), và từ **ảnh cột được Quản lý xác nhận** (`cv`, hoặc `field_report` khi kỹ sư đổi nhãn AI).
+  báo tại chỗ** (`field_report`, BE-41), từ **ảnh cột được Quản lý xác nhận** (`cv`, hoặc `field_report` khi kỹ sư đổi nhãn AI), và từ
+  **nhãn `off` của lệnh đo GPS được duyệt** (`lamp_out`, `field_report`, PG-21).
   Một cột mang được nhiều loại cùng lúc. Contract `:285` và `:703` đang nói khác nhau về điểm này (drift CLAUDE-MD-1).
 - **Luồng `fault_status`:** `detected → confirmed | rejected`, `confirmed → in_progress → resolved → verified`. Sai luồng → **409** để FE
   disable nút trước.
@@ -178,8 +179,8 @@ Hình dạng request / response: tra Contract và `docs/openapi/luxmap-v1.5.json
 | `POST /work-orders/{id}/evidence` | `before`/`after` chỉ ở phiếu sửa chữa, `observation` chỉ ở phiếu kiểm tra; repair không `complete` được khi chưa có ảnh `after` (409) |
 | `GET /sync/bundle`, `POST /sync/push` | Chỉ `field_engineer`; bundle là bản chụp đầy đủ (gửi `since` → 400); push đi qua **service của endpoint gốc**, kiểm capability **từng thao tác** |
 
-- **Trạng thái hiện tại của cột** là **lần quan sát đã công bố gần nhất** — từ sweep được duyệt **hoặc** ảnh cột được Quản lý xác nhận
-  (cùng writer `PoleStatusPublication`); chưa có thì `unknown`.
+- **Trạng thái hiện tại của cột** là **lần quan sát đã công bố gần nhất** — từ sweep được duyệt, ảnh cột được Quản lý xác nhận, nghiệm thu
+  phiếu sửa chữa (RS-1) **hoặc** nhãn Sáng/Tắt của lệnh đo GPS được duyệt (PG-20), cùng writer `PoleStatusPublication`; chưa có thì `unknown`.
 - **`baseline_ratio` và `classified_as` tính ở backend**, trên từng điểm `luminance_history` — FE không tự tính. `dim_threshold_ratio`
   (mặc định 0.80) cấu hình được, không hard-code. **`out_threshold_ratio` luôn `null`**: `out` do CV OFF quyết, ratio chỉ dùng cho `dim` (D-R22).
 - `has_active_segment_fault = true` → FE tô **cả tuyến** (sự cố cấp đoạn, CV-15).
@@ -271,7 +272,8 @@ Vi phạm thì build và test vẫn xanh; chi tiết ở file vùng được tr�
   bằng LINQ. Không `FromSql("SELECT * … FOR UPDATE")` trên entity có `xmin`. Thứ tự khoá cố định trong một luồng; không giữ khoá qua stream
   upload hay chạy model. Trong transaction, bắt lỗi xong **rollback trước** mọi truy vấn khác.
 - **Ranh giới module:** không thêm project reference ngược chiều phụ thuộc; hỏi qua **port** khai ở module cần, module sở hữu hiện thực
-  (`IActiveWorkOrderLookup`, `ICabinetDeviceLookup`, `ISurveyCorridor`, `IPolePhotoPublication`, `ISurveyFindingLookup`).
+  (`IActiveWorkOrderLookup`, `ICabinetDeviceLookup`, `ISurveyCorridor`, `IPolePhotoPublication`, `ILampStatePublication`,
+  `ISurveyFindingLookup`).
 - **Luật một định nghĩa:** tập trạng thái mở (`FaultStatusSets`), bảo hành (`WarrantyWindow`), ngưỡng hành lang khảo sát
   (`SurveyProcessing:RouteCorridorM`), ngưỡng `dim` và ngưỡng offline thiết bị (`system_setting` qua `SystemSettingValues`, luật
   im lặng ở `NodeSilence`; BE-33) — gọi, không chép.

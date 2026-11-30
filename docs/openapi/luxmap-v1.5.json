@@ -26001,7 +26001,7 @@
             "items": {
               "$ref": "#/components/schemas/PoleLocationReport"
             },
-            "description": "WO-POLE-GPS PG-10: required for pole_gps_update (each a pole of the order, once); forbidden for other kinds. Kept on the order until verify."
+            "description": "WO-POLE-GPS PG-10: required for pole_gps_update (each a pole of the order, once); forbidden for other kinds. Kept on the order until verify. observed_lamp_state (PG-17) is optional, and only for the order's lamp_state_pole_ids."
           },
           "performed_at": {
             "type": "string",
@@ -29773,6 +29773,13 @@
         ],
         "type": "string"
       },
+      "ObservedLampState": {
+        "enum": [
+          "on",
+          "off"
+        ],
+        "type": "string"
+      },
       "PageQuery": {
         "type": "object",
         "properties": {
@@ -30119,6 +30126,9 @@
             "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
             "format": "date-time",
             "nullable": true
+          },
+          "observed_lamp_state": {
+            "$ref": "#/components/schemas/ObservedLampState"
           }
         },
         "additionalProperties": false
@@ -34571,6 +34581,12 @@
               "$ref": "#/components/schemas/WorkOrderPoleLocation"
             }
           },
+          "lamp_state_pole_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "attachments": {
             "type": "array",
             "items": {
@@ -34912,6 +34928,9 @@
             "type": "string",
             "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
             "format": "date-time"
+          },
+          "observed_lamp_state": {
+            "$ref": "#/components/schemas/ObservedLampState"
           }
         },
         "additionalProperties": false
