@@ -46,6 +46,26 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
         => Spec.GetProperty("components").GetProperty("schemas").GetProperty(name);
 
     [Fact]
+    public void Fixture_runtime_exposes_hours_on_details_but_only_rated_lifetime_is_writable()
+    {
+        foreach (var name in new[] { "ActiveFixture", "PoleMapFixture" })
+        {
+            var fields = Schema(name).GetProperty("properties");
+            foreach (var field in new[] { "rated_lifetime_hours", "total_on_hours", "remaining_lifetime_hours",
+                         "runtime_tracked_from", "runtime_updated_at" })
+                Assert.True(fields.GetProperty(field).GetProperty("nullable").GetBoolean());
+            Assert.True(fields.GetProperty("remaining_lifetime_hours").GetProperty("readOnly").GetBoolean());
+        }
+        foreach (var name in new[] { "CreateFixtureRequest", "UpdateFixtureRequest" })
+        {
+            var fields = Schema(name).GetProperty("properties");
+            Assert.True(fields.TryGetProperty("rated_lifetime_hours", out _));
+            Assert.False(fields.TryGetProperty("total_on_hours", out _));
+            Assert.False(fields.TryGetProperty("rated_lifetime_hours_specified", out _));
+        }
+    }
+
+    [Fact]
     public void Lux_readings_and_pole_photos_carry_the_LUX_PHOTO_link()
     {
         foreach (var name in new[] { "CreateLuxReadingRequest", "LuxReadingResponse", "LuxReadingWithLuminanceResponse" })

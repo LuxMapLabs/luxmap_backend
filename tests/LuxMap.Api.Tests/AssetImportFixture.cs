@@ -203,6 +203,9 @@ public sealed class AssetImportFixture : LuxMapTestHost, IAsyncLifetime
             // order is the schema's, not a preference.
             foreach (var sql in new[]
             {
+                "DELETE FROM fixture_runtime_sample WHERE commune_id = @c OR commune_id = @f;",
+                "DELETE FROM fixture_runtime_cursor WHERE commune_id = @c OR commune_id = @f;",
+                "DELETE FROM fixture_runtime_binding WHERE commune_id = @c OR commune_id = @f;",
                 "DELETE FROM fixture WHERE commune_id = @c OR commune_id = @f;",
 
                 // CITIZEN-QR: photo → submission → report, all RESTRICT; submissions and reports hold the code and the pole, and an

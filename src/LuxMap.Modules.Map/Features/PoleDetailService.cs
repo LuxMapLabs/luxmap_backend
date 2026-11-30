@@ -68,6 +68,8 @@ public sealed class PoleDetailService(
                 FixtureId = f.FixtureId, FixtureType = f.FixtureType, PowerSource = f.PowerSource,
                 LampWatt = f.LampWatt, LampCount = f.LampCount,
                 InstallDate = f.InstallDate, WarrantyExpiry = f.WarrantyExpiry, Note = f.Note,
+                RatedLifetimeHours = f.RatedLifetimeHours, TotalOnHours = f.TotalOnSeconds / 3600d,
+                RuntimeTrackedFrom = f.RuntimeTrackedFrom, RuntimeUpdatedAt = f.RuntimeUpdatedAt,
             })
             .ToListAsync(ct);
         var window = warranty.Window();

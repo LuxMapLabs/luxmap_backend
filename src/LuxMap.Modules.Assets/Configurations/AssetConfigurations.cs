@@ -276,6 +276,10 @@ public sealed class FixtureConfiguration : IEntityTypeConfiguration<Fixture>
         builder.Property(fixture => fixture.InstallDate).HasColumnType("date").IsRequired();
         builder.Property(fixture => fixture.RemovedDate).HasColumnType("date");
         builder.Property(fixture => fixture.WarrantyExpiry).HasColumnType("date");
+        builder.ToTable(table => {
+            table.HasCheckConstraint("ck_fixture_rated_lifetime_hours", "rated_lifetime_hours IS NULL OR (rated_lifetime_hours > 0 AND rated_lifetime_hours <= 10000000)");
+            table.HasCheckConstraint("ck_fixture_total_on_seconds", "total_on_seconds IS NULL OR (total_on_seconds >= 0 AND total_on_seconds < 'Infinity'::float8)");
+        });
 
         builder.Property(fixture => fixture.CreatedAt).HasDefaultValueSql("now()");
         builder.Property(fixture => fixture.UpdatedAt).HasDefaultValueSql("now()");

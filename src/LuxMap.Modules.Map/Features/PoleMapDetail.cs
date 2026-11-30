@@ -80,6 +80,11 @@ public sealed record PoleMapLocation(double Lat, double Lng);
 
 public sealed record PoleMapFixture
 {
+    public double? RatedLifetimeHours { get; init; }
+    public double? TotalOnHours { get; init; }
+    public double? RemainingLifetimeHours => RatedLifetimeHours - TotalOnHours;
+    public DateTime? RuntimeTrackedFrom { get; init; }
+    public DateTime? RuntimeUpdatedAt { get; init; }
     public FeederPowerState PowerState { get; init; }
     public required string FixtureId { get; init; }
     public FixtureType FixtureType { get; init; }

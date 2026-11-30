@@ -461,3 +461,10 @@ phục hồi để tạo Inspection. Xem docs/IOT-DIAGNOSTICS.md phần vòng đ
 Thông tin liên kết node (29/11/2026): GET /api/v1/iot/nodes có items[].feeder_id (null nếu chưa gán hoặc đã gỡ nguồn). GET /api/v1/iot/nodes/{nodeId} có cabinet_id từ hồ sơ node. Các liên kết lấy từ DB, kể cả khi Bridge offline; không đổi quyền đọc hoặc phân trang.
 
 Feeder (29/11/2026): GET /assets/feeders và /assets/feeders/{feederId} trả node_id thay control. node_id null nếu không có liên kết; mã vẫn có khi offline. Dùng mã này gửi POST /iot/nodes/{nodeId}/command. Lịch sử chuyển hẳn sang GET /iot/feeders/{feederId}/command/history?page=1&page_size=20; node_id trong từng item là thiết bị thực hiện tại thời điểm cũ. Giữ lịch sử qua các lần thay/xóa node; route lịch sử theo node cũ đã bỏ.
+
+## Giờ sử dụng bóng đèn (30/11/2026)
+
+GET chi tiết trụ trả thêm `rated_lifetime_hours`, `total_on_hours`, `remaining_lifetime_hours`,
+`runtime_tracked_from`, `runtime_updated_at` trong bóng đang dùng. Bộ đếm tự cộng từ telemetry IoT,
+không nhập từ FE; `null` là chưa biết/chưa theo dõi, không phải 0. Tuổi thọ sửa ở POST/PUT `/assets/fixtures`.
+Quy tắc gửi bù, thay bóng và JSON: [IOT-FIXTURE-RUNTIME.md](IOT-FIXTURE-RUNTIME.md).

@@ -182,6 +182,8 @@ public sealed record CreatePoleRequest
 /// </summary>
 public sealed record CreateFixtureRequest
 {
+    [Range(0.000001, 10_000_000)]
+    public double? RatedLifetimeHours { get; init; }
     [Required]
     [MaxLength(32)]
     public string? PoleId { get; init; }
@@ -225,6 +227,15 @@ public sealed record CreateFixtureRequest
 /// </summary>
 public sealed class UpdateFixtureRequest
 {
+    private double? ratedLifetimeHours;
+    [Range(0.000001, 10_000_000)]
+    public double? RatedLifetimeHours
+    {
+        get => ratedLifetimeHours;
+        set { ratedLifetimeHours = value; RatedLifetimeHoursSpecified = true; }
+    }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool RatedLifetimeHoursSpecified { get; private set; }
     [Required]
     public FixtureType? FixtureType { get; init; }
 
@@ -536,6 +547,11 @@ public sealed record TopologyPole
 /// </remarks>
 public sealed record ActiveFixture
 {
+    public double? RatedLifetimeHours { get; init; }
+    public double? TotalOnHours { get; init; }
+    public double? RemainingLifetimeHours => RatedLifetimeHours - TotalOnHours;
+    public DateTime? RuntimeTrackedFrom { get; init; }
+    public DateTime? RuntimeUpdatedAt { get; init; }
     public required string FixtureId { get; init; }
 
     public required FixtureType FixtureType { get; init; }

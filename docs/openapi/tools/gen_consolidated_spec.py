@@ -76,6 +76,23 @@ d["components"]["schemas"]["ApiError"]["properties"]["details"]["additionalPrope
 d["components"]["schemas"]["ApiError"]["properties"]["details"]["description"] = (
     "Túi ngữ cảnh tự do. Luôn có mặt và luôn chứa correlation_id (Contract §1.4)."
 )
+# FIXTURE-RUNTIME-1: code-generated fields, with explicit consumer-facing semantics.
+for schema in ("CreateFixtureRequest", "UpdateFixtureRequest"):
+    d["components"]["schemas"][schema]["properties"]["rated_lifetime_hours"]["description"] = (
+        "Tuổi thọ danh định của nhà sản xuất, giờ; null = chưa biết. PUT bỏ trường giữ cũ, gửi null xóa. "
+        "Không phải thời hạn bảo hành. >0, tối đa 10000000."
+    )
+for schema in ("ActiveFixture", "PoleMapFixture"):
+    props = d["components"]["schemas"][schema]["properties"]
+    props["total_on_hours"]["description"] = (
+        "Giờ feeder được IoT báo ON kể từ runtime_tracked_from; null = chưa theo dõi. "
+        "Tính theo measured_at, dedup và gửi bù; không tự cộng qua khoảng mất mẫu >30 giây."
+    )
+    props["remaining_lifetime_hours"]["description"] = (
+        "rated_lifetime_hours - total_on_hours; giữ giá trị âm khi vượt tuổi thọ; null khi thiếu một vế."
+    )
+    props["runtime_tracked_from"]["description"] = "Mốc bắt đầu theo dõi Fixture, UTC; không suy giờ đã bật trước mốc này."
+    props["runtime_updated_at"]["description"] = "Lần tính bộ đếm gần nhất, UTC; job chạy mỗi 30 giây."
 # FEEDER-GEOM-1: the feeder route is stored only. Nothing draws it, and the asset workbook does not carry it (WB-21).
 for schema, field in [("CreateFeederRequest", "geom_wkt"), ("UpdateFeederRequest", "geom_wkt"),
                       ("FeederDetail", "geom_wkt"), ("FeederListItem", "has_geometry")]:
