@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using LuxMap.Modules.Assets.Entities;
 using LuxMap.Modules.Faults.Entities;
 using LuxMap.Modules.WorkOrders;
 using LuxMap.Modules.WorkOrders.Entities;
@@ -99,9 +100,9 @@ public partial class WorkOrderTests
     }
 
     // An IoT fault as the diagnostic job writes it: no pole, no road, the device's cabinet and feeder.
-    private async Task<string> IotFault(string cabinet, DateTime? recovered = null)
+    private async Task<string> IotFault(string cabinet, DateTime? recovered = null, FaultStatus status = FaultStatus.Detected)
     {
-        var id = await Fault();
+        var id = await Fault(status);
         await Db(async db =>
         {
             using var system = db.EnterUnscopedSystemWriteBackdoor();
@@ -273,6 +274,14 @@ public partial class WorkOrderTests
             await db.SaveChangesAsync();
             return faults.Select(f => f.FaultId).ToArray();
         });
+        var repair = await Fault(FaultStatus.Confirmed);
+        await Db(async db =>
+        {
+            using var system = db.EnterUnscopedSystemWriteBackdoor();
+            // Ranked below all 2001 inspections: a cap shared by the kinds would drop it.
+            (await db.Set<Fault>().IgnoreQueryFilters().SingleAsync(f => f.FaultId == repair)).Severity = Severity.Low;
+            return await db.SaveChangesAsync();
+        });
         await WithDispatchClient(async client =>
         {
             var json = await Preview(client);
@@ -281,6 +290,12 @@ public partial class WorkOrderTests
             var skipped = Assert.Single(json.GetProperty("skipped").EnumerateArray());
             Assert.Equal(faultIds[^1], skipped.GetProperty("fault_id").GetString());
             Assert.Equal("LIMIT_EXCEEDED", skipped.GetProperty("reason").GetString());
+
+            var both = await Preview(client, new { task_kinds = new[] { "inspection", "repair" } });
+            Assert.Equal(2001, both.GetProperty("fault_count").GetInt32());
+            Assert.Equal([repair], Strings(Assert.Single(Proposals(both, "repair")), "fault_ids"));
+            var overflow = Assert.Single(both.GetProperty("skipped").EnumerateArray());
+            Assert.Equal(("inspection", faultIds[^1]), (overflow.GetProperty("task_kind").GetString(), overflow.GetProperty("fault_id").GetString()));
         });
     }
 
@@ -343,6 +358,174 @@ public partial class WorkOrderTests
             using var bad = await client.PostAsJsonAsync(PreviewRoute, new { commune_id = 123 });
             Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
             Assert.Equal("VALIDATION_FAILED", (await bad.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetProperty("code").GetString());
+        });
+    }
+
+    // ---- WO-AUTODISPATCH-3: repair and pole_gps_update -------------------------------------------
+
+    private static readonly string[] AllKinds = ["inspection", "repair", "pole_gps_update"];
+
+    private static JsonElement[] Proposals(JsonElement preview, string kind)
+        => preview.GetProperty("proposals").EnumerateArray().Where(p => p.GetProperty("task_kind").GetString() == kind).ToArray();
+
+    /// <summary>The fields one kind's batch item takes. The rest of a proposal is for display, and the create endpoint refuses some of it.</summary>
+    private static Dictionary<string, JsonElement> BatchItem(JsonElement proposal)
+    {
+        string[] targets = proposal.GetProperty("task_kind").GetString() == "pole_gps_update" ? ["segment_id", "pole_ids"] : ["fault_ids"];
+        return new[] { "task_kind", "title", "scheduled_date", "due_date", "assigned_to", "note" }.Concat(targets)
+            .ToDictionary(name => name, name => proposal.GetProperty(name));
+    }
+
+    private Task<string> PlantUnlocated(string? road, DataSource source = DataSource.Simulated) => Db(async db =>
+    {
+        using var system = db.EnterUnscopedSystemWriteBackdoor();
+        var pole = new Pole { CommuneId = home, SegmentId = road, DataSource = source };
+        db.Add(pole);
+        await db.SaveChangesAsync();
+        return pole.PoleId;
+    });
+
+    [Fact]
+    public async Task Auto_dispatch_without_task_kinds_still_proposes_inspections_only()
+    {
+        var detected = await Fault();
+        await Fault(FaultStatus.Confirmed);
+        await Fault(FaultStatus.InProgress);
+        await UnlocatedPole();
+        await PlantUnlocated(null);
+        await WithDispatchClient(async client =>
+        {
+            var absent = await Preview(client);
+            Assert.Equal(detected, Assert.Single(Strings(Assert.Single(absent.GetProperty("proposals").EnumerateArray()), "fault_ids")));
+            Assert.Single(Proposals(absent, "inspection"));
+            Assert.Empty(absent.GetProperty("skipped").EnumerateArray());
+            Assert.Equal(0, absent.GetProperty("pole_target_count").GetInt32());
+            Assert.Equal(absent.GetRawText(), (await Preview(client, new { task_kinds = (string[]?)null })).GetRawText());
+            Assert.Equal(absent.GetRawText(), (await Preview(client, new { task_kinds = new[] { "inspection" } })).GetRawText());
+        });
+    }
+
+    [Fact]
+    public async Task Auto_dispatch_rejects_task_kinds_it_cannot_schedule()
+    {
+        await WithDispatchClient(async client =>
+        {
+            async Task<JsonElement> Bad(string kinds)
+            {
+                using var content = new StringContent($$"""{"task_kinds":{{kinds}}}""", System.Text.Encoding.UTF8, "application/json");
+                using var response = await client.PostAsync(PreviewRoute, content);
+                Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+                var error = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error");
+                Assert.Equal("VALIDATION_FAILED", error.GetProperty("code").GetString());
+                return error.GetProperty("details");
+            }
+            foreach (var kinds in new[] { "[]", """["survey"]""", """["inspection","survey"]""", """["repair","repair"]""" })
+                Assert.Equal("task_kinds", (await Bad(kinds)).GetProperty("field").GetString());
+            // Refused while binding the body, like every other enum in one.
+            foreach (var kinds in new[] { """["bogus"]""", "[1]", "[null]", "\"repair\"" })
+                Assert.False((await Bad(kinds)).TryGetProperty("field", out _));
+        });
+    }
+
+    // An account has ONE commune (ux_app_user_commune_user_id), so a Manager never sees the other commune's road and
+    // CROSS_COMMUNE_REFERENCE, which needs both in scope, cannot come back over HTTP.
+    [Fact]
+    public async Task Auto_dispatch_skips_the_unlocated_poles_the_suggestions_call_blocked()
+    {
+        var unassigned = await PlantUnlocated(null);
+        var elsewhere = await PlantUnlocated(foreignSegment);
+        var ready = await PlantUnlocated(segment);
+        var rig = await PlantUnlocated(segment, DataSource.CalibrationRig); // no data_source filter, as for faults
+        var held = await PlantUnlocated(segment);
+        var released = await PlantUnlocated(segment);
+        await PlantPole(.5); // has a position
+        async Task<string> Gps(string pole) => (await Send("manager", "POST", "", new { task_kind = "pole_gps_update", title = "GPS",
+            segment_id = segment, pole_ids = new[] { pole } }, 201)).GetProperty("work_order_id").GetString()!;
+        await Gps(held);
+        await Send("manager", "POST", $"/{await Gps(released)}/cancel", new { note = "Huỷ để phân lại" }, 200);
+        await WithDispatchClient(async client =>
+        {
+            var json = await Preview(client, new { task_kinds = new[] { "pole_gps_update" }, commune_id = home });
+            var shift = Assert.Single(json.GetProperty("proposals").EnumerateArray());
+            Assert.Equal([ready, rig, released], Strings(shift, "pole_ids"));
+            Assert.Equal(("Cập nhật vị trí 3 cột - WO test road", segment, 3), (shift.GetProperty("title").GetString(),
+                shift.GetProperty("segment_id").GetString(), shift.GetProperty("pole_count").GetInt32()));
+            Assert.Equal(JsonValueKind.Null, shift.GetProperty("max_severity").ValueKind);
+            // No fault in this commune: its engineers must be read for the poles alone.
+            Assert.Equal(Eng("lower").UserId, shift.GetProperty("assigned_to").GetString());
+            Assert.Equal((0, 3), (json.GetProperty("fault_count").GetInt32(), json.GetProperty("pole_target_count").GetInt32()));
+
+            var skipped = json.GetProperty("skipped").EnumerateArray().ToArray();
+            Assert.All(skipped, x => Assert.Equal(("pole_gps_update", JsonValueKind.Null),
+                (x.GetProperty("task_kind").GetString(), x.GetProperty("fault_id").ValueKind)));
+            Assert.Equal([(unassigned, "POLE_SEGMENT_REQUIRED"), (elsewhere, "SEGMENT_NOT_ACCESSIBLE")],
+                skipped.Select(x => (x.GetProperty("pole_id").GetString()!, x.GetProperty("reason").GetString()!)));
+            var blocked = await client.GetFromJsonAsync<JsonElement>(
+                $"{Route}/suggestions/items?kind=missing_gps&state=blocked&commune_id={home}&data_source=simulated");
+            Assert.Equal(SuggestionItems(blocked).Select(x => (x.GetProperty("pole_id").GetString()!, x.GetProperty("blocking_reason").GetString()!)).Order(),
+                skipped.Select(x => (x.GetProperty("pole_id").GetString()!, x.GetProperty("reason").GetString()!)).Order());
+        });
+    }
+
+    [Fact]
+    public async Task Auto_dispatch_proposals_of_every_kind_become_orders_in_one_batch()
+    {
+        var detected = await Fault();
+        var confirmed = await PlantPoleFault(await PlantPole(.2), FaultStatus.Confirmed);
+        var reopened = await PlantPoleFault(await PlantPole(.1), FaultStatus.InProgress); // a cancelled repair leaves its fault in_progress
+        var device = await IotFault($"CAB-{home}", status: FaultStatus.Confirmed);
+        var poles = new List<string>();
+        for (var i = 0; i < 21; i++) poles.Add(await UnlocatedPole());
+        JsonElement preview = default;
+        await WithDispatchClient(async client =>
+        {
+            preview = await Preview(client, new { task_kinds = AllKinds });
+            // The order the kinds are asked for in changes nothing.
+            Assert.Equal(preview.GetRawText(), (await Preview(client, new { task_kinds = AllKinds.Reverse() })).GetRawText());
+        });
+        Assert.Equal([detected], Strings(Assert.Single(Proposals(preview, "inspection")), "fault_ids"));
+        Assert.Equal([[reopened, confirmed], [device]], Proposals(preview, "repair").Select(p => Strings(p, "fault_ids")));
+        Assert.Equal([poles[..20], poles[20..]], Proposals(preview, "pole_gps_update").Select(p => Strings(p, "pole_ids").ToList()));
+        Assert.Equal((4, 21, 5), (preview.GetProperty("fault_count").GetInt32(), preview.GetProperty("pole_target_count").GetInt32(),
+            preview.GetProperty("order_count").GetInt32()));
+        var proposals = preview.GetProperty("proposals").EnumerateArray().ToArray();
+        Assert.All(proposals.GroupBy(p => (p.GetProperty("assigned_to").GetString(), p.GetProperty("scheduled_date").GetString())),
+            night => Assert.InRange(night.Count(), 1, 2));
+
+        // A whole proposal is NOT a batch item, and each field outside its kind's list is refused on its own.
+        foreach (var proposal in proposals)
+        {
+            async Task Refused(object item, string code) => await Send("manager", "POST", "/batch", new { items = new[] { item } }, 400, code);
+            object With(string name, object? value) => new Dictionary<string, object?>(
+                BatchItem(proposal).Select(x => KeyValuePair.Create(x.Key, (object?)x.Value))) { [name] = value };
+            var gps = proposal.GetProperty("task_kind").GetString() == "pole_gps_update";
+            await Refused(proposal, gps ? "SERVER_OWNED_FIELD" : "VALIDATION_FAILED");
+            await Refused(With("commune_id", home), "SERVER_OWNED_FIELD");
+            if (gps) continue;
+            await Refused(With("pole_ids", Array.Empty<string>()), "VALIDATION_FAILED");
+            await Refused(With("segment_id", segment), "VALIDATION_FAILED");
+        }
+
+        var created = (await Send("manager", "POST", "/batch", new { items = proposals.Select(BatchItem) }, 201, auditExpected: 5))
+            .GetProperty("created_items").EnumerateArray().ToArray();
+        Assert.Equal(proposals.Length, created.Length);
+        foreach (var (proposal, order) in proposals.Zip(created))
+        {
+            foreach (var name in new[] { "task_kind", "title", "scheduled_date", "due_date", "assigned_to", "note" })
+                Assert.Equal(proposal.GetProperty(name).GetRawText(), order.GetProperty(name).GetRawText());
+            Assert.Equal(Strings(proposal, "fault_ids").Order(), Strings(order, "fault_ids").Order());
+            if (proposal.GetProperty("task_kind").GetString() == "pole_gps_update")
+                Assert.Equal((proposal.GetProperty("segment_id").GetString(), string.Join(',', Strings(proposal, "pole_ids"))),
+                    (order.GetProperty("segment_id").GetString(), string.Join(',', Strings(order, "pole_ids"))));
+            // Decision A: each order, a repair included, starts its own case.
+            Assert.Equal(JsonValueKind.Null, order.GetProperty("parent_work_order_id").ValueKind);
+            Assert.Equal(order.GetProperty("work_order_id").GetString(), order.GetProperty("case_id").GetString());
+        }
+        await WithDispatchClient(async client =>
+        {
+            var after = await Preview(client, new { task_kinds = AllKinds });
+            Assert.Empty(after.GetProperty("proposals").EnumerateArray());
+            Assert.Empty(after.GetProperty("skipped").EnumerateArray());
         });
     }
 }

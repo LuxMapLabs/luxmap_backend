@@ -519,6 +519,51 @@ signer Dylan → `SELF-SIGNED`; (4) không "bàn thêm" vô thời hạn — ph�
 - **FE / mobile cần làm:** hiển thị ca theo tủ (không có tuyến) trong popup preview; hiện thông tin thiết bị trên sự cố của phiếu.
   Chưa báo WP5 / WP6.
 
+### WO-AUTODISPATCH-3 — phân lịch tự động cho sửa chữa và cập nhật vị trí cột (01/12/2026)
+
+**Mỹ chốt 01/12/2026 · SELF-SIGNED** theo yêu cầu của WP5 cùng ngày, chạm API (chỉ thêm trường / nới null), xây trên WO-AUTODISPATCH-1/2,
+WO-BATCH-1, PG-2/PG-3 và SS-1…SS-5; nền tạm tới FW kế tiếp, chưa hợp nhất Contract. Im lặng 3 ngày làm việc = **ESCALATE**.
+Không migration, không capability mới, không đổi `POST /work-orders` và `/work-orders/batch`.
+
+- **Request** thêm `task_kinds?`: mảng `inspection` | `repair` | `pole_gps_update`. Vắng / `null` = `["inspection"]`: **cùng đề xuất như trước**.
+  `survey`, mảng rỗng, trùng → 400 `VALIDATION_FAILED`, `details.field = "task_kinds"`. Giá trị lạ, số, `null` trong mảng, không phải mảng →
+  400 `VALIDATION_FAILED` lúc đọc body như mọi enum trong body, **không có** `details.field` (yêu cầu ghi `WireEnum`, nhưng nó chỉ dành cho query string).
+  Thứ tự giá trị gửi lên không ảnh hưởng kết quả.
+- **Ứng viên:** mỗi sự cố mở thuộc **đúng một** loại: `detected` → `inspection`; `confirmed` / `in_progress` → `repair`; vẫn loại sự cố phiếu mở đang giữ.
+  `pole_gps_update`: cột chưa có toạ độ mà không lệnh GPS mở nào giữ; cùng truy vấn với nhóm `missing_gps` của `/work-orders/suggestions`.
+  Preview **không lọc `data_source`**, còn `/suggestions` mặc định `field`, nên hai con số có thể khác nhau.
+- **Giới hạn 2000 áp riêng từng loại** (`LIMIT_EXCEEDED`). Với GPS, cột bị chặn được loại **trước** khi tính giới hạn, để cột cũ không tạo được phiếu
+  không chiếm chỗ của cột tạo được. Cột bị chặn vào `skipped` với đúng mã `blocking_reason` của `/suggestions`:
+  `POLE_SEGMENT_REQUIRED`, `SEGMENT_NOT_ACCESSIBLE`, `CROSS_COMMUNE_REFERENCE`.
+  ⚠️ **`POLE_SEGMENT_REQUIRED` là trường hợp bình thường:** API vẫn cho tạo, import và tháo cột không tuyến (POLE-SEGMENT-NULL), dù form web bắt buộc tuyến.
+  Mỗi tài khoản chỉ thuộc **một** xã (`ux_app_user_commune_user_id`), nên cột trên tuyến của xã khác trả `SEGMENT_NOT_ACCESSIBLE`;
+  `CROSS_COMMUNE_REFERENCE` hiện không xảy ra qua HTTP (giữ vì dùng chung truy vấn).
+- **Gom ca:** `repair` như `inspection` (tuyến; IoT không tuyến theo tủ; ≤ `MaxPolesPerOrder`), và không trộn hai loại trong một ca.
+  `pole_gps_update` theo `(commune_id, segment_id)`, ≤ **`MaxPolesPerGpsOrder`** (cấu hình mới, mặc định **20**, 1…200 theo PG-2, sai thì không khởi động),
+  thứ tự `created_at, length(pole_id), pole_id`. ⚠️ 20 là **giá trị khởi điểm, chưa có số đo thực địa**: từ PGP-2 mỗi cột báo toạ độ còn cần ≥ 1 ảnh.
+- **Xếp lịch:** mọi loại dùng **chung một** bảng tải, nên mỗi kỹ sư không vượt `QuotaPerDay` đề xuất mỗi đêm khi trộn loại.
+  Thứ tự: max severity → **`repair` trước `inspection`** → `priority_score` → `detected_at` → như cũ. So loại ngay sau severity, vì `detected_at`
+  hiếm khi trùng và luật sẽ gần như không có tác dụng. **Mọi ca GPS xếp sau** ca có sự cố; giữa các ca GPS: `created_at` sớm nhất, tuyến (length, id), số ca.
+- **Response:** thêm `pole_target_count` (tổng cột trong các ca GPS). `proposals[].max_severity` **nay nullable**, `null` ở ca GPS;
+  ca GPS có `fault_ids: []`, `pole_ids` = cột cần định vị, `segment_id` luôn có, `cabinet_id: null`.
+  `skipped[]` thành `{task_kind, fault_id, pole_id, reason}`: `fault_id` **nay nullable**, mỗi mục chỉ có một trong hai ID.
+  Tiêu đề: `Sửa chữa {n} cột sự cố - {SegmentName}`, `Sửa chữa tủ {cabinet_name} - {n} sự cố IoT`, `Cập nhật vị trí {n} cột - {SegmentName}`
+  (+ ` (ca {i}/{k})`).
+  ⚠️ OpenAPI vẫn xuất `max_severity` là `$ref` không nullable (hạn chế chung, PR #143 chờ WP5), nên **kiểu FE sinh ra không có `null`**.
+- 🔴 **Không gửi nguyên `proposals[]` vào `batch` → 400.** Chọn trường theo loại. Chung: `task_kind, title, scheduled_date, due_date, assigned_to, note`.
+  `inspection` / `repair` thêm **chỉ** `fault_ids` (có `pole_ids`, kể cả `[]`, hoặc `segment_id` khác null → 400 `VALIDATION_FAILED`).
+  `pole_gps_update` thêm `segment_id` + `pole_ids`. Không loại nào được gửi `commune_id`. `batch` nhận **tối đa 50** phiếu, còn preview có thể dài hơn:
+  FE chia lô, mỗi lô tạo hết hoặc không tạo gì, lô sau lỗi **không** huỷ lô trước; tải lại và đối chiếu trước khi thử lại.
+- **Phương án A (Mỹ chọn):** phiếu `repair` tạo từ đề xuất là **gốc chuỗi mới** (`parent_work_order_id = null`), như khi tạo tay bằng `POST /work-orders`.
+  Nó **không nối** với phiếu kiểm tra đã xác nhận sự cố (FR-2); khi phiếu đó còn mở, `follow-up` trên cùng sự cố → 409 `FAULT_ALREADY_IN_WORK_ORDER`.
+  Cần giữ chuỗi thì dùng `follow-up` trước. Thống kê đếm theo phiếu (ST-7) nên không đổi. Đã cân nhắc và **bỏ**: B, loại sự cố từ phiếu kiểm tra
+  khỏi preview (bỏ sót nhiều việc sửa); C, thêm phiếu cha vào `batch` (đổi API, không gộp được sự cố của nhiều phiếu cha).
+- ⚠️ Sự cố IoT đã tự phục hồi nhưng còn mở **vẫn được đề xuất** (phục hồi là quan sát, không phải quyết định của người). FE cảnh báo bằng `recovered_at` của `GET /faults`.
+
+**Phải báo:** **WP5** — toàn bộ mục này, nhất là cách chọn trường cho `batch`, giới hạn 50, `null` ở `max_severity` và chuỗi phiếu.
+**WP6** — phiếu sửa theo tủ có thể có sự cố ở nhiều mạch: khi bắt đầu sửa mạch phải gửi `feeder_id`, nếu không → 409
+`WORK_ORDER_FEEDER_SELECTION_REQUIRED` (luật có sẵn, nay dễ gặp hơn). **Chưa báo.**
+
 ### ASSET-SEG-1 — tạo / sửa tuyến kèm tập cột (09/11/2026)
 
 | Trường | Nội dung |

@@ -10,6 +10,16 @@ public static class WorkOrderRules
         => kind is TaskKind.Inspection or TaskKind.Repair && FaultStatusSets.IsOpen(status)
             && (kind == TaskKind.Inspection || status != FaultStatus.Detected);
 
+    /// <summary>
+    /// Narrower than <see cref="Eligible"/>: the kind scheduling PROPOSES for a fault. An inspection is proposed only while the
+    /// fault is detected, so every open fault has exactly one kind and can never be proposed twice.
+    /// </summary>
+    public static bool Proposes(TaskKind kind, FaultStatus status)
+        => Eligible(kind, status) && (kind != TaskKind.Inspection || status == FaultStatus.Detected);
+
+    /// <summary>The most poles one pole_gps_update order may name (WO-POLE-GPS PG-2).</summary>
+    public const int MaxPoleTargets = 200;
+
     public static bool Allows(WorkOrderStatus status, string action,
         CancellationRequestStatus cancellation = CancellationRequestStatus.None) => action switch
     {

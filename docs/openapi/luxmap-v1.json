@@ -20291,6 +20291,10 @@
             "type": "integer",
             "format": "int32"
           },
+          "pole_target_count": {
+            "type": "integer",
+            "format": "int32"
+          },
           "order_count": {
             "type": "integer",
             "format": "int32"
@@ -20315,6 +20319,13 @@
         "properties": {
           "commune_id": {
             "type": "string",
+            "nullable": true
+          },
+          "task_kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskKind"
+            },
             "nullable": true
           }
         },
@@ -22874,8 +22885,16 @@
       "DispatchSkipped": {
         "type": "object",
         "properties": {
+          "task_kind": {
+            "$ref": "#/components/schemas/TaskKind"
+          },
           "fault_id": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
+          },
+          "pole_id": {
+            "type": "string",
+            "nullable": true
           },
           "reason": {
             "type": "string"

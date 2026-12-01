@@ -253,7 +253,8 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         if (request.FaultIds is { Length: > 0 }) throw OptionalJson.Invalid("fault_ids");
         var ids = request.PoleIds ?? [];
         if (string.IsNullOrWhiteSpace(request.SegmentId)) throw OptionalJson.Invalid("segment_id");
-        if (ids.Length is 0 or > 200 || ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != ids.Length)
+        if (ids.Length is 0 or > WorkOrderRules.MaxPoleTargets || ids.Any(string.IsNullOrWhiteSpace)
+            || ids.Distinct(StringComparer.Ordinal).Count() != ids.Length)
             throw OptionalJson.Invalid("pole_ids");
         var road = await db.Set<RoadSegment>().AsNoTracking().FirstOrDefaultAsync(x => x.SegmentId == request.SegmentId, ct)
             ?? throw Error("ASSET_NOT_FOUND", HttpStatusCode.NotFound, ("segment_id", request.SegmentId));
