@@ -1,7 +1,7 @@
 ---
 ticket: ROAD-ILLUMINANCE
 title: Ước tính độ rọi trung bình mặt đường (Eavg) bằng hệ số sử dụng — dữ liệu đầu vào và API tính
-status: draft
+status: blocked
 phase: 1
 owner: chưa giao
 branch: feat/ROAD-ILLUMINANCE
@@ -10,7 +10,7 @@ contract_refs:
   - "mục 0 — định dạng lỗi, số thực, ID"
   - "endpoint mới và bảng mẫu đèn: chưa có trong Contract"
 depends_on:
-  - "D-1 … D-12 của ticket này — Mỹ chốt sau Phase 1"
+  - "D-1 … D-12 — chờ Mỹ chốt theo .ai/results/ROAD-ILLUMINANCE-p1.md"
   - "Phase 2: dữ liệu thực địa của một đoạn thử (mục Dữ liệu đoạn thử)"
 ---
 
@@ -35,6 +35,9 @@ Khảo sát ban đầu trên `origin/dev` `321b130` và `luxmap_dev` (chỉ đ�
   là các file hoàn tác ghi SEG-040 và SEG-041 đã được giãn đều ngày 21/11/2026. Chưa kiểm tra toạ độ hiện tại. Nếu vẫn là toạ độ đã
   giãn thì d tính ra chỉ phản ánh phép giãn, và phép kiểm độ đều luôn đạt.
 - `Pole` không lưu nguồn hay độ chính xác của vị trí. `work_order_pole_target.reported_accuracy_m` chỉ có ở lệnh đo GPS.
+
+> **Phase 1 xong 01/12/2026:** `.ai/results/ROAD-ILLUMINANCE-p1.md`. File đó sửa hoặc làm rõ một số khuyến nghị bên dưới, nhất là
+> D-2, D-3, D-6, D-7, D-8 và D-11. **Chưa mục nào được chốt.** SEG-040 / SEG-041 không có trên `luxmap_dev`.
 
 ## Phải đọc trước
 
@@ -101,7 +104,7 @@ hay baseline làm đầu vào.
 1. Kiểm lại mọi khẳng định ở mục Bối cảnh trên `dev` mới nhất. Dán lệnh và output thật.
 2. Đọc schema thật của `pole`, `fixture`, `road_segment`. Liệt kê **mọi** đường ghi, đọc, import, export và sync chạm ba bảng.
 3. Thử chỉ đọc cách tính d trên `luxmap_dev`. Với từng tuyến, báo số cột, từng khoảng cách, trung bình và độ lệch lớn nhất so với
-   trung bình. Tách theo `data_source`; đánh dấu riêng SEG-040 và SEG-041. Nêu rõ kết quả này **không** chứng minh khoảng cách thực tế.
+   trung bình. Tách theo `data_source`. SEG-040 và SEG-041 không có trên DB này, cần kiểm tra riêng ở nơi có dữ liệu. Nêu rõ kết quả này **không** chứng minh khoảng cách thực tế.
 4. Kiểm tra dữ liệu nào cho biết vị trí cột đã được đo tại chỗ và sai số GPS ảnh hưởng thế nào tới phép kiểm độ đều (D-6, D-7).
 5. Tái hiện trường hợp tuyến liên xã: bộ lọc xã che cột nằm giữa thì d bị tính quá lớn mà không báo lỗi. Đề xuất cách chặn mà không
    làm lộ cột của xã khác (D-8).
@@ -154,7 +157,7 @@ Mỗi mục ghi **khuyến nghị**, chưa phải quyết định. Tên trườn
   Tuyến hoặc cột đầu / cuối không tồn tại hay ngoài phạm vi → 404. Tham số hợp lệ nhưng chưa tính được → 200 với
   `computable = false`, `eavg_lux = null` và đủ các lý do. Server không làm tròn giá trị.
 - **D-12 · Tương thích khi ghi.** Trường mới trên `PUT`: **không gửi = giữ, `null` = xoá**, giống `rated_lifetime_hours`. Ô trống
-  hoặc thiếu cột khi import cột / tuyến cũng **giữ giá trị cũ**; import bóng vẫn chỉ thêm mới. Đổi mẫu qua `PUT` bóng chỉ để sửa nhập sai;
+  hoặc thiếu cột khi import cột / tuyến cũng **giữ giá trị cũ**; import bóng không sửa bộ đèn đã có (workbook chỉ so khớp). Đổi mẫu qua `PUT` bóng chỉ để sửa nhập sai;
   thay thiết bị thật vẫn phải ngừng dùng bộ cũ và ghi bộ mới. Cột mới là tuỳ chọn, file import cũ phải chạy được.
 
 ## Dữ liệu đoạn thử (người thực hiện, trước Phase 2)
