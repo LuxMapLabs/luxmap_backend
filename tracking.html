@@ -1483,8 +1483,8 @@
         <td>01/12/2026</td>
         <td><code>WO-AUTODISPATCH-3</code> (SELF-SIGNED): preview phân lịch nhận <code>task_kinds</code>, đề xuất thêm <code>repair</code> và
         <code>pole_gps_update</code> trên một bảng tải chung; <code>MaxPolesPerGpsOrder</code> = 20; <code>skipped[]</code> thêm <code>task_kind</code>,
-        <code>pole_id</code>. Không migration. 2756 test đạt, 7 bỏ qua; 17 phá thử đỏ; spec v1.5 sinh lại. Phiếu sửa chữa tự động là gốc chuỗi mới (phương án A).
-        <strong>Chưa báo WP5 / WP6.</strong> Có sẵn từ trước: tên tuyến / tủ rất dài làm tiêu đề vượt 200 ký tự, <code>batch</code> trả 400.</td>
+        <code>pole_id</code>. Không migration. 2757 test đạt, 7 bỏ qua; 19 phá thử đỏ; spec v1.5 sinh lại. Phiếu sửa chữa tự động là gốc chuỗi mới (phương án A).
+        <strong>Chưa báo WP5 / WP6.</strong> Codex review: không có P1; đã sửa tiêu đề vượt 200 ký tự và thêm test giới hạn của <code>repair</code>. Còn lại từ trước: một cột đã đổi tuyến có thể vào hai ca sửa chữa / kiểm tra.</td>
         <td><code>AutoDispatchPlanner.cs</code>, <code>AutoDispatchQueries.cs</code>, <code>SchedulingSuggestions.cs</code>, <code>WorkOrderRules.cs</code>, <code>WorkOrderService.cs</code>, <code>appsettings.json</code>, hai file test, OpenAPI, drift, traps</td>
         <td><code>feat(work-orders): propose repair and pole GPS shifts in auto-dispatch</code></td>
       </tr>

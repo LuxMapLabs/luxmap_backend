@@ -5,20 +5,21 @@ không capability mới, `POST /work-orders` và `/work-orders/batch` không đ�
 
 ## Bằng chứng
 
-`dotnet build --disable-build-servers`: `0 Warning(s)`, `0 Error(s)`. `dotnet test --no-build` (mã thoát 0):
+`dotnet build --disable-build-servers`: `0 Warning(s)`, `0 Error(s)`. `dotnet test --no-build` (mã thoát 0), trên bản đã sửa sau review:
 
 ```text
 Passed!  - Failed:     0, Passed:    21, Skipped:     0, Total:    21 - LuxMap.IotBridge.Tests.dll
 Passed!  - Failed:     0, Passed:   455, Skipped:     0, Total:   455 - LuxMap.Shared.Tests.dll
 Passed!  - Failed:     0, Passed:    47, Skipped:     0, Total:    47 - LuxMap.Persistence.Tests.dll
 Passed!  - Failed:     0, Passed:    90, Skipped:     0, Total:    90 - LuxMap.Infrastructure.Storage.Tests.dll
-Passed!  - Failed:     0, Passed:  2143, Skipped:     7, Total:  2150 - LuxMap.Api.Tests.dll
+Passed!  - Failed:     0, Passed:  2144, Skipped:     7, Total:  2151 - LuxMap.Api.Tests.dll
 ```
 
 Phá thử 17 chốt, mỗi chốt làm ít nhất một test đỏ (mã thoát 1), sau đó khôi phục: bỏ ưu tiên `repair`; GPS dùng bảng tải riêng;
 GPS xếp trước sự cố; gộp hai loại sự cố một nhóm; ID cột so như chuỗi; ca GPS dùng cỡ ca sự cố; cột bị chặn chiếm giới hạn;
 bỏ trần 200; đề xuất kiểm tra cho mọi sự cố mở; mặc định cả ba loại; nhận `survey` / mảng rỗng / trùng; giới hạn chung giữa các loại;
 đề xuất cột đang có lệnh; chỉ đọc cột `field`; chỉ đọc kỹ sư theo sự cố.
+Thêm 2 phá thử cho phần sửa sau review, đều đỏ: không cắt tiêu đề; bỏ giới hạn của `repair`. Lượt Codex xác nhận trên phần sửa: không có phát hiện.
 
 OpenAPI xuất lại; `redocly lint` hợp lệ, 10 cảnh báo, bằng số cảnh báo của spec trên `origin/dev`.
 
