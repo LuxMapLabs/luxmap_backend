@@ -1,4 +1,4 @@
-# LuxMap — API Contract v1.24 (BẢN HỢP NHẤT, SELF-SIGNED)
+# LuxMap — API Contract v1.25 (BẢN HỢP NHẤT, SELF-SIGNED)
 
 **Trạng thái:** Bản hợp nhất, **thay thế** v1.0 → v1.3 và toàn bộ `docs/contract-drift.md` cũ (nay ở
 `docs/archive/contract-drift-v1.md`). Đây là tài liệu duy nhất cần đọc. **Tên file giữ
@@ -23,7 +23,8 @@
 **v1.21:** 28/10/2026 (ASSET-PHOTOS — trạng thái mạch và ảnh tài sản, SELF-SIGNED; phần A hiện thực 12/11/2026) ·
 **v1.22:** 29/10/2026 (ACCOUNT-ONE-COMMUNE — mỗi tài khoản đúng một xã, trừ Quản trị hệ thống; ACCT-1) ·
 **v1.23:** 24/11/2026 (LUX-PHOTO — số đo lux gắn với ảnh cột qua `photo_id`, máy đo cầm tay, SELF-SIGNED) ·
-**v1.24:** 26/11/2026 (LUX-BASELINE — số lux đo đứng yên theo quy trình được chấm so với baseline của chính cột, SELF-SIGNED).
+**v1.24:** 26/11/2026 (LUX-BASELINE — số lux đo đứng yên theo quy trình được chấm so với baseline của chính cột, SELF-SIGNED) ·
+**v1.25:** 01/12/2026 (WO-POLE-REF — mã cột, mã và tên tuyến trên `GET /work-orders/{id}/poles`, SELF-SIGNED).
 **Nguyên tắc:** Bản này là **hợp đồng**. Muốn đổi field/enum → mở issue, cả BE và FE cùng duyệt, tăng
 version. Không đổi ngầm. Chỗ lệch mới ghi vào `docs/contract-drift.md` (log mới, mở từ 18/09/2026).
 
@@ -992,6 +993,25 @@ DUPLICATE_OP`**; `404 POLE_NOT_FOUND`; `400 LOCATION_REQUIRED` / `FAULT_TYPE_NOT
   - `distance_m` đo tới **tuyến**, không tới chỗ cần làm: phiếu ở cuối một tuyến dài vẫn "gần" khi kỹ sư đứng đầu tuyến (D-4).
   - Offline: **không** có trong `/sync/bundle` (mục 5.8) — app gom từ gói theo đúng các luật trên.
 
+#### `GET /api/v1/work-orders/{work_order_id}/poles` — mã cột và tuyến, v1.25, WO-POLE-REF (`SELF-SIGNED`)
+
+Phần này chỉ đặc tả **ba khoá mới** trên mỗi item. Phạm vi cột, thứ tự, phân trang và các khoá còn lại giữ nguyên theo drift
+WO-12 (và PG-5, GN-6, RG-8). Capability `ReadWorkOrders`.
+
+| Khoá | Kiểu | Ý nghĩa |
+|---|---|---|
+| `external_ref` | string \| null | Mã của cột. `null` khi cột chưa có mã |
+| `segment_external_ref` | string \| null | Mã của tuyến `segment_id`. `null` khi tuyến chưa có mã, cột chưa có tuyến, **hoặc tuyến ngoài phạm vi xã của người gọi** |
+| `segment_name` | string \| null | Tên tuyến `segment_id`, để hiển thị khi tuyến chưa có mã. `null` khi cột chưa có tuyến **hoặc tuyến ngoài phạm vi xã của người gọi** |
+
+- Ba khoá **luôn có mặt** trong item; chỉ giá trị mới có thể `null`. Client cũ bỏ qua khoá lạ thì không phải sửa.
+- 🔴 **`external_ref` chỉ duy nhất theo `(commune_id, external_ref)`, KHÔNG duy nhất toàn hệ thống** — áp cho cả mã cột lẫn mã
+  tuyến. Hai xã có thể dùng cùng một mã. Chỉ dùng để **hiển thị**; định danh, khoá cache và liên kết vẫn là `pole_id` /
+  `segment_id`. Item không mang `commune_id`.
+- Đường liên xã: cột của người gọi đứng trên tuyến của xã khác vẫn hiện, có `segment_id`, nhưng `segment_external_ref` và
+  `segment_name` là `null` (cùng luật với agenda). Client hiển thị `segment_id` trong trường hợp này.
+- `/sync/bundle` **không** mang ba khoá này (gói không lồng danh sách cột của phiếu, mục 5.8).
+
 #### Xin hủy / từ chối nhận lịch — v1.19, WO-CANCEL-REQUEST (`SELF-SIGNED`)
 
 Mỹ ủy quyền chốt D-1…D-14 ngày 26/10/2026; nền tạm tới FW kế tiếp, WP5 / WP6 còn phải xác nhận.
@@ -1315,6 +1335,7 @@ highlight `SEG-003`.
 
 | Phiên bản | Ngày | Người quyết | Thay đổi |
 |---|---|---|---|
+| v1.25 | 01/12/2026 | **Mỹ (Dylan)** · `SELF-SIGNED` · đề xuất WP6 (Thịnh) | **WO-POLE-REF** (mục 5.5; drift WPR-1…WPR-4). **Thêm** `external_ref`, `segment_external_ref`, `segment_name` (đều string \| null) vào mỗi item của `GET /work-orders/{id}/poles`. `external_ref` chỉ duy nhất theo `(commune_id, external_ref)`. Tuyến ngoài phạm vi xã → mã và tên `null`. Chỉ thêm, không migration, không đổi capability / số operation. WP5 chưa được báo; nền tạm tới FW |
 | v1.24 | 26/11/2026 | **Mỹ (Dylan)** · `SELF-SIGNED` | **LUX-BASELINE** (D-R29; drift LUX-BASELINE-1…6). **Thêm** `protocol` tuỳ chọn ở `POST /lux-readings`, `protocol` + `evaluation` ở response của ba endpoint lux; `lux_classified_as` / `lux_baseline_ratio` / `lux_reason_codes` trên `PolePhotoItem`; `stationary_luminance_baseline` / `stationary_luminance_history` ở `GET /map/poles/{id}`; mã `LUX_PROTOCOL_MISMATCH`, `LUX_WINDOW_UNSTABLE`, `LUX_SAMPLES_MISMATCH` (400), ghi `POLE_PHOTO_ALREADY_DECIDED` (409) vào bảng. **Đổi hành vi:** gắn lux vào ảnh đã quyết → 409; quyết định ảnh ON có số đo `protocol` chấm được `normal`/`dim` và sinh `lamp_dim`. **Diễn đạt lại** `meter_model` (bỏ giá trị cố định `LuxMap_ESP32`). Một migration (4 bảng mới bất biến, 5 cột mới ở `lux_reading`, nới CHECK `fault`). Chỉ thêm khoá — client cũ không đổi. Chạm bề mặt API, ký một mình → **chưa ổn định cho tới FW kế tiếp xác nhận** |
 | v1.23 | 24/11/2026 | **Mỹ (Dylan)** · `SELF-SIGNED` | **LUX-PHOTO** (drift LUX-PHOTO-1…5; yêu cầu WP6 24/11). **Thêm** `photo_id` tuỳ chọn ở `POST /lux-readings` và trong response của cả ba endpoint lux; `lux_id` / `lux_value` / `lux_measured_at` trên `PolePhotoItem`; mã `PHOTO_POLE_MISMATCH` (400), `PHOTO_LUX_ALREADY_LINKED` (409), ghi `POLE_PHOTO_NOT_FOUND` (404, đã dùng ở ảnh cột) vào bảng. **Diễn đạt lại** §5.7: `lux_value` từ điện thoại **hoặc máy đo cầm tay** (`LuxMap_ESP32`), chỉ so cùng `meter_model`; server không dùng lux thủ công để phân loại `dim`. Một migration (cột `lux_reading.photo_id`, FK ghép, unique). Chỉ thêm — client cũ không đổi. Chạm bề mặt API và ký một mình → **chưa ổn định cho tới FW kế tiếp xác nhận** |
 | v1.22 | 29/10/2026 | **Mỹ (Dylan), quyết định 29/10** | **ACCOUNT-ONE-COMMUNE (ACCT-1)**: mỗi tài khoản superior/manager/field_engineer đúng một xã; system_admin không gán xã. Giữ commune_ids[] trên request/response/JWT; siết số phần tử. UNIQUE user_id, migration giữ xã gán sớm nhất (hòa → ordinal commune_id), Down không khôi phục dòng bị xóa. Thay D-R3 nhiều xã; không đổi capability/endpoint |

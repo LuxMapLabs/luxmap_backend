@@ -20,7 +20,20 @@ namespace LuxMap.Modules.WorkOrders;
 public sealed record WorkOrderPole
 {
     public required string PoleId { get; init; }
+
+    /// <summary>The pole's permanent code (WO-POLE-REF); unique per commune only, never system-wide. <c>null</c> when it has none.</summary>
+    public required string? ExternalRef { get; init; }
+
     public required string? SegmentId { get; init; }
+
+    /// <summary>
+    /// Code of the road named by <see cref="SegmentId"/>, unique per commune only. <c>null</c> when the road has no code, the pole
+    /// has no road, or the road is outside the caller's commune scope.
+    /// </summary>
+    public required string? SegmentExternalRef { get; init; }
+
+    /// <summary>Name of that road; <c>null</c> when the pole has no road or the road is outside the caller's commune scope.</summary>
+    public required string? SegmentName { get; init; }
 
     /// <summary>
     /// 1-based place along its segment; null when the pole has no segment, no position yet (POLE-GEOM-NULL GN-6), or stands on a
@@ -72,7 +85,8 @@ public sealed record WorkOrderPole
 /// Visibility is the work order's own: it is read through the same query filter as
 /// <c>GET /work-orders/{id}</c>, so an order the caller cannot see is 404. Poles and segments then pass
 /// the commune filter, so on an <c>inter_commune</c> road a caller sees only the poles of communes in
-/// their scope — never another commune's.
+/// their scope — never another commune's. A road's code and name pass the same filter, so they are
+/// <c>null</c> for a road outside the scope even though the caller's own poles stand on it.
 /// </para>
 /// <para>
 /// Order: segments in work-order position, then along each segment's line. The ordering projects the pole
@@ -117,7 +131,7 @@ public sealed class WorkOrderPoleService(LuxMapDbContext db)
         var rows = await Targets(id).AsNoTracking()
             .Select(p => new
             {
-                p.PoleId, p.SegmentId, p.CreatedAt, p.Geom, p.NearSensitivePoi,
+                p.PoleId, p.ExternalRef, p.SegmentId, p.CreatedAt, p.Geom, p.NearSensitivePoi,
                 p.Note,
                 Status = db.Set<PoleCurrentStatus>().Where(s => s.PoleId == p.PoleId)
                     .Select(s => new { s.FixtureStatus, s.StatusConfidence, s.LastSeenAt }).FirstOrDefault(),
@@ -133,6 +147,10 @@ public sealed class WorkOrderPoleService(LuxMapDbContext db)
         // Geometry for every road a returned pole stands on — including roads reached only through the
         // order's faults, whose poles would otherwise all project to 0 and sort by ID.
         var roadIds = rows.Select(r => r.SegmentId).OfType<string>().Distinct().ToArray();
+        // Code and name go on the wire, so they come through the commune filter: one query for every road in the answer.
+        var roads = await db.Set<RoadSegment>().AsNoTracking().Where(s => roadIds.Contains(s.SegmentId))
+            .Select(s => new { s.SegmentId, s.ExternalRef, s.SegmentName })
+            .ToDictionaryAsync(s => s.SegmentId, ct);
         // 🔴 Unfiltered ON PURPOSE, and only for ordering. An inter_commune road belongs to another commune,
         // so the commune filter hides it from this caller even though THEIR poles stand on it; with the
         // geometry missing every pole would project to 0 and sort by id. The poles above already passed the
@@ -167,10 +185,14 @@ public sealed class WorkOrderPoleService(LuxMapDbContext db)
                 ? positions[segment] = positions.GetValueOrDefault(segment) + 1
                 : null;
             var r = x.Row;
+            var road = r.SegmentId is { } id ? roads.GetValueOrDefault(id) : null;
             return new WorkOrderPole
             {
                 PoleId = r.PoleId,
+                ExternalRef = r.ExternalRef,
                 SegmentId = r.SegmentId,
+                SegmentExternalRef = road?.ExternalRef,
+                SegmentName = road?.SegmentName,
                 Position = position,
                 Location = r.Geom is null ? null : new WorkOrderLocation(r.Geom.Y, r.Geom.X),
                 FixtureStatus = r.Status?.FixtureStatus ?? FixtureStatus.Unknown,

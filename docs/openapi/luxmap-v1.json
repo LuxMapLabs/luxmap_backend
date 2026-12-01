@@ -30615,9 +30615,12 @@
       },
       "WorkOrderPole": {
         "required": [
+          "external_ref",
           "location",
           "pole_id",
+          "segment_external_ref",
           "segment_id",
+          "segment_name",
           "work_order_fault_ids"
         ],
         "type": "object",
@@ -30625,7 +30628,19 @@
           "pole_id": {
             "type": "string"
           },
+          "external_ref": {
+            "type": "string",
+            "nullable": true
+          },
           "segment_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "segment_external_ref": {
+            "type": "string",
+            "nullable": true
+          },
+          "segment_name": {
             "type": "string",
             "nullable": true
           },

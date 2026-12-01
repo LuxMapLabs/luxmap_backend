@@ -948,6 +948,65 @@ public partial class WorkOrderTests(AssetImportFixture factory, ITestOutputHelpe
     }
 
     [Fact]
+    public async Task Each_pole_carries_its_own_code_and_the_code_and_name_of_its_road()
+    {
+        var coded = await PlantPole(0.2);
+        var uncoded = await PlantPole(0.4);
+        var (onUncodedRoad, offRoad) = await Db(async db =>
+        {
+            using var system = db.EnterUnscopedSystemWriteBackdoor();
+            var road = new RoadSegment { CommuneId = home, SegmentName = "WO uncoded road", RoadClass = RoadClass.InterVillage,
+                DataSource = DataSource.Simulated, LengthM = 100, Geom = new LineString([new Coordinate(108.1, 16.1), new Coordinate(108.11, 16.11)]) { SRID = 4326 } };
+            db.Add(road); await db.SaveChangesAsync();
+            var onRoad = new Pole { CommuneId = home, SegmentId = road.SegmentId, DataSource = DataSource.Simulated,
+                Geom = new Point(108.105, 16.105) { SRID = 4326 } };
+            var alone = new Pole { CommuneId = home, ExternalRef = "COT-OFFROAD", DataSource = DataSource.Simulated,
+                Geom = new Point(108.3, 16.3) { SRID = 4326 } };
+            db.AddRange(onRoad, alone);
+            (await db.Set<RoadSegment>().IgnoreQueryFilters().SingleAsync(s => s.SegmentId == segment)).ExternalRef = "DX-01";
+            (await db.Set<Pole>().IgnoreQueryFilters().SingleAsync(p => p.PoleId == coded)).ExternalRef = "COT-001";
+            await db.SaveChangesAsync();
+            return (onRoad.PoleId, alone.PoleId);
+        });
+        // The last two poles are tied to the order only by their faults.
+        var faults = new[]
+        {
+            await PlantPoleFault(coded, FaultStatus.Confirmed), await PlantPoleFault(uncoded, FaultStatus.Confirmed),
+            await PlantPoleFault(onUncodedRoad, FaultStatus.Confirmed), await PlantPoleFault(offRoad, FaultStatus.Confirmed, reportedOn: segment),
+        };
+        var id = await Create("repair", faults);
+
+        var items = (await PolesOf(id)).GetProperty("items").EnumerateArray().ToDictionary(x => x.GetProperty("pole_id").GetString()!);
+
+        (string?, string?, string?) Refs(string pole) => (items[pole].GetProperty("external_ref").GetString(),
+            items[pole].GetProperty("segment_external_ref").GetString(), items[pole].GetProperty("segment_name").GetString());
+        Assert.Equal(("COT-001", "DX-01", "WO test road"), Refs(coded));
+        Assert.Equal((null, "DX-01", "WO test road"), Refs(uncoded));
+        Assert.Equal((null, null, "WO uncoded road"), Refs(onUncodedRoad));
+        Assert.Equal(("COT-OFFROAD", null, null), Refs(offRoad));
+    }
+
+    [Fact]
+    public async Task A_road_outside_the_callers_scope_gives_away_neither_its_code_nor_its_name()
+    {
+        await Db(async db =>
+        {
+            using var system = db.EnterUnscopedSystemWriteBackdoor();
+            (await db.Set<RoadSegment>().IgnoreQueryFilters().SingleAsync(s => s.SegmentId == foreignSegment)).ExternalRef = "DX-FOREIGN";
+            return await db.SaveChangesAsync();
+        });
+        var pole = await PlantPole(0.3, road: foreignSegment);
+        var fault = await PlantPoleFault(pole, FaultStatus.Confirmed, reportedOn: segment);
+        var id = await Create("repair", [fault], assigned: users["a"].UserId);
+
+        var item = Assert.Single((await PolesOf(id, who: "a")).GetProperty("items").EnumerateArray());
+
+        Assert.Equal(foreignSegment, item.GetProperty("segment_id").GetString());
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("segment_external_ref").ValueKind);
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("segment_name").ValueKind);
+    }
+
+    [Fact]
     public async Task Paging_keeps_road_positions_and_the_total()
     {
         foreach (var along in new[] { 0.1, 0.2, 0.3 }) await PlantPole(along);

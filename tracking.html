@@ -1481,6 +1481,15 @@
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
         <td>01/12/2026</td>
+        <td><code>WO-POLE-REF</code> (SELF-SIGNED, đề xuất WP6): item của <code>GET /work-orders/{id}/poles</code> thêm <code>external_ref</code>,
+        <code>segment_external_ref</code>, <code>segment_name</code>; hai khoá tuyến <code>null</code> khi tuyến ngoài phạm vi xã; một truy vấn tuyến cho cả danh sách.
+        Contract v1.25, drift WPR-1…WPR-4, spec sinh lại. Không migration. Phá thử bỏ query filter của tuyến → test phạm vi đỏ.
+        <strong>Chưa báo WP5 / WP6</strong> (WP6: ba khoá không có trong <code>/sync/bundle</code>). Chưa có review agent thứ hai.</td>
+        <td><code>WorkOrderPoles.cs</code>, <code>WorkOrderTests.cs</code>, Contract, drift, OpenAPI</td>
+        <td><code>feat(work-orders): add pole and road codes to work order poles</code></td>
+      </tr>
+      <tr>
+        <td>01/12/2026</td>
         <td><code>WO-AUTODISPATCH-3</code> (SELF-SIGNED): preview phân lịch nhận <code>task_kinds</code>, đề xuất thêm <code>repair</code> và
         <code>pole_gps_update</code> trên một bảng tải chung; <code>MaxPolesPerGpsOrder</code> = 20; <code>skipped[]</code> thêm <code>task_kind</code>,
         <code>pole_id</code>. Không migration. 2757 test đạt, 7 bỏ qua; 19 phá thử đỏ; spec v1.5 sinh lại. Phiếu sửa chữa tự động là gốc chuỗi mới (phương án A).
