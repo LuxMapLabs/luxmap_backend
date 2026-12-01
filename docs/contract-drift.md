@@ -558,6 +558,11 @@ Không migration, không capability mới, không đổi `POST /work-orders` và
   Nó **không nối** với phiếu kiểm tra đã xác nhận sự cố (FR-2); khi phiếu đó còn mở, `follow-up` trên cùng sự cố → 409 `FAULT_ALREADY_IN_WORK_ORDER`.
   Cần giữ chuỗi thì dùng `follow-up` trước. Thống kê đếm theo phiếu (ST-7) nên không đổi. Đã cân nhắc và **bỏ**: B, loại sự cố từ phiếu kiểm tra
   khỏi preview (bỏ sót nhiều việc sửa); C, thêm phiếu cha vào `batch` (đổi API, không gộp được sự cố của nhiều phiếu cha).
+- **Tiêu đề không quá 200 ký tự** (giới hạn của `POST /work-orders`): tên tuyến / tủ được tới 256 ký tự, nên **phần tên** bị cắt và kết bằng `…`,
+  số ca giữ nguyên. Trước đây ca kiểm tra có tên quá dài sẽ bị `batch` trả 400.
+- ⚠️ Một cột **không** được bảo đảm chỉ nằm trong một ca kiểm tra / sửa chữa: cột vừa có sự cố `detected` vừa có `confirmed` sẽ có ở cả ca kiểm tra
+  lẫn ca sửa; và `fault.segment_id` giữ tuyến lúc ghi nhận, nên hai sự cố của một cột đã đổi tuyến có thể rơi vào hai ca cùng loại (có từ WO-AUTODISPATCH-1).
+  `batch` vẫn nhận vì mỗi **sự cố** chỉ ở một ca.
 - ⚠️ Sự cố IoT đã tự phục hồi nhưng còn mở **vẫn được đề xuất** (phục hồi là quan sát, không phải quyết định của người). FE cảnh báo bằng `recovered_at` của `GET /faults`.
 
 **Phải báo:** **WP5** — toàn bộ mục này, nhất là cách chọn trường cho `batch`, giới hạn 50, `null` ở `max_severity` và chuỗi phiếu.

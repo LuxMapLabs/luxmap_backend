@@ -17,6 +17,9 @@ public static class WorkOrderRules
     public static bool Proposes(TaskKind kind, FaultStatus status)
         => Eligible(kind, status) && (kind != TaskKind.Inspection || status == FaultStatus.Detected);
 
+    /// <summary>The longest title an order takes.</summary>
+    public const int MaxTitleLength = 200;
+
     /// <summary>The most poles one pole_gps_update order may name (WO-POLE-GPS PG-2).</summary>
     public const int MaxPoleTargets = 200;
 

@@ -1,3 +1,4 @@
+using LuxMap.Modules.Notifications;
 using LuxMap.Modules.WorkOrders.Entities;
 using LuxMap.Shared.Contracts.Enums;
 
@@ -155,9 +156,10 @@ public static class AutoDispatchPlanner
             {
                 var first = b.Faults[0];
                 var verb = first.TaskKind == TaskKind.Repair ? "Sửa chữa" : "Kiểm tra";
-                var title = b.ByCabinet ? $"{verb} tủ {first.CabinetName ?? first.CabinetId} - {b.Units} sự cố IoT"
-                    : $"{verb} {b.Units} cột sự cố - {first.SegmentName}";
-                return new DispatchProposal(first.TaskKind, title + Part(b.Index, b.Count),
+                var title = b.ByCabinet
+                    ? Title($"{verb} tủ ", first.CabinetName ?? first.CabinetId!, $" - {b.Units} sự cố IoT" + Part(b.Index, b.Count))
+                    : Title($"{verb} {b.Units} cột sự cố - ", first.SegmentName, Part(b.Index, b.Count));
+                return new DispatchProposal(first.TaskKind, title,
                     start, start, null, b.Faults.Select(f => f.FaultId).ToArray(), Note,
                     first.CommuneId, b.ByCabinet ? null : first.SegmentId, b.ByCabinet ? null : first.SegmentName, null,
                     b.Faults.Select(f => f.PoleId).OfType<string>().Distinct().ToArray(), b.Units,
@@ -185,11 +187,14 @@ public static class AutoDispatchPlanner
             .OrderBy(b => b.Poles[0].CreatedAt).ThenBy(b => b.Poles[0].SegmentId!.Length)
             .ThenBy(b => b.Poles[0].SegmentId, StringComparer.Ordinal).ThenBy(b => b.Index)
             .Select(b => new DispatchProposal(TaskKind.PoleGpsUpdate,
-                $"Cập nhật vị trí {b.Poles.Length} cột - {b.Poles[0].SegmentName}" + Part(b.Index, b.Count),
+                Title($"Cập nhật vị trí {b.Poles.Length} cột - ", b.Poles[0].SegmentName, Part(b.Index, b.Count)),
                 start, start, null, [], Note, b.Poles[0].CommuneId, b.Poles[0].SegmentId, b.Poles[0].SegmentName, null,
                 b.Poles.Select(p => p.PoleId).ToArray(), b.Poles.Length, null, null, null)).ToArray();
     }
 
     private const string Note = "Phân lịch tự động";
     private static string Part(int index, int count) => count > 1 ? $" (ca {index}/{count})" : "";
+    /// <summary>A road or cabinet name may be longer than a title: the NAME is clipped, so the create endpoint takes the proposal.</summary>
+    private static string Title(string head, string name, string tail)
+        => head + Notifier.Clip(name, WorkOrderRules.MaxTitleLength - head.Length - tail.Length) + tail;
 }

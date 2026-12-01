@@ -266,13 +266,29 @@ public class AutoDispatchPlannerTests
     }
 
     [Fact]
+    public void A_name_longer_than_a_title_is_clipped_and_keeps_its_shift_number()
+    {
+        var name = new string('x', 256); // the longest road or cabinet name the asset endpoints take
+        var p = Plan(Enumerable.Range(1, 9).Select(i => Repair(Fault(i)) with { SegmentName = name }).Append(Iot(10, "CAB-001", name)),
+            options: new() { QuotaPerDay = 10 }, poles: [Pole(1) with { SegmentName = name }]);
+        Assert.Equal(4, p.OrderCount);
+        Assert.All(p.Proposals, x => Assert.Equal(WorkOrderRules.MaxTitleLength, x.Title.Length));
+        Assert.Equal(["… (ca 1/2)", "… (ca 2/2)", "… - 1 sự cố IoT"],
+            p.Proposals.Take(3).Select(x => x.Title[x.Title.IndexOf('…')..]));
+        Assert.StartsWith("Cập nhật vị trí 1 cột - xxx", p.Proposals[^1].Title);
+        Assert.EndsWith("x…", p.Proposals[^1].Title);
+    }
+
+    [Fact]
     public void Each_kind_has_its_own_cap_and_blocked_poles_do_not_use_the_gps_one()
     {
-        var p = Plan(Enumerable.Range(1, 2001).Select(i => Fault(i)).Append(Repair(Fault(3000, severity: Severity.Low))),
+        var p = Plan(Enumerable.Range(1, 2001).Select(i => Fault(i))
+                .Concat(Enumerable.Range(3000, 2001).Select(i => Repair(Fault(i, severity: Severity.Low)))),
             poles: Enumerable.Range(1, 2001).Select(i => Pole(i, day: 2)).Append(Pole(5000, day: 1, blocked: "POLE_SEGMENT_REQUIRED")));
-        Assert.Equal((2001, 2000), (p.FaultCount, p.PoleTargetCount));
+        Assert.Equal((4000, 2000), (p.FaultCount, p.PoleTargetCount));
         Assert.Equal([
             new(TaskKind.Inspection, "F-2001", null, "LIMIT_EXCEEDED"),
+            new(TaskKind.Repair, "F-5000", null, "LIMIT_EXCEEDED"),
             new(TaskKind.PoleGpsUpdate, null, "POLE-5000", "POLE_SEGMENT_REQUIRED"),
             new(TaskKind.PoleGpsUpdate, null, "POLE-2001", "LIMIT_EXCEEDED"),
         ], p.Skipped);

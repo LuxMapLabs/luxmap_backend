@@ -876,7 +876,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     private static string ValidTitle(string? value)
     {
         value = value?.Trim();
-        return value is { Length: > 0 and <= 200 } ? value : throw OptionalJson.Invalid("title");
+        return value is { Length: > 0 and <= WorkOrderRules.MaxTitleLength } ? value : throw OptionalJson.Invalid("title");
     }
 
     /// <summary>Free text; blank is stored as NULL, so "nothing written" has one spelling (FR-3).</summary>
