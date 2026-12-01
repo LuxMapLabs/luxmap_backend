@@ -23,7 +23,7 @@ DST = "docs/openapi/luxmap-v1.5.json"
 d = json.load(open(SRC), object_pairs_hook=OrderedDict)
 
 # ── info / servers ──────────────────────────────────────────────────────────────
-d["info"]["version"] = "1.24"
+d["info"]["version"] = "1.25"
 d["info"]["title"] = "LuxMap API"
 # ĐẾM, không gõ tay. Con số này từng là hằng số và nó lệch ngay lần thêm endpoint kế tiếp — cùng lớp
 # lỗi với cái tên file `luxmap-v1.4.json` đã trỏ vào hư không. Nguồn chỉ chứa operation đã hiện thực.
@@ -58,6 +58,7 @@ d["info"]["description"] = (
     "v1.22 (ACCOUNT-ONE-COMMUNE — ACCT-1): mỗi tài khoản thường đúng một xã; admin không gán xã, claim [*]; giữ commune_ids dạng mảng. "
     "v1.24 (LUX-BASELINE, SELF-SIGNED — LUX-BASELINE-1…6): protocol tuỳ chọn trên số đo lux (đo đứng yên dưới đèn), evaluation do backend chấm khi Quản lý xác nhận ảnh cột, lux_classified_as/lux_baseline_ratio/lux_reason_codes trên PolePhotoItem, stationary_luminance_* ở chi tiết cột; lux vào ảnh đã quyết → 409. "
     "v1.23 (LUX-PHOTO, SELF-SIGNED — LUX-PHOTO-1…5): photo_id tuỳ chọn trên số đo lux (mỗi ảnh tối đa một số đo); lux_id/lux_value/lux_measured_at trên PolePhotoItem; lux từ điện thoại hoặc máy đo cầm tay, chỉ so cùng meter_model. "
+    "v1.25 (WO-POLE-REF, SELF-SIGNED — WPR-1…WPR-4): external_ref / segment_external_ref / segment_name trên GET /work-orders/{id}/poles; mã chỉ duy nhất trong một xã. "
     "WO-POLE-GPS (SELF-SIGNED — drift PG-1…PG-13, D-3 của COMMUNE-BOUNDARY-GUARD): task_kind pole_gps_update (lệnh đơn lẻ) với segment_id + pole_ids; PDF đính kèm "
     "/work-orders/{id}/attachments; complete nhận pole_locations, chỉ verify mới ghi vào pole.geom (tất cả hoặc không); verify kiểm hành lang trước (409 POLE_OFF_SEGMENT), ranh giới xã sau (400). "
     "Sinh bằng docs/openapi/tools/gen_consolidated_spec.py từ docs/openapi/luxmap-v1.json (spec xuất từ "
@@ -382,7 +383,7 @@ for method, suffix, summary in [
     ("get", "/assignees", "Kỹ sư hiện trường đủ điều kiện trong xã"),
     ("post", "/{id}/evidence", "[BE-24] Kỹ sư được giao tải ảnh khi phiếu đang làm: before/after (sửa chữa), observation (kiểm tra, khảo sát, cập nhật GPS cột); JPEG theo magic bytes; pole_id tuỳ chọn, cột thuộc phiếu và cùng xã (geom NULL hợp lệ); client_op_id so cả cột kể cả NULL khi gửi lại (EV-4)"),
     ("get", "/{id}/evidence", "[BE-24 / EV-4] Ảnh của phiếu theo thời điểm chụp, kèm pole_id nullable và đường dẫn qua API; pole_id? lọc trước count/phân trang, không khớp trả trang rỗng"),
-    ("get", "/{id}/poles", "[WO-12] Cột trên đoạn được giao + trạng thái đèn lần khảo sát đã duyệt gần nhất, theo thứ tự dọc đường — biết TRƯỚC khi đi"),
+    ("get", "/{id}/poles", "[WO-12] Cột trên đoạn được giao + trạng thái đèn lần khảo sát đã duyệt gần nhất, theo thứ tự dọc đường — biết TRƯỚC khi đi. v1.25: external_ref (duy nhất theo commune_id + external_ref, không toàn hệ thống), segment_external_ref, segment_name; hai khoá tuyến null khi tuyến ngoài phạm vi xã"),
     ("get", "/agenda", "[BE-25] Việc đêm nay của một kỹ sư, gom theo tuyến, tuyến gần nhất trước khi có near=lat,lng; kỹ sư xem của mình, vai trò khác phải truyền assigned_to"),
     ("post", "", "Tạo inspection/repair/survey/pole_gps_update; task_kind bắt buộc. survey: commune_id làm xã neo + segment_ids có thứ tự (BE-15); pole_gps_update: segment_id + pole_ids (PG-2)"),
     ("post", "/{id}/attachments", "[PG-6] Quản lý đính kèm một PDF (tem QR) vào lệnh pole_gps_update còn sửa được; PDF theo magic bytes, ≤ 20 MiB, tối đa 10 file"),

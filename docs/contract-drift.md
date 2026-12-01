@@ -1,5 +1,25 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## WO-POLE-REF — mã cột, mã và tên tuyến trên `GET /work-orders/{id}/poles` (01/12/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Đề xuất của WP6 (Thịnh) |
+| **Decision maker** | **Mỹ (Dylan), 01/12/2026**: chuyển đề xuất và yêu cầu hiện thực, cập nhật Contract + drift |
+| **Chạm API** | **Có**, dạng **thêm**: ba khoá response. Đã gộp vào Contract v1.25 mục 5.5 (bổ sung WO-12) |
+| **Nền** | **SELF-SIGNED**, nền tạm tới FW kế tiếp. Không migration |
+
+| Mã | Quyết định |
+|---|---|
+| WPR-1 | Mỗi item thêm `external_ref`, `segment_external_ref`, `segment_name`, đều string \| null, luôn có khoá |
+| WPR-2 | Mã và tên tuyến đi qua **query filter theo xã**: một truy vấn cho cả danh sách theo `segment_id`. Truy vấn bỏ filter sẵn có vẫn chỉ dùng cho thứ tự dọc đường (WO-12) |
+| WPR-3 | ⚠️ Rộng hơn bảng đề xuất: hai khoá tuyến còn `null` khi **tuyến ngoài phạm vi xã** (cột của người gọi trên đường liên xã), dù `segment_id` có. Bảng đề xuất chỉ nêu "chưa có mã / chưa có tuyến", còn yêu cầu kèm theo là tuyến ngoài phạm vi không được lộ |
+| WPR-4 | `external_ref` chỉ duy nhất theo `(commune_id, external_ref)`; client định danh bằng `pole_id` / `segment_id`. `/sync/bundle` không đổi |
+
+**Rollback:** gỡ ba khoá — không dữ liệu nào phụ thuộc.
+
+**Phải báo:** WP6 (WPR-3, WPR-4: không có trong gói offline), WP5 (khoá mới, không cần sửa nếu bỏ qua khoá lạ). Chưa báo.
+
 ## IOT-OFF-ENERGIZED-1 — OFF một mẫu vẫn có dòng hoặc áp (30/11/2026)
 
 Người dùng chốt 30/11/2026, SELF-SIGNED, chờ maintainer review: thêm lại current_when_off, điều kiện
