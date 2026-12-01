@@ -90,7 +90,8 @@ Mọi truy vấn chạy trong `BEGIN READ ONLY`. **Chưa kiểm tra VPS.** Lện
 
 ## 4. D-1 … D-12 — khuyến nghị sau khảo sát
 
-**Tất cả đang chờ Mỹ chốt.** Cột "Đổi" so với đề xuất trong ticket.
+**Mỹ đã chốt tất cả ngày 01/12/2026**; từ nay theo `docs/contract-drift.md`, RI-1 … RI-12. Bảng dưới giữ lại khuyến nghị trước khi
+chốt. Cột "Đổi" so với đề xuất ban đầu trong ticket. Điều kiện về dữ liệu đoạn thử **chưa được nới**.
 
 | Mục | Khuyến nghị | Đổi |
 |---|---|---|
