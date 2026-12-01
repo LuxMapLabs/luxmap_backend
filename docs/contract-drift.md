@@ -1,5 +1,15 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## IOT-OFF-ENERGIZED-1 — OFF một mẫu vẫn có dòng hoặc áp (30/11/2026)
+
+Người dùng chốt 30/11/2026, SELF-SIGNED, chờ maintainer review: thêm lại current_when_off, điều kiện
+lamp_command=OFF và dòng >10 mA HOẶC áp >1 V trên một mẫu live hợp lệ, còn mới; không dùng replay/giờ lỗi/sensor lỗi.
+Đúng ngưỡng không báo. Các lỗi ON giữ trung bình 5 mẫu. DTO IotAnomaly thêm metric/unit nullable, trường số giữ nguyên;
+cả hai vượt thì một cảnh báo ưu tiên dòng. Lịch sử/summary cùng mã, feeder incident, Fault current_anomaly/high,
+không debounce phần cứng; recovery theo workflow đang có, phải có mẫu OFF an toàn để chứng minh hết lỗi.
+OpenAPI required_samples nhận 1 hoặc 5. Không đổi endpoint/quyền, không sửa FE/firmware, không migration.
+Chi tiết và giới hạn vị trí đo trước/sau relay: docs/IOT-DIAGNOSTICS.md.
+
 ## FIXTURE-RUNTIME-1 — tuổi thọ và giờ bật từ telemetry (30/11/2026)
 
 Người dùng chốt trong phiên 30/11/2026: tự cộng từ dữ liệu IoT, SELF-SIGNED, chờ maintainer review.

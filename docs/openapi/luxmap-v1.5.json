@@ -26945,8 +26945,10 @@
             "type": "integer",
             "format": "int32",
             "enum": [
+              1,
               5
-            ]
+            ],
+            "description": "OFF: 1 mẫu mới nhất; ON: trung bình 5 mẫu hợp lệ."
           },
           "voltage_avg": {
             "type": "number",
@@ -27757,6 +27759,7 @@
               "voltage_loss",
               "voltage_deviation",
               "current_drop",
+              "current_when_off",
               "ds3231_unavailable",
               "ds3231_read_failed",
               "ds3231_time_invalid",
@@ -27791,6 +27794,24 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "metric": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "current_ma",
+              "voltage",
+              null
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "mA",
+              "V",
+              null
+            ]
           }
         },
         "additionalProperties": false,
@@ -28069,6 +28090,7 @@
               "voltage_loss",
               "voltage_deviation",
               "current_drop",
+              "current_when_off",
               "ds3231_unavailable",
               "ds3231_read_failed",
               "ds3231_time_invalid",
@@ -28286,6 +28308,7 @@
                 "voltage_loss",
                 "voltage_deviation",
                 "current_drop",
+                "current_when_off",
                 "ds3231_unavailable",
                 "ds3231_read_failed",
                 "ds3231_time_invalid",
