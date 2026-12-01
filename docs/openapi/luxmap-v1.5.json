@@ -21443,7 +21443,7 @@
           "manager"
         ],
         "x-luxmap-client": "shared",
-        "summary": "[SELF-SIGNED — WO-AUTODISPATCH-1] Đề xuất ca kiểm tra cho sự cố detected chưa có phiếu: gom theo tuyến ≤8 cột, ngày +2 cả 7 ngày, quota 2 ca/ngày/kỹ sư. Chỉ đọc, không ghi; POST vì có body",
+        "summary": "[SELF-SIGNED — WO-AUTODISPATCH-1…3] Đề xuất ca theo task_kinds (vắng = inspection): inspection cho sự cố detected, repair cho confirmed / in_progress (gom theo tuyến hoặc tủ, ≤8 cột), pole_gps_update cho cột chưa có toạ độ (gom theo tuyến, ≤20 cột). Ngày +2 cả 7 ngày, quota 2 ca/ngày/kỹ sư chung mọi loại. Chỉ đọc; gửi batch phải chọn trường theo loại, không gửi nguyên proposal",
         "operationId": "postWorkOrdersAutoDispatchPreview",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "§5.5 + drift WO-1…WO-11"
@@ -24311,6 +24311,10 @@
             "type": "integer",
             "format": "int32"
           },
+          "pole_target_count": {
+            "type": "integer",
+            "format": "int32"
+          },
           "order_count": {
             "type": "integer",
             "format": "int32"
@@ -24335,6 +24339,13 @@
         "properties": {
           "commune_id": {
             "type": "string",
+            "nullable": true
+          },
+          "task_kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskKind"
+            },
             "nullable": true
           }
         },
@@ -26899,8 +26910,16 @@
       "DispatchSkipped": {
         "type": "object",
         "properties": {
+          "task_kind": {
+            "$ref": "#/components/schemas/TaskKind"
+          },
           "fault_id": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
+          },
+          "pole_id": {
+            "type": "string",
+            "nullable": true
           },
           "reason": {
             "type": "string"

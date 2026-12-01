@@ -68,6 +68,8 @@ internal static class WorkOrderPoleOrdering
 public sealed class AutoDispatchRequest
 {
     public string? CommuneId { get; init; }
+    /// <summary>inspection, repair and / or pole_gps_update, each at most once; absent or null means inspection only. survey → 400.</summary>
+    public TaskKind[]? TaskKinds { get; init; }
 }
 
 /// <summary>Read-only adapter. All business ordering and scheduling lives in AutoDispatchPlanner.</summary>
@@ -76,48 +78,68 @@ public sealed class AutoDispatchQueries(LuxMapDbContext db, TimeProvider clock, 
 {
     public async Task<AutoDispatchPreview> Preview(AutoDispatchRequest? request, CancellationToken ct)
     {
+        var kinds = request?.TaskKinds ?? [TaskKind.Inspection];
+        if (kinds.Length == 0 || kinds.Distinct().Count() != kinds.Length
+            || kinds.Any(k => k is not (TaskKind.Inspection or TaskKind.Repair or TaskKind.PoleGpsUpdate)))
+            throw OptionalJson.Invalid("task_kinds");
         var scope = CommuneFilter.Narrow(db.CurrentCommuneScope, [request?.CommuneId ?? ""]);
         var start = agenda.NightOf(clock.GetUtcNow()).AddDays(options.LeadDays);
-        var query = db.Set<Fault>().AsNoTracking().Where(f => f.FaultStatus == FaultStatus.Detected
+        // ONE query for every fault kind: with one each, a fault confirmed between the two reads would be in both proposals.
+        var statuses = FaultStatusSets.Open.Where(s => kinds.Any(k => WorkOrderRules.Proposes(k, s))).ToArray();
+        var query = db.Set<Fault>().AsNoTracking().Where(f => statuses.Contains(f.FaultStatus)
             && !db.Set<WorkOrderFault>().Any(link => link.FaultId == f.FaultId && link.ReleasedAt == null));
         if (scope is not null) query = query.Where(f => scope.Contains(f.CommuneId));
         // Keep overflow IDs for skipped, but fetch geometry only for the bounded candidate set.
         var faults = await query.OrderByDescending(f => f.Severity == Severity.Critical ? 4 : f.Severity == Severity.High ? 3
                 : f.Severity == Severity.Medium ? 2 : 1)
             .ThenBy(f => f.DetectedAt).ThenBy(f => f.FaultId.Length).ThenBy(f => f.FaultId)
-            .Select(f => new { f.FaultId, f.CommuneId, f.SegmentId, f.PoleId, f.Severity, f.PriorityScore, f.DetectedAt, f.CabinetId }).ToListAsync(ct);
-        var selected = faults.Take(AutoDispatchPlanner.CandidateLimit).ToArray();
-        var roadIds = selected.Select(f => f.SegmentId).OfType<string>().Distinct().ToArray();
+            .Select(f => new { f.FaultId, f.CommuneId, f.SegmentId, f.PoleId, f.Severity, f.PriorityScore, f.DetectedAt, f.CabinetId, f.FaultStatus }).ToListAsync(ct);
+        var byKind = faults.GroupBy(f => kinds.Single(k => WorkOrderRules.Proposes(k, f.FaultStatus))).ToArray();
+        var selected = byKind.SelectMany(g => g.Take(AutoDispatchPlanner.CandidateLimit).Select(f => (Kind: g.Key, Fault: f))).ToArray();
+        var unlocated = kinds.Contains(TaskKind.PoleGpsUpdate) ? await UnlocatedPoles(scope, ct) : [];
+        var roadIds = selected.Select(x => x.Fault.SegmentId).OfType<string>().Distinct().ToArray();
         // As in WorkOrderPoleService: unfiltered geometry ONLY, for scoped poles on inter-commune roads.
         var lines = (await db.Set<RoadSegment>().AsNoTracking().IgnoreQueryFilters().Where(s => roadIds.Contains(s.SegmentId))
             .Select(s => new { s.SegmentId, s.Geom }).ToListAsync(ct))
             // A segment not drawn yet (ROAD-SEGMENT-GEOM-NULL) has no line: left out, its poles project to 0 like any unplaced pole.
             .Where(s => s.Geom is not null).ToDictionary(s => s.SegmentId, s => new LengthIndexedLine(s.Geom!));
         // Names remain scoped; another commune's road name must never leak.
-        var names = await db.Set<RoadSegment>().AsNoTracking().Where(s => roadIds.Contains(s.SegmentId))
+        var namedIds = roadIds.Union(unlocated.Select(p => p.SegmentId).OfType<string>()).ToArray();
+        var names = await db.Set<RoadSegment>().AsNoTracking().Where(s => namedIds.Contains(s.SegmentId))
             .ToDictionaryAsync(s => s.SegmentId, s => s.SegmentName, ct);
         // IoT faults group by cabinet; a device's cabinet shares its commune (iot_node FK on (cabinet_id, commune_id)), so names stay scoped.
-        var cabinetIds = selected.Select(f => f.CabinetId).OfType<string>().Distinct().ToArray();
+        var cabinetIds = selected.Select(x => x.Fault.CabinetId).OfType<string>().Distinct().ToArray();
         var cabinets = await db.Set<ElectricalCabinet>().AsNoTracking().Where(c => cabinetIds.Contains(c.CabinetId))
             .ToDictionaryAsync(c => c.CabinetId, c => c.CabinetName, ct);
-        var poleIds = selected.Select(f => f.PoleId).OfType<string>().Distinct().ToArray();
+        var poleIds = selected.Select(x => x.Fault.PoleId).OfType<string>().Distinct().ToArray();
         var poles = await db.Set<Pole>().AsNoTracking().Where(p => poleIds.Contains(p.PoleId))
             .Select(p => new { p.PoleId, p.SegmentId, p.Geom }).ToListAsync(ct);
         var positions = poles.ToDictionary(p => p.PoleId, p => WorkOrderPoleOrdering.Along(p.SegmentId, p.Geom, lines));
         var engineers = new List<DispatchEngineer>();
-        foreach (var commune in selected.Select(f => f.CommuneId).Distinct().Order(StringComparer.Ordinal))
+        foreach (var commune in selected.Select(x => x.Fault.CommuneId)
+                     .Concat(unlocated.Where(p => p.BlockingReason is null).Select(p => p.CommuneId)).Distinct().Order(StringComparer.Ordinal))
             engineers.AddRange(await WorkOrderAssignees.EligibleUsers(db, commune).AsNoTracking()
                 .Select(u => new DispatchEngineer(u.UserId, u.FullName, commune)).ToListAsync(ct));
         var engineerIds = engineers.Select(e => e.UserId).Distinct().ToArray();
         var from = EngineerLoadBoard.WeekStart(start);
         var to = EngineerLoadBoard.WeekStart(start.AddDays(EngineerLoadBoard.SearchDays - 1)).AddDays(6);
         var loads = await WorkOrderLoads.Read(db, engineerIds, from, to, ct);
-        var candidates = selected.Select(f => new DispatchFault(f.FaultId, f.CommuneId, f.SegmentId,
-            f.SegmentId is null ? "" : names.GetValueOrDefault(f.SegmentId, f.SegmentId), f.PoleId,
-            positions.GetValueOrDefault(f.PoleId ?? ""), f.Severity, f.PriorityScore, f.DetectedAt,
-            f.CabinetId, f.CabinetId is null ? null : cabinets.GetValueOrDefault(f.CabinetId))).ToArray();
-        var preview = AutoDispatchPlanner.Plan(start, candidates, engineers, loads, options);
-        return preview with { Skipped = [.. preview.Skipped, .. faults.Skip(AutoDispatchPlanner.CandidateLimit)
-            .Select(f => new DispatchSkipped(f.FaultId, "LIMIT_EXCEEDED"))] };
+        string Name(string? road) => road is null ? "" : names.GetValueOrDefault(road, road);
+        var candidates = selected.Select(x => new DispatchFault(x.Fault.FaultId, x.Fault.CommuneId, x.Fault.SegmentId,
+            Name(x.Fault.SegmentId), x.Fault.PoleId, positions.GetValueOrDefault(x.Fault.PoleId ?? ""), x.Fault.Severity,
+            x.Fault.PriorityScore, x.Fault.DetectedAt, x.Fault.CabinetId,
+            x.Fault.CabinetId is null ? null : cabinets.GetValueOrDefault(x.Fault.CabinetId), x.Kind)).ToArray();
+        var preview = AutoDispatchPlanner.Plan(start, candidates, engineers, loads, options,
+            unlocated.Select(p => p with { SegmentName = Name(p.SegmentId) }));
+        return preview with { Skipped = [.. preview.Skipped, .. byKind.SelectMany(g => g.Skip(AutoDispatchPlanner.CandidateLimit)
+            .Select(f => new DispatchSkipped(g.Key, f.FaultId, null, "LIMIT_EXCEEDED")))] };
+    }
+
+    /// <summary>The same poles and blocking reasons the missing_gps suggestions show, of every data source, that no open order holds.</summary>
+    private Task<List<DispatchPole>> UnlocatedPoles(IReadOnlyList<string>? scope, CancellationToken ct)
+    {
+        var query = SchedulingSuggestionService.Poles(db, survey: false, sources: null).Where(p => p.WorkOrderId == null);
+        if (scope is not null) query = query.Where(p => scope.Contains(p.CommuneId));
+        return query.Select(p => new DispatchPole(p.Id, p.CommuneId, p.SegmentId, "", p.CreatedAt, p.BlockingReason)).ToListAsync(ct);
     }
 }

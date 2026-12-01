@@ -341,6 +341,18 @@ Vì vậy **mọi writer sinh sự cố IoT phải ghi `CabinetId`** (`IotDiagno
 rơi vào `NO_SEGMENT` (`A_silent_device_raises_one_node_offline_fault…` canh `NodeOfflineJob`).
 `WorkOrderFaultDetail` mang năm trường IoT cùng tên `FaultItem`; thêm trường IoT mới thì thêm ở cả hai.
 
+## WO-AUTODISPATCH-3 — preview nhiều loại phiếu (01/12/2026)
+
+- **Loại đề xuất cho một sự cố chỉ qua `WorkOrderRules.Proposes`** (preview và `/suggestions` cùng gọi). Nó **hẹp hơn** `Eligible`: phiếu kiểm tra
+  vẫn nhận sự cố `confirmed`, nhưng không được *đề xuất* cho nó. Dùng `Eligible` ở đây thì một sự cố khớp hai loại.
+- **Đọc sự cố của mọi loại trong MỘT truy vấn**, rồi chia loại trong bộ nhớ. Tách truy vấn thì sự cố được xác nhận giữa hai lần đọc sẽ vào cả hai
+  đề xuất và `batch` trả 409. Không test nào bắt được khe này: giữ nguyên một truy vấn. Giới hạn 2000 phải cắt **sau** khi chia loại.
+- **Cột chưa GPS và lý do bị chặn chỉ qua `SchedulingSuggestionService.Poles`** (`sources: null` = mọi nguồn). Không chép điều kiện sang preview;
+  điều kiện của nó phải khớp `CreatePoleGpsCore`, nếu không đề xuất gửi vào `batch` sẽ lỗi.
+- **Một `EngineerLoadBoard` cho cả lượt**; ưu tiên giữa sự cố và GPS chính là thứ tự `Concat` trước khi lấy chỗ.
+  Danh sách xã để đọc kỹ sư phải gồm xã **chỉ có** cột GPS, nếu không ca GPS ra `NO_ELIGIBLE_ENGINEER`.
+- `MaxPolesPerGpsOrder` ≤ `WorkOrderRules.MaxPoleTargets` (200), cùng hằng số với giới hạn lúc tạo phiếu.
+
 ## SURVEY-RECURRING — lịch địa phương và biên ghi chung (09/11/2026)
 
 Mốc Thứ Năm 17:00, tuần T2–CN và cửa sổ sinh phiếu chỉ qua `SurveyScheduleCalendar`, với giờ địa phương

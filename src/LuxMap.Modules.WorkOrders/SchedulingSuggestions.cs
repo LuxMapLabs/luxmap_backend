@@ -155,8 +155,8 @@ public sealed class SchedulingSuggestionService(LuxMapDbContext db, WorkOrderAge
         {
             SchedulingSuggestionKind.FaultInspection => Faults(TaskKind.Inspection, filter.Sources),
             SchedulingSuggestionKind.FaultRepair => Faults(TaskKind.Repair, filter.Sources),
-            SchedulingSuggestionKind.MissingGps => Poles(false, filter.Sources),
-            SchedulingSuggestionKind.SurveyNeeded => Poles(true, filter.Sources),
+            SchedulingSuggestionKind.MissingGps => Poles(db, false, filter.Sources),
+            SchedulingSuggestionKind.SurveyNeeded => Poles(db, true, filter.Sources),
             SchedulingSuggestionKind.Overdue => Overdue(night, filter.Sources, filter.Segment),
             _ => throw OptionalJson.Invalid("kind"),
         };
@@ -167,8 +167,7 @@ public sealed class SchedulingSuggestionService(LuxMapDbContext db, WorkOrderAge
 
     private IQueryable<Candidate> Faults(TaskKind kind, DataSource[] sources)
     {
-        var statuses = FaultStatusSets.Open.Where(x => WorkOrderRules.Eligible(kind, x)
-            && (kind != TaskKind.Inspection || x == FaultStatus.Detected)).ToArray();
+        var statuses = FaultStatusSets.Open.Where(x => WorkOrderRules.Proposes(kind, x)).ToArray();
         return db.Set<Fault>().AsNoTracking().Where(x => sources.Contains(x.DataSource) && statuses.Contains(x.FaultStatus))
             .Select(x => new Candidate
             {
@@ -183,9 +182,14 @@ public sealed class SchedulingSuggestionService(LuxMapDbContext db, WorkOrderAge
             });
     }
 
-    private IQueryable<Candidate> Poles(bool survey, DataSource[] sources)
+    /// <summary>
+    /// Poles to survey or to locate, each with the order that already holds it and why it cannot be ordered. Shared with the
+    /// auto-dispatch preview (WO-AUTODISPATCH-3), which reads every data source: <paramref name="sources"/> null.
+    /// </summary>
+    internal static IQueryable<Candidate> Poles(LuxMapDbContext db, bool survey, DataSource[]? sources)
     {
-        var query = db.Set<Pole>().AsNoTracking().Where(p => sources.Contains(p.DataSource));
+        var query = db.Set<Pole>().AsNoTracking();
+        if (sources is not null) query = query.Where(p => sources.Contains(p.DataSource));
         query = survey ? query.Where(p => p.Geom != null && !db.Set<PoleCurrentStatus>()
                 .Any(s => s.PoleId == p.PoleId && s.FixtureStatus != FixtureStatus.Unknown))
             : query.Where(p => p.Geom == null);
@@ -238,7 +242,7 @@ public sealed class SchedulingSuggestionService(LuxMapDbContext db, WorkOrderAge
             });
     }
 
-    private sealed class Candidate
+    internal sealed class Candidate
     {
         public required string Id { get; init; }
         public required string CommuneId { get; init; }
