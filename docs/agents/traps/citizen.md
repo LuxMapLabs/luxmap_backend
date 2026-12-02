@@ -95,3 +95,19 @@ Chi tiết báo cáo có `pole.segment_id: null`; giữ nguyên quyền xã và 
   không cần khoá vì vị trí không bao giờ bị gỡ. `StageReviewedReportAsync` (Quản lý duyệt) kiểm lại — chốt thứ hai.
 - ⚠️ Phát hiện ngoài phạm vi: `lat` / `lng` của form là `[FromForm] double?`, binder đọc theo culture của host. Trên máy locale dấu phẩy thập phân
   (`en_VN`) `13.5` bị đọc sai và trả 400. VPS (container, invariant) không dính. Chưa sửa; test của ticket này dùng số nguyên.
+
+## CITIZEN-CV-AUTO A — job gợi ý ảnh (02/12/2026, CCA-1…CCA-6)
+
+- **Một đường xử lý:** `CitizenPhotoHintService` dùng chung cho job `citizen_photo_hint` và chi tiết; chọn ảnh null cũ trước
+  (`received_at, length(photo_id), photo_id`), bỏ cooldown **trước** giới hạn. Job chỉ pending; chi tiết giữ hành vi dự phòng cũ.
+  Model / object lỗi giữ null, log cảnh báo, cooldown chung 10 phút; không đổi lỗi thành `inconclusive`.
+- **Không dùng scope của request cho job:** discovery qua `JobContextFactory.Unscoped()` chỉ đọc; mỗi ảnh đọc lại qua report / submission
+  trong `Open(xã)` trước khi đọc object, rồi ghi với `AuditFor`. `CitizenPhoto` không có filter xã riêng — không đọc / ghi theo ID ảnh
+  mà chưa chứng minh cha trong scope. Không backdoor / `*`.
+- **Không giữ khoá khi chạy model:** lúc ghi khoá report → photo, kiểm lại pending của job dưới khoá report (quyết định có thể đến trong
+  lúc inference), rồi đọc lại `ai_hint IS NULL` dưới khoá ảnh. Một ảnh mỗi save, đúng một audit `analyzed` actor `cv` kèm phiên bản;
+  ảnh đã lưu trước khi huỷ vẫn giữ. Không lấy khoá pole / fault ở đường hint, tránh đảo thứ tự của đường quyết định.
+- **Lease không phải hạn chạy:** job 1 phút có cap ảnh 6 và ngân sách 20 s qua token cho cả đọc object / copy / model / DB.
+  Hết ngân sách kết thúc bình thường; caller huỷ truyền ra. Khởi tạo model đồng bộ vẫn là giới hạn hợp tác cần đo trên VPS.
+- **Test chỉ gọi `RunReportsAsync` với ID của chính test**, kể cả test nhiều xã; `RunAsync` dùng cùng lõi không lọc ở runtime.
+  Đồng hồ job năm 2001, seed 2000; không gỡ `Jobs:Enabled=false` của `LuxMapTestHost`. Fixture dọn ảnh → submission → report trước fault / QR / pole.

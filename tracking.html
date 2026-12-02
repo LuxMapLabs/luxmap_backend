@@ -40,6 +40,24 @@
 <body>
 <div class="wrap">
 
+  <div class="card" id="citizen-cv-auto-a">
+    <strong>CITIZEN-CV-AUTO A — CV tự gắn gợi ý cho ảnh QR · 02/12/2026</strong>
+    <p><span class="tag t-next">Đã hiện thực và kiểm · chưa push / PR / deploy</span>
+    Nhánh <code>feat/CITIZEN-CV-AUTO-a</code>: job <code>citizen_photo_hint</code> 1 phút, tối đa 6 ảnh / 20 s,
+    pending mọi xã, cũ trước; cùng service với lần mở chi tiết dự phòng. Model ngoài khoá; ghi có khoá report → photo,
+    đọc lại hint null và pending, một audit CV mỗi save, giữ artifact version. Lỗi giữ null + cooldown, không tự quyết báo cáo.
+    Không migration / API / enum / reference mới; drift CCA-1…CCA-6 (SELF-SIGNED).</p>
+    <p>Files: <code>CitizenPhotoHint{Service,Job}.cs</code>, <code>Citizen{Module,Options,ReviewService,HintBackoff}.cs</code>,
+    <code>Entities/CitizenReport.cs</code>, <code>CitizenReviewTests.cs</code>, <code>CitizenPhotoHintJobTests.cs</code>,
+    <code>docs/{contract-drift,development}.md</code>, <code>docs/agents/traps/citizen.md</code>.
+    Kiểm ngoài sandbox: lọc Citizen + ScheduledJob + Statistics + Capability 280 test xanh; toàn bộ <code>LuxMap.Api.Tests</code> 2176 đạt,
+    7 bỏ qua, 0 lỗi, mã thoát 0. Mười lần phá thử đều làm test đỏ (bảng trong file kết quả). Chưa đo model trên VPS.
+    <a href=".ai/results/CITIZEN-CV-AUTO-a.md">Kết quả và output thật</a>.</p>
+    <p><b>Còn ngoài phạm vi A:</b> B polling / chữ dashboard, C ưu tiên hàng chờ sau A merge; đo độ trễ / RAM model và trễ IoT trên VPS.
+    <code>pole_damaged</code> vẫn chưa accept thành fault; nguy hiểm trong <code>other</code> là điểm mù;
+    model chưa đo trên ảnh công dân; thông báo vẫn gửi trước CV. Bước B (web) làm riêng, deploy sau A.</p>
+  </div>
+
   <div class="card" id="ops-auto-deploy">
     <strong>OPS-AUTO-DEPLOY — merge vào dev thì backend tự deploy lên VPS · 27/11/2026</strong>
     <p><span class="tag t-next"><a href="https://github.com/LuxMapLabs/luxmap_backend/pull/319">PR #319 → dev</a> · khoá deploy đã dựng · chưa merge</span>

@@ -22,7 +22,7 @@ namespace LuxMap.Api.Tests;
 
 /// <summary>CITIZEN-QR P2c — the Manager's queue: read, open photos, accept / merge / reject (D-5, D-9, D-11, D-17, D-18).</summary>
 [Collection(nameof(AssetDatabaseCollection))]
-public sealed class CitizenReviewTests(AssetImportFixture factory) : IAsyncLifetime
+public sealed partial class CitizenReviewTests(AssetImportFixture factory) : IAsyncLifetime
 {
     private const string Queue = "/api/v1/citizen-reports";
 
@@ -541,10 +541,13 @@ public sealed class CitizenReviewTests(AssetImportFixture factory) : IAsyncLifet
         /// <summary>When set, the answer by call number (1-based) — to fail one call and not the next.</summary>
         public Func<int, PhotoHint?>? ByCall { get; set; }
 
+        public Func<int, CancellationToken, Task<PhotoHint?>>? ByCallAsync { get; set; }
+
         public Task<PhotoHint?> HintAsync(Stream photo, Stream thumbnail, CancellationToken ct)
         {
             var call = Interlocked.Increment(ref calls);
-            return Task.FromResult(ByCall is { } byCall ? byCall(call) : Answer);
+            return ByCallAsync is { } asyncCall ? asyncCall(call, ct)
+                : Task.FromResult(ByCall is { } byCall ? byCall(call) : Answer);
         }
     }
 

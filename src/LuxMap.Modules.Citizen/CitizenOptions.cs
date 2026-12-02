@@ -33,6 +33,12 @@ public sealed record CitizenOptions
     /// <summary>P2c (D-9): photos the model looks at per opening of a report; the rest get their hint on a later opening.</summary>
     public int HintsPerRequest { get; init; } = 6;
 
+    /// <summary>CCA-1: maximum photo attempts per scheduled run, after skipping cooling photos.</summary>
+    public int HintJobPhotosPerRun { get; init; } = 6;
+
+    /// <summary>CCA-1: cancellation budget for discovery, object reads, inference and writes; independent of the scheduler lease.</summary>
+    public int HintJobBudgetSeconds { get; init; } = 20;
+
     /// <summary>The whole multipart body the report endpoint will read: every photo at its cap, plus room for the text fields.</summary>
     public long MaxRequestBytes => MaxPhotos * PhotoMaxBytes + 1024 * 1024;
 
@@ -43,7 +49,8 @@ public sealed record CitizenOptions
         if (MaxPhotos is < 0 or > 3 || PhotoMaxBytes <= 0 || PhotoMaxPixels <= 0 || PhotoMaxLongEdge is < 320 or > 8192
             || PhotosPerCodePerNight < 0
             || PhotoBudgetBytesPerNight < 0 || !double.IsFinite(FarFromPoleMeters) || FarFromPoleMeters <= 0
-            || !double.IsFinite(DaylightMeanLuma) || DaylightMeanLuma is <= 0 or > 1 || HintsPerRequest is < 1 or > 50)
+            || !double.IsFinite(DaylightMeanLuma) || DaylightMeanLuma is <= 0 or > 1 || HintsPerRequest is < 1 or > 50
+            || HintJobPhotosPerRun is < 1 or > 50 || HintJobBudgetSeconds is < 1 or > 300)
         {
             throw new InvalidOperationException($"{SectionName} has an out-of-range limit.");
         }

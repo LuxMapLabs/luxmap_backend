@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 namespace LuxMap.Modules.Citizen;
 
 /// <summary>
-/// Photos whose hint could not be computed, kept out of the next openings for a while (Codex review P2c #3). Without it a handful of
+/// Photos whose hint could not be computed, kept out of the next openings and job runs for a while (Codex review P2c #3). Without it a handful of
 /// unreadable photos would take every opening's <c>HintsPerRequest</c> slots and the photos after them would never be looked at.
 /// </summary>
 /// <remarks>
