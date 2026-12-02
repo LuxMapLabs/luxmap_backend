@@ -1,0 +1,29 @@
+field poles 173 | poles >25 m off line: [('SEG-012', 'POLE-0240', 28.5), ('SEG-012', 'POLE-0270', 40.3), ('SEG-012', 'POLE-0249', 25.4)]
+threshold 10%: segments with a passing range >=3 poles: 12; >=5 poles: 4
+   longest ('SEG-023', 9, 'POLE-0266', 'POLE-0245', 35.8)
+   longest ('SEG-012', 6, 'POLE-0166', 'POLE-0126', 34.9)
+   longest ('SEG-004', 5, 'POLE-0121', 'POLE-0190', 32.7)
+   longest ('SEG-030', 5, 'POLE-0234', 'POLE-0237', 36.8)
+   longest ('SEG-005', 4, 'POLE-0139', 'POLE-0206', 26.8)
+threshold 15%: segments with a passing range >=3 poles: 12; >=5 poles: 5
+   longest ('SEG-023', 9, 'POLE-0266', 'POLE-0245', 35.8)
+   longest ('SEG-012', 6, 'POLE-0166', 'POLE-0126', 34.9)
+   longest ('SEG-004', 5, 'POLE-0121', 'POLE-0190', 32.7)
+   longest ('SEG-005', 5, 'POLE-0108', 'POLE-0152', 31.4)
+   longest ('SEG-030', 5, 'POLE-0234', 'POLE-0237', 36.8)
+threshold 20%: segments with a passing range >=3 poles: 13; >=5 poles: 7
+   longest ('SEG-023', 10, 'POLE-0266', 'POLE-0265', 36.6)
+   longest ('SEG-005', 7, 'POLE-0139', 'POLE-0152', 29.4)
+   longest ('SEG-011', 7, 'POLE-0151', 'POLE-0158', 35.2)
+   longest ('SEG-012', 6, 'POLE-0166', 'POLE-0126', 34.9)
+   longest ('SEG-004', 5, 'POLE-0121', 'POLE-0190', 32.7)
+
+Monte Carlo: truly even 30 m spacing, independent along-road error per pole, P(pass) %, 20000 runs, seed 1
+  sd=1 m, threshold 10%  n=3:  98.6  n=5:  90.2  n=10:  76.8
+  sd=1 m, threshold 20%  n=3: 100.0  n=5: 100.0  n=10: 100.0
+  sd=2 m, threshold 10%  n=3:  77.8  n=5:  36.4  n=10:   9.1
+  sd=2 m, threshold 20%  n=3:  98.4  n=5:  90.2  n=10:  77.1
+  sd=3 m, threshold 10%  n=3:  58.6  n=5:  15.6  n=10:   0.9
+  sd=3 m, threshold 20%  n=3:  89.5  n=5:  60.3  n=10:  28.2
+  sd=5 m, threshold 10%  n=3:  37.6  n=5:   3.9  n=10:   0.0
+  sd=5 m, threshold 20%  n=3:  67.1  n=5:  22.9  n=10:   2.7
