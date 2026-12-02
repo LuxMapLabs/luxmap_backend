@@ -47,11 +47,10 @@ public sealed class SurveyRecurringGenerateJob(JobContextFactory contexts, WorkO
         var schedule = await db.Set<SurveyRecurringSchedule>().AsNoTracking().SingleOrDefaultAsync(x => x.ScheduleId == id, ct);
         if (schedule is null || !schedule.IsActive || !SurveyScheduleCalendar.Dates(local, schedule.StartsOnWeek, schedule.DayOfWeek).Contains(date)) return false;
         if (await db.Set<SurveyRecurringOccurrence>().AnyAsync(x => x.ScheduleId == id && x.ScheduledDate == date, ct)) return false;
-        var monday = EngineerLoadBoard.WeekStart(date);
-        var sunday = monday.AddDays(6);
-        // All survey orders, including manual ones, suppress a second visit to this road in this week.
+        // Any survey order, manual ones included, suppresses a second visit to this road on THIS DATE only (SURVEY-SCHED-2):
+        // a road scheduled on several weekdays gets an order for each of them.
         if (await db.Set<WorkOrder>().IgnoreQueryFilters().AnyAsync(w => w.TaskKind == TaskKind.Survey && w.WoStatus != WorkOrderStatus.Cancelled
-            && w.ScheduledDate >= monday && w.ScheduledDate <= sunday
+            && w.ScheduledDate == date
             && db.Set<WorkOrderSegment>().IgnoreQueryFilters().Any(link => link.WorkOrderId == w.WorkOrderId && link.SegmentId == schedule.SegmentId), ct)) return false;
         var road = await db.Set<RoadSegment>().IgnoreQueryFilters().AsNoTracking().SingleAsync(x => x.SegmentId == schedule.SegmentId, ct);
         var eligible = await WorkOrderAssignees.EligibleUsers(db, commune).AsNoTracking()
@@ -65,6 +64,8 @@ public sealed class SurveyRecurringGenerateJob(JobContextFactory contexts, WorkO
         var assigned = eligible.FirstOrDefault(u => u.UserId == schedule.AssignedTo)?.UserId;
         if (assigned is null)
         {
+            var monday = EngineerLoadBoard.WeekStart(date);
+            var sunday = monday.AddDays(6);
             var loads = await WorkOrderLoads.Read(db, eligible.Select(u => u.UserId).ToArray(), monday, sunday, ct, acrossCommunes: true);
             assigned = new EngineerLoadBoard(loads, 1).SelectOn(eligible, date)?.UserId;
         }

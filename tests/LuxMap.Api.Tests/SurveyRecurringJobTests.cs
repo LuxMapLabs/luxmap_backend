@@ -107,27 +107,68 @@ public partial class WorkOrderTests
     }
 
     [Fact]
-    public async Task Recurring_manual_survey_suppresses_the_week_until_cancelled_but_cancelled_generated_order_never_regenerates()
+    public async Task Recurring_manual_survey_on_the_same_date_suppresses_until_cancelled_but_cancelled_generated_order_never_regenerates()
     {
         await WithRecurringHost(async (client, clock, services) =>
         {
-            await NewRecurring(client);
-            var manual = await Send("manager", "POST", "", new { task_kind = "survey", title = "Manual same week",
-                commune_id = home, segment_ids = new[] { segment }, scheduled_date = "2025-11-14" }, 201);
-            var manualId = manual.GetProperty("work_order_id").GetString()!;
+            await NewRecurring(client); // Wednesday 12/11.
+            var manualId = await ManualSurvey("2025-11-12");
             clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:00:00Z", CultureInfo.InvariantCulture));
             await RunRecurring(services, clock);
             Assert.Single(await RecurringOrders());
-            Assert.Equal(0, await Db(db => db.Set<SurveyRecurringOccurrence>().IgnoreQueryFilters().CountAsync(x => x.CommuneId == home)));
+            Assert.Equal(0, await Receipts());
             await Send("manager", "POST", "/" + manualId + "/cancel", new { note = "Cancel manual visit" }, 200);
             await RunRecurring(services, clock);
             var generated = Assert.Single(await RecurringOrders(), x => x.WorkOrderId != manualId);
             await Send("manager", "POST", "/" + generated.WorkOrderId + "/cancel", new { note = "Do not regenerate" }, 200);
             await RunRecurring(services, clock);
             Assert.Equal(2, (await RecurringOrders()).Count);
-            Assert.Equal(1, await Db(db => db.Set<SurveyRecurringOccurrence>().IgnoreQueryFilters().CountAsync(x => x.CommuneId == home)));
+            Assert.Equal(1, await Receipts());
         });
     }
+
+    [Theory]
+    [InlineData("2025-11-11")]
+    [InlineData("2025-11-14")]
+    public async Task Recurring_manual_survey_on_another_date_of_the_week_does_not_suppress(string manualDate)
+    {
+        await WithRecurringHost(async (client, clock, services) =>
+        {
+            await NewRecurring(client); // Wednesday 12/11.
+            await ManualSurvey(manualDate);
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:00:00Z", CultureInfo.InvariantCulture));
+            await RunRecurring(services, clock);
+            Assert.Equal(new[] { DateOnly.ParseExact(manualDate, "yyyy-MM-dd", CultureInfo.InvariantCulture), new DateOnly(2025, 11, 12) }.Order(),
+                (await RecurringOrders()).Select(w => w.ScheduledDate!.Value));
+            Assert.Equal(1, await Receipts());
+        });
+    }
+
+    [Fact]
+    public async Task Recurring_several_weekdays_on_one_road_each_get_their_own_order()
+    {
+        await WithRecurringHost(async (client, clock, services) =>
+        {
+            // Created out of weekday order: no schedule of the week may win over the others.
+            foreach (var day in new[] { 6, 2, 4 }) await NewRecurring(client, day: day);
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:00:00Z", CultureInfo.InvariantCulture));
+            await RunRecurring(services, clock);
+            var orders = await RecurringOrders();
+            Assert.Equal([new DateOnly(2025, 11, 11), new DateOnly(2025, 11, 13), new DateOnly(2025, 11, 15)],
+                orders.Select(w => w.ScheduledDate!.Value));
+            await Send("manager", "POST", "/" + orders[1].WorkOrderId + "/cancel", new { note = "Skip Thursday" }, 200);
+            await RunRecurring(services, clock);
+            Assert.Equal(3, (await RecurringOrders()).Count);
+            Assert.Equal(3, await Receipts());
+        });
+    }
+
+    private async Task<string> ManualSurvey(string date)
+        => (await Send("manager", "POST", "", new { task_kind = "survey", title = "Manual visit",
+            commune_id = home, segment_ids = new[] { segment }, scheduled_date = date }, 201)).GetProperty("work_order_id").GetString()!;
+
+    private Task<int> Receipts()
+        => Db(db => db.Set<SurveyRecurringOccurrence>().IgnoreQueryFilters().CountAsync(x => x.CommuneId == home));
 
     [Theory]
     [InlineData("inactive")]
