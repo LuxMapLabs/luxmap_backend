@@ -40,9 +40,24 @@
 <body>
 <div class="wrap">
 
+  <div class="card" id="citizen-fe-asks">
+    <strong>CITIZEN-FE-ASKS — theo tin nhắn FE sau PR web #188 · 02/12/2026</strong>
+    <p><span class="tag t-next">Đã hiện thực và kiểm · chưa push / PR</span>
+    <b>CCA-7:</b> <code>GET /statistics/citizen-screening</code> mỗi khối <code>data_source</code> thêm <code>pending{by_verdict, contradicted}</code>
+    chỉ tính báo cáo còn <code>pending</code> (cộng thêm, SELF-SIGNED); <code>by_verdict</code> / <code>contradicted</code> cũ giữ nguyên.
+    <b>CCA-8:</b> spec đánh dấu <code>nullable</code> (<code>type</code> + <code>allOf</code> + <code>nullable</code>) cho các trường
+    <code>$ref</code> có thể null của module Citizen (vd <code>CitizenPhotoItem.ai_hint</code>); chỉ kiểu sinh, dây không đổi;
+    giới hạn ở Citizen có chủ ý, mở rộng toàn API là việc của WP5 / WP6.
+    Files: <code>StatisticsContracts.cs</code>, <code>StatisticsService.cs</code>, <code>StatisticsController.cs</code>,
+    <code>OpenApi/NullableReferenceSchemaFilter.cs</code>, <code>SwaggerSetup.cs</code>, <code>StatisticsTests.cs</code>,
+    <code>OpenApiSpecTests.cs</code>, <code>docs/openapi/luxmap-v1{,.5}.json</code>, <code>docs/contract-drift.md</code>.
+    ✅ Statistics + OpenApi + Citizen: 187 đạt; ba phá thử (pending bỏ lọc trạng thái ×2, bỏ đăng ký filter) đều làm 1 test đỏ; Redocly valid, 10 cảnh báo cũ.
+    FE đã bỏ thẻ "mức khớp": field <code>agreement</code> giữ trong API (CCA-9).</p>
+  </div>
+
   <div class="card" id="citizen-accept-detected">
     <strong>CITIZEN-ACCEPT-DETECTED — duyệt QR tạo sự cố chờ kiểm tra · 02/12/2026</strong>
-    <p><span class="tag t-next">Đã hiện thực · chờ kiểm tích hợp / phá thử ngoài sandbox</span>
+    <p><span class="tag t-next">Đã hiện thực và kiểm · chưa push / PR</span>
     Nhánh <code>feat/CITIZEN-ACCEPT-DETECTED</code>: accept tạo <code>field_report</code> / <code>detected</code>,
     người / giờ xác nhận null; audit <code>created</code> bỏ khoá <code>confirmed_by</code>. Dùng inspection → kỹ sư báo
     <code>fault_present</code> → Quản lý verify hoặc PATCH confirm; repair chờ xác nhận.
@@ -52,13 +67,8 @@
     <code>CitizenReview{,Lifecycle}Tests.cs</code>, <code>docs/contract-drift.md</code>, <code>docs/state-machines.md</code>,
     <code>docs/agents/traps/{citizen,faults-workorders}.md</code>, <code>docs/openapi/tools/gen_consolidated_spec.py</code>,
     <code>docs/openapi/luxmap-v1.5.json</code>.
-    Đã viết kiểm accept / audit / allowed_actions, inspection present / absent, bundle (cả cột chưa tuyến),
-    reject / confirm tay, trùng → merge, danh sách / bản đồ / thống kê và thông báo.
-    Build offline <code>dotnet build --disable-build-servers --no-restore -m:1</code> thành công: 0 cảnh báo, 0 lỗi, mã thoát 0.
-    Generator Python offline đổi đúng summary accept; Redocly cache kiểm spec mã thoát 0, 10 cảnh báo ở phần không đổi.</p>
-    <p class="muted"><b>Còn:</b> sandbox không có Docker nên chưa chạy <code>LuxMap.Api.Tests</code>, vòng HTTP / DB và phá thử;
-    Mỹ chạy ngoài sandbox. Xuất Swagger thô bị treo đã ngắt, giữ <code>luxmap-v1.json</code> hiện có; lệnh chạy lại trong báo cáo.
-    Báo WP5 / WP6 theo CAD-1…CAD-4; chưa commit / push theo yêu cầu.
+    ✅ Toàn bộ <code>LuxMap.Api.Tests</code>: 2180 đạt, 7 bỏ qua, 0 lỗi, mã thoát 0. Phá thử (đưa lại xác nhận ngay) làm 6 test đỏ.
+    ⚠️ Chưa báo WP5 / WP6 theo CAD-1…CAD-4.
     <a href=".ai/results/CITIZEN-ACCEPT-DETECTED.md">Kết quả và giới hạn kiểm</a>.</p>
   </div>
 

@@ -770,6 +770,29 @@ public sealed class StatisticsTests(AssetImportFixture factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Screening_pending_block_counts_only_reports_still_waiting_for_a_Manager()
+    {
+        var night = new DateOnly(2026, 9, 10);
+        await PlantScreened(road, night, CitizenReportStatus.Pending, Send(CitizenReportKind.LampOut, CitizenPhotoHint.LampOff));
+        await PlantScreened(road, night, CitizenReportStatus.Pending, Send(CitizenReportKind.LampOut, CitizenPhotoHint.LampOn));
+        await PlantScreened(road, night, CitizenReportStatus.Pending, Send(CitizenReportKind.LampOut, null, null));
+        await PlantScreened(road, night, CitizenReportStatus.Pending, Send(CitizenReportKind.Other));
+        // Decided reports stay in the block's own figures but never in the pending ones.
+        await PlantScreened(road, night, CitizenReportStatus.Rejected, Send(CitizenReportKind.LampOut, CitizenPhotoHint.LampOn));
+        await PlantScreened(road, night, CitizenReportStatus.Accepted, Send(CitizenReportKind.LampOut, CitizenPhotoHint.LampOff));
+        await PlantScreened(road, night, CitizenReportStatus.Merged, Send(CitizenReportKind.LampOut, CitizenPhotoHint.LampOn));
+
+        var source = Assert.Single((await Get("manager", "citizen-screening")).GetProperty("sources").EnumerateArray());
+
+        Assert.Equal((7, 3), (Int(source, "reports"), Int(source, "contradicted")));
+        AssertVerdicts(source.GetProperty("by_verdict"), cvOff: 2, cvOn: 3, inconclusive: 0, notAnalyzed: 1, noPhoto: 1);
+        var pending = source.GetProperty("pending");
+        AssertVerdicts(pending.GetProperty("by_verdict"), cvOff: 1, cvOn: 1, inconclusive: 0, notAnalyzed: 1, noPhoto: 1);
+        Assert.Equal(1, Int(pending, "contradicted"));
+        Assert.Equal(4, Int(source.GetProperty("by_status"), "pending"));
+    }
+
+    [Fact]
     public async Task Screening_agreement_counts_decided_lamp_out_reports_with_a_verdict_per_class()
     {
         var night = new DateOnly(2026, 9, 10);

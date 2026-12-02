@@ -93,7 +93,8 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
     /// asked for. Optional inclusive <c>from</c>/<c>to</c> filter <c>night_of</c>, no default window. Verdict per report:
     /// <c>cv_off</c> = a photo dark and none lit; <c>cv_on</c> = a photo lit and none dark; <c>inconclusive</c> = analyzed
     /// but neither (or both); <c>not_analyzed</c>; <c>no_photo</c>. <c>contradicted</c> = citizens said the lamp is out
-    /// and the model saw it lit. <c>agreement</c> compares the verdict with the Manager's decision on decided
+    /// and the model saw it lit. <c>pending</c> repeats <c>by_verdict</c> and <c>contradicted</c> over reports still
+    /// <c>pending</c> only (CCA-7). <c>agreement</c> compares the verdict with the Manager's decision on decided
     /// <c>lamp_out</c> reports — a match rate, not precision / recall. JSON only: <c>format=csv</c> is 400.
     /// </remarks>
     [HttpGet("citizen-screening")]

@@ -240,6 +240,9 @@ public sealed record CitizenScreeningSource
 
     public required CitizenScreeningVerdictCounts ByVerdict { get; init; }
 
+    /// <summary>The same verdict figures over reports still <c>pending</c> only: the work waiting for a Manager now (CCA-7).</summary>
+    public required CitizenScreeningPending Pending { get; init; }
+
     /// <summary>Only claims with reports, in enum order.</summary>
     public required IReadOnlyList<CitizenScreeningClaim> ByClaim { get; init; }
 
@@ -256,6 +259,18 @@ public sealed record CitizenScreeningSource
 
     /// <summary>The hint versions behind these figures (BE-34). More than one means two models are mixed.</summary>
     public required IReadOnlyList<CitizenScreeningVersion> ArtifactVersions { get; init; }
+}
+
+/// <summary>
+/// ST-14 figures restricted to <c>pending</c> reports (CCA-7). <c>by_verdict</c> adds up to <c>by_status.pending</c>;
+/// <c>contradicted</c> is the pending subset of the block's <c>contradicted</c>.
+/// </summary>
+public sealed record CitizenScreeningPending
+{
+    public required CitizenScreeningVerdictCounts ByVerdict { get; init; }
+
+    /// <summary>Pending reports where citizens said the lamp is out and the model saw it lit.</summary>
+    public required int Contradicted { get; init; }
 }
 
 /// <summary>The four queue statuses; they add up to <c>reports</c>.</summary>

@@ -246,6 +246,11 @@ public sealed class StatisticsService(LuxMapDbContext db, WorkOrderAgendaOptions
                     Rejected = g.Count(r => r.Status == CitizenReportStatus.Rejected),
                 },
                 ByVerdict = Verdicts(g),
+                Pending = new CitizenScreeningPending
+                {
+                    ByVerdict = Verdicts(g.Where(r => r.Status == CitizenReportStatus.Pending)),
+                    Contradicted = g.Count(r => r.Status == CitizenReportStatus.Pending && r.Contradicted),
+                },
                 ByClaim = g.GroupBy(r => r.Claim).OrderBy(c => c.Key)
                     .Select(c => new CitizenScreeningClaim { Claim = c.Key, Reports = c.Count(), ByVerdict = Verdicts(c) })
                     .ToArray(),

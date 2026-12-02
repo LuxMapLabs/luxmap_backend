@@ -42,6 +42,25 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
             values.Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()).Order().ToArray());
     }
 
+    [Fact]
+    public void Citizen_nullable_object_and_enum_references_are_marked_nullable_with_a_type()
+    {
+        // CCA-8: a bare $ref hides that the value can be null, so FE / mobile generate a never-null type.
+        var aiHint = Schema("CitizenPhotoItem").GetProperty("properties").GetProperty("ai_hint");
+        Assert.True(aiHint.GetProperty("nullable").GetBoolean());
+        Assert.Equal("object", aiHint.GetProperty("type").GetString());
+        Assert.EndsWith("/CitizenPhotoAiHint", Assert.Single(aiHint.GetProperty("allOf").EnumerateArray()).GetProperty("$ref").GetString());
+        // Still listed as required: the key is always present, its value may be null.
+        Assert.Contains(Schema("CitizenPhotoItem").GetProperty("required").EnumerateArray(), v => v.GetString() == "ai_hint");
+        var severity = Schema("AcceptCitizenReportRequest").GetProperty("properties").GetProperty("severity");
+        Assert.True(severity.GetProperty("nullable").GetBoolean());
+        Assert.Equal("string", severity.GetProperty("type").GetString());
+        // Non-nullable references stay bare.
+        var pending = Schema("CitizenScreeningSource").GetProperty("properties").GetProperty("pending");
+        Assert.False(pending.TryGetProperty("nullable", out _));
+        Assert.True(pending.TryGetProperty("$ref", out _));
+    }
+
     private JsonElement Schema(string name)
         => Spec.GetProperty("components").GetProperty("schemas").GetProperty(name);
 

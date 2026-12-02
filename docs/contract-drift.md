@@ -1,5 +1,22 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## CITIZEN-FE-ASKS — số liệu chờ duyệt và kiểu nullable cho FE (02/12/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Tin nhắn FE sau khi merge PR web #188 (dashboard Quản lý bỏ thẻ "mức khớp", đổi chữ "spam") |
+| **Decision maker** | **Mỹ (Dylan), 02/12/2026** |
+| **Chạm API** | Cộng thêm một khối vào ST-14; đổi mô tả spec (kiểu sinh) cho vài trường Citizen. Dây JSON không đổi giá trị, không enum mới, không capability mới |
+| **Nền** | **SELF-SIGNED**, nền tạm tới FW kế tiếp |
+
+| Mã | Quyết định |
+|---|---|
+| CCA-7 | `GET /api/v1/statistics/citizen-screening`: mỗi khối `data_source` thêm **`pending{by_verdict{cv_off,cv_on,inconclusive,not_analyzed,no_photo}, contradicted}`** — cùng định nghĩa với `by_verdict` / `contradicted` nhưng **chỉ báo cáo còn `pending`** (cộng = `by_status.pending`). `by_verdict`, `contradicted`, `agreement`, `by_claim`, `by_night`, `top_poles` giữ nguyên, vẫn tính mọi trạng thái. Lý do: báo cáo đã từ chối vẫn nằm trong thẻ CV nên Quản lý tưởng còn việc. Chưa có `by_claim` theo pending: FE chưa cần |
+| CCA-8 | Spec đánh dấu nullable cho trường `$ref` có thể null **của module Citizen** bằng `{type, allOf:[$ref], nullable:true}` (`NullableReferenceSchemaFilter`): `CitizenPhotoItem.ai_hint`, `CitizenSubmissionItem.photos_dropped`, `CitizenReportPole.location`, `AcceptCitizenReportRequest.fault_type` / `severity`. `required` giữ nguyên (khoá luôn có, giá trị có thể null). **Giới hạn ở Citizen có chủ ý:** cùng quy tắc sẽ đổi ~100 trường ở mọi module và đổi kiểu FE / mobile sinh ra; mở rộng là quyết định của WP5 / WP6, không phải hệ quả phụ |
+| CCA-9 | Field `agreement` của ST-14 **giữ** trong API dù FE đã bỏ khỏi dashboard: Quản lý thấy gợi ý CV trước khi quyết nên quyết định không còn độc lập với CV, **không dùng làm số đo model**. Đo model theo field verification, precision / recall từng lớp (CLAUDE.md). Chưa quyết có chuyển sang trang Admin |
+
+**Phải báo WP5:** dùng `pending` cho khối "việc cần làm"; sau `npm run gen` các trường CCA-8 thành `T | null`, FE bỏ phần tự xử lý null.
+
 ## CITIZEN-ACCEPT-DETECTED — duyệt QR tạo sự cố chờ xác nhận (02/12/2026)
 
 | | |
