@@ -1,5 +1,39 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## ROAD-ILLUMINANCE — ước tính độ rọi trung bình mặt đường, RI-1…RI-12 (01/12/2026)
+
+| | |
+|---|---|
+| **Decision** | Chốt D-1…D-12 của ticket `ROAD-ILLUMINANCE` theo khuyến nghị sau Phase 1. `RI-n` tương ứng với `D-n` |
+| **Decision maker** | **Mỹ (Dylan)**, trực tiếp 01/12/2026 ("Chốt tất cả"). Chạm DB và bề mặt API → `SELF-SIGNED`, là nền tạm cho tới FW kế tiếp |
+| **Date** | 01/12/2026 |
+| **Scope** | Chỉ ghi quyết định. **Chưa có code, migration hay endpoint**; Contract và OpenAPI chưa đổi |
+| **Chưa chốt** | Điều kiện có dữ liệu đoạn thử trước **toàn bộ** Phase 2 vẫn giữ nguyên. Mã lỗi 409 của danh mục mẫu đèn chốt ở Phase 2 |
+
+`Eavg = (Φ × U × K) / (W × d)` **chỉ để tham khảo kỹ thuật**. Không dùng để phân loại cột, tạo sự cố, thay baseline hay kết luận
+đạt chuẩn. **Không đổi D-R31.**
+
+| Mã | Quyết định |
+|---|---|
+| **RI-1** | Trường mới, đều nullable: `pole.mounting_height_m`, `pole.luminaire_offset_m`, `fixture.luminaire_model_id`, `road_segment.road_width_m`, `road_segment.maintenance_factor`, `road_segment.maintenance_factor_basis`. Trả ở danh sách và chi tiết tài sản, không thêm vào properties hay chi tiết cột trên bản đồ. Đổi bộ đèn hoặc cần đèn thì rà lại H và o |
+| **RI-2** | `luminaire_model` là danh mục chung, **không thuộc xã**, bất biến ở cả EF và trigger DB. ID có prefix do DB sinh (`LUM-001`). Khoá duy nhất: hãng + mã mẫu + biến thể + công suất + `source_revision`, sau khi bỏ khoảng trắng thừa và không phân biệt hoa thường. `rated_watt` và `luminous_flux_lm` là của **cả bộ đèn**. Sửa mẫu sai bằng dòng mới có `replaces_model_id` (duy nhất, nullable). Không gán mới hay tính bằng mẫu đã bị thay |
+| **RI-3** | Đường cong U lưu dạng JSONB trong cùng dòng với mẫu đèn. Service kiểm **toàn bộ** đường cong và giới hạn số điểm trước khi ghi. API dùng hai mảng `street_points`, `house_points`, không thêm enum |
+| **RI-4** | Đọc danh mục và kết quả: `ReadNetwork`. Thêm mẫu, kể cả mẫu thay thế: `ManageAssets`. Không ai sửa hay xoá được mẫu đã ghi. Bản web đầu chỉ dành cho Quản lý. **Hệ quả đã chấp nhận:** Quản lý của một xã thay mẫu dùng chung thì xã khác phải trỏ lại bóng mới tính tiếp được |
+| **RI-5** | W và K lưu ở tuyến. Kết quả ghi rõ giả định W và K không đổi trong đoạn. Web nhắc rà lại K khi đổi mẫu đèn |
+| **RI-6** | Đoạn có ít nhất 3 cột; khoảng cách **đo tại chỗ** lệch so với trung bình `≤ 10%`. H và o mỗi loại chênh tối đa 0,2 m giữa các cột, rồi lấy trung bình. Cả hai ngưỡng là **giả định của nhóm, không lấy từ tiêu chuẩn**, cấu hình trong appsettings và phải xem lại sau đoạn thử |
+| **RI-7** | Người dùng nhập đủ `số cột − 1` khoảng cách đo tại chỗ theo thứ tự từ cột đầu tới cột cuối. Server tính d và độ đều từ các số này. Vị trí trong hệ thống dùng để xác định, sắp thứ tự và đếm cột; d theo vị trí **chỉ để đối chiếu**. Bỏ xác nhận "vị trí đã kiểm tra" |
+| **RI-8** | Trước khi tính, kiểm **cả tuyến** bằng truy vấn nội bộ chỉ trả có / không. Cột ngoài phạm vi người gọi hoặc thiếu toạ độ dùng chung lý do `segment_not_eligible`. Đó là lý do duy nhất, không kèm chi tiết. Nguồn của tuyến, mọi cột trong đoạn và bộ đèn của chúng phải giống nhau. **Mức lộ đã chấp nhận:** nếu mọi cột nhìn thấy đều có toạ độ, người gọi có thể suy ra tuyến có cột bị ẩn |
+| **RI-9** | Không lưu góc lắp. Người dùng phải xác nhận góc lắp khớp với đường cong; kết quả ghi góc của đường cong. Đoạn thử có nhiều góc thì thêm trường trước khi dùng rộng hơn |
+| **RI-10** | So `rated_watt` với `lamp_watt × lamp_count`; bản đầu chỉ nhận `lamp_count = 1`. Không khớp thì vẫn cho gán, nhưng không tính. Không tự sửa `lamp_watt` |
+| **RI-11** | `GET /api/v1/assets/segments/{segment_id}/illuminance-estimate` nhận `from_pole_id`, `to_pole_id`, `spacing_m=32.1,32.5,…`, `single_sided=true`, `tilt_matches=true`. Đảo hai đầu thì đảo cả danh sách khoảng cách. Sai tham số hoặc thiếu xác nhận → 400; riêng sai số lượng khoảng cách chỉ báo **sau** kiểm tra RI-8. Tuyến, cột đầu hoặc cột cuối không tồn tại hay ngoài phạm vi → 404. Chưa đủ điều kiện → 200, `computable = false`, `eavg_lux = null` và các mã lý do cố định; không trả U hay d |
+| **RI-12** | Với trường mới trên `PUT`: không gửi = giữ, `null` = xoá. K và căn cứ được kiểm sau khi ghép với giá trị cũ; chỉ xoá một trong hai → 400. Import cột / tuyến: ô trống giữ giá trị cũ. Import bóng dùng `luminaire_model_id`; workbook so khớp mẫu khi ô có giá trị, không sửa bộ đèn đã có. Export → import chỉ cần giữ nguyên dữ liệu với tài sản cùng xã, cùng nguồn và đủ mã tham chiếu |
+
+**Vì sao cần RI-8:** phép kiểm độ đều có thể bỏ sót cột bị ẩn. Mô phỏng ẩn cột xen kẽ trên năm cột của SEG-004 làm d theo vị trí tăng
+từ 32,70 m lên 65,39 m, nhưng độ lệch chỉ là 1,8%. Đây là mô phỏng, vì `luxmap_dev` không có tuyến chứa cột của xã khác. Bằng chứng:
+`.ai/results/ROAD-ILLUMINANCE-p1.md`.
+
+**Cần báo:** WP5 (form, danh mục, Excel, màn tính). WP6 chỉ bị ảnh hưởng nếu muốn hiển thị dữ liệu này. **Chưa báo nhóm.**
+
 ## WO-POLE-REF — mã cột, mã và tên tuyến trên `GET /work-orders/{id}/poles` (01/12/2026)
 
 | | |

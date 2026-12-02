@@ -1,0 +1,5 @@
+Simulated: drop poles the caller cannot see (no inter-commune poles exist in luxmap_dev)
+all poles        : poles=['POLE-0121', 'POLE-0104', 'POLE-0196', 'POLE-0109', 'POLE-0190'] gaps=[33.6, 33.0, 32.7, 31.5] d=32.70 m, max deviation=3.7%
+1 middle hidden  : poles=['POLE-0121', 'POLE-0104', 'POLE-0109', 'POLE-0190'] gaps=[33.6, 65.7, 31.5] d=43.59 m, max deviation=50.7%
+alternate hidden : poles=['POLE-0121', 'POLE-0196', 'POLE-0190'] gaps=[66.6, 64.2] d=65.39 m, max deviation=1.8%
+d overstated x2.00 with alternate poles hidden -> Eavg understated to 50% of its value
