@@ -13,7 +13,6 @@ using LuxMap.Shared.Http;
 using LuxMap.Shared.Serialization;
 using LuxMap.Shared.Storage;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace LuxMap.Modules.Citizen;
 
@@ -37,12 +36,10 @@ public sealed class CitizenReviewService(
     ICurrentActorAccessor actor,
     IAuditTrail audit,
     FaultReportService faults,
-    ICitizenPhotoHinter hinter,
-    CitizenHintBackoff backoff,
+    CitizenPhotoHintService hints,
     IObjectStore store,
     CitizenOptions options,
-    TimeProvider clock,
-    ILogger<CitizenReviewService> log)
+    TimeProvider clock)
 {
     public const int NoteMaxLength = 1000;
 
@@ -287,75 +284,14 @@ public sealed class CitizenReviewService(
             new { report.ReportId, report.PoleId, report.Status, report.FaultId, report.DecidedBy, report.DecidedAt, report.DecisionNote }));
     }
 
-    /// <summary>
-    /// Runs the model on up to <c>Citizen:HintsPerRequest</c> photos of the report that have no hint yet, and keeps what it says with
-    /// one <c>analyzed</c> audit event (actor <c>cv</c>) — a hint is an automated finding (D-R13), never a decision.
-    /// </summary>
-    /// <remarks>
-    /// The model runs with no transaction and no lock held. Only the write locks the photo rows, and writes the photos STILL without a
-    /// hint: two Managers opening the report at once may both run the model, but only one writes and only one event is recorded.
-    /// </remarks>
+    /// <summary>The existing lazy fallback, using the same selection, cooldown and conditional write as the job.</summary>
     private async Task HintPhotosAsync(string reportId, CancellationToken ct)
     {
-        var report = await db.Set<CitizenReport>().AsNoTracking().Where(r => r.ReportId == reportId)
-            .Select(r => new { r.ReportId, r.CommuneId }).SingleOrDefaultAsync(ct);
-        if (report is null) return;
-
-        var todo = await db.Set<CitizenPhoto>().AsNoTracking()
-            .Join(db.Set<CitizenSubmission>(), p => p.SubmissionId, s => s.SubmissionId, (p, s) => new { Photo = p, s.ReportId })
-            .Where(x => x.ReportId == reportId && x.Photo.AiHint == null)
-            .OrderBy(x => x.Photo.ReceivedAt).ThenBy(x => x.Photo.PhotoId.Length).ThenBy(x => x.Photo.PhotoId)
-            .Select(x => new { x.Photo.PhotoId, x.Photo.ObjectKey, x.Photo.ThumbnailKey })
-            .ToListAsync(ct);
-        // A report holds at most a night's photo allowance, so reading every candidate is cheap; the cap is on the model runs.
-        todo = [.. todo.Where(p => !backoff.IsCooling(p.PhotoId)).Take(options.HintsPerRequest)];
-
-        var hints = new Dictionary<string, PhotoHint>(StringComparer.Ordinal);
-        foreach (var photo in todo)
-        {
-            await using var original = new MemoryStream();
-            await using var thumbnail = new MemoryStream();
-            try
-            {
-                await using (var stored = await store.OpenAsync(StorageBucket.Citizen, photo.ObjectKey, ct)) await stored.CopyToAsync(original, ct);
-                await using (var stored = await store.OpenAsync(StorageBucket.Citizen, photo.ThumbnailKey, ct)) await stored.CopyToAsync(thumbnail, ct);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                // A missing object or an unreachable store: no hint this time. The report still opens; the photo endpoint reports it.
-                log.LogWarning(error, "Citizen photo {PhotoId} could not be read for an AI hint", photo.PhotoId);
-                backoff.Failed(photo.PhotoId);
-                continue;
-            }
-
-            if (await hinter.HintAsync(original, thumbnail, ct) is { } hint) hints[photo.PhotoId] = hint;
-            else backoff.Failed(photo.PhotoId);
-        }
-
-        if (hints.Count == 0) return;
-
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var ids = hints.Keys.ToArray();
-        await db.Database.ExecuteSqlRawAsync("SELECT 1 FROM citizen_photo WHERE photo_id = ANY({0}) ORDER BY photo_id FOR UPDATE", [ids], ct);
-        var rows = await db.Set<CitizenPhoto>().Where(p => ids.Contains(p.PhotoId) && p.AiHint == null).ToListAsync(ct);
-        if (rows.Count == 0) return; // another opening wrote them first
-
+        var todo = await hints.SelectAsync(CitizenPhotoHintService.Candidates(db, pendingOnly: false)
+            .Where(p => p.ReportId == reportId), options.HintsPerRequest, ct);
         var now = UtcMicrosecondClock.UtcNow(clock);
-        foreach (var row in rows)
-        {
-            var hint = hints[row.PhotoId];
-            row.AiHint = hint.Label;
-            row.AiConfidence = hint.Label == CitizenPhotoHint.Inconclusive ? null : hint.Confidence;
-            row.AiArtifactVersion = hint.ArtifactVersion;
-            row.AiCheckedAt = now;
-        }
-
-        audit.Record(new(now, AuditActorKind.Cv, null, null, report.CommuneId, AuditEntityType.CitizenReport, report.ReportId,
-            AuditAction.Analyzed, null,
-            new { photos = rows.Select(r => new { r.PhotoId, r.AiHint, r.AiConfidence, r.AiArtifactVersion }).ToArray() }));
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        db.ChangeTracker.Clear();
+        foreach (var photo in todo)
+            await hints.ProcessAsync(db, audit, photo, pendingOnly: false, now, ct);
     }
 
     private async Task<CitizenReportDetail> ReadDetailAsync(string id, bool canReview, CancellationToken ct)

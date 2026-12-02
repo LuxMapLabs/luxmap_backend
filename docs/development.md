@@ -812,6 +812,8 @@ Cấu hình (mặc định trong code, đổi qua appsettings / biến môi trư
 | `Citizen:FarFromPoleMeters` | 200 | Vị trí người gửi xa cột hơn ⇒ gắn cờ (không từ chối) |
 | `Citizen:DaylightMeanLuma` | 0.45 | P2c: thumbnail sáng trung bình hơn mức này ⇒ coi như ảnh ban ngày, gợi ý AI `inconclusive`. Đổi giá trị = đổi `artifact_version` của gợi ý |
 | `Citizen:HintsPerRequest` | 6 | P2c: số ảnh model xem mỗi lượt Quản lý mở một báo cáo; phần còn lại có gợi ý ở lượt mở sau |
+| `Citizen:HintJobPhotosPerRun` | 6 (1–50) | CCA-1: số ảnh tối đa thử phân tích mỗi lượt job, bỏ ảnh đang cooldown trước khi đếm |
+| `Citizen:HintJobBudgetSeconds` | 20 (1–300) | CCA-1: ngân sách huỷ cho discovery, object, model và DB; không phải lease |
 
 Ảnh lưu ở bucket `luxmap-citizen` (sidecar `minio-mc` tạo) **đã bỏ EXIF/XMP/IPTC/ICC** — ngoại lệ của BE-11 quy tắc 4, cùng với avatar.
 
@@ -819,6 +821,13 @@ Cấu hình (mặc định trong code, đổi qua appsettings / biến môi trư
 `…/photos/{photo_id}/thumbnail|original`, và `accept` / `merge` / `reject` (mỗi quyết định gửi kèm `submission_count` đã xem). Chấp nhận
 tạo sự cố `field_report` `confirmed`. Gợi ý AI dùng model YOLO của AI-1 (`Ai:ModelPath`); không có model thì báo cáo vẫn mở được, chỉ không
 có gợi ý. Drift PC-1…PC-10.
+
+**CCA-1…CCA-6:** job `citizen_photo_hint` chạy trên runner BE-26, một phút sau lượt thành công, tự tìm ảnh chưa có hint của
+báo cáo pending ở mọi xã. Bật / tắt cùng `Jobs:Enabled`; trạng thái hiện trong `/admin/system/status`. Lần mở chi tiết vẫn chạy
+cùng service làm dự phòng. Object / model lỗi giữ null, log cảnh báo, cooldown 10 phút trong bộ nhớ; hết ngân sách không tính là
+job lỗi. `inconclusive` chỉ là kết quả phân tích thành công. ST-14 đọc hint đã lưu, không tự chạy model; báo cáo chưa ai mở có thể
+đã được phân tích. Không đổi luật model / `artifact_version` hay tự quyết báo cáo. Cần đo thời gian khởi tạo model và độ trễ IoT
+trên VPS sau deploy (token không ngắt được khởi tạo đồng bộ).
 
 ### Avatar tài khoản (ACCT-5, SELF-SIGNED 09/11/2026)
 

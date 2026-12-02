@@ -154,7 +154,7 @@ public sealed class CitizenPhoto : IAudited
 
     public DateTime ReceivedAt { get; set; }
 
-    // P2c (D-9): the model's hint, computed the first time a Manager opens the report. All four set together, or none.
+    // P2c (D-9): the model's hint, computed by the scheduled job or the Manager's detail fallback. All four set together, or none.
 
     public CitizenPhotoHint? AiHint { get; set; }
 

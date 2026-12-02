@@ -1,4 +1,5 @@
 using LuxMap.Modules.Assets;
+using LuxMap.Persistence.Jobs;
 using LuxMap.Shared.Modularity;
 using LuxMap.Shared.Storage;
 using Microsoft.Extensions.Configuration;
@@ -28,6 +29,8 @@ public sealed class CitizenModule : ILuxMapModule
         services.AddScoped<CitizenReviewService>();
         services.AddSingleton<ICitizenPhotoHinter, YoloCitizenPhotoHinter>();
         services.AddSingleton<CitizenHintBackoff>();
+        services.AddSingleton<CitizenPhotoHintService>();
+        services.AddSingleton<IScheduledJob, CitizenPhotoHintJob>();
 
         // BE-35 — what this table holds in the store, for the storage totals and the orphan check.
         services.AddSingleton(StoredObjectColumn.Original(StorageBucket.Citizen, "citizen_photo"));
