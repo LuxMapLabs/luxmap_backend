@@ -67,7 +67,8 @@ public sealed class CitizenReportsController(
         => File(await service.OpenPhotoAsync(reportId, photoId, thumbnail: false, ct), "image/jpeg");
 
     /// <summary>
-    /// A new <c>field_report</c> fault, confirmed by the caller. 409 <c>CITIZEN_REPORT_NOT_ACCEPTABLE</c> when no send says the lamp
+    /// A new <c>detected</c>, <c>field_report</c> fault awaiting inspection verification or Manager PATCH confirmation (CAD-1).
+    /// 409 <c>CITIZEN_REPORT_NOT_ACCEPTABLE</c> when no send says the lamp
     /// is out or dim; 409 <c>OPEN_FAULT_EXISTS</c> when the pole already has an open fault of that type (merge instead).
     /// </summary>
     [HttpPost("{reportId}/accept")]

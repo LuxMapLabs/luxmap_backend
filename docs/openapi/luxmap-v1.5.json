@@ -7713,7 +7713,7 @@
         "tags": [
           "CitizenReports"
         ],
-        "summary": "[Web] [TẠM — CITIZEN-QR] Thành sự cố field_report mới, confirmed bởi Quản lý; loại phải khớp loại dân báo; 409 nếu cột đã có sự cố mở cùng loại",
+        "summary": "[Web] [TẠM — CITIZEN-QR, CAD-1] Thành sự cố field_report mới ở detected; chờ nghiệm thu kiểm tra hoặc Quản lý PATCH confirm; loại phải khớp loại dân báo; 409 nếu cột đã có sự cố mở cùng loại",
         "parameters": [
           {
             "name": "reportId",

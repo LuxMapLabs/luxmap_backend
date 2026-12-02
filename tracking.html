@@ -40,6 +40,28 @@
 <body>
 <div class="wrap">
 
+  <div class="card" id="citizen-accept-detected">
+    <strong>CITIZEN-ACCEPT-DETECTED — duyệt QR tạo sự cố chờ kiểm tra · 02/12/2026</strong>
+    <p><span class="tag t-next">Đã hiện thực · chờ kiểm tích hợp / phá thử ngoài sandbox</span>
+    Nhánh <code>feat/CITIZEN-ACCEPT-DETECTED</code>: accept tạo <code>field_report</code> / <code>detected</code>,
+    người / giờ xác nhận null; audit <code>created</code> bỏ khoá <code>confirmed_by</code>. Dùng inspection → kỹ sư báo
+    <code>fault_present</code> → Quản lý verify hoặc PATCH confirm; repair chờ xác nhận.
+    <code>fault_absent</code> giữ detected, nhả liên kết và cần reject tay. Fault confirmed cũ giữ nguyên.
+    Drift CAD-1…CAD-4 (Mỹ, SELF-SIGNED), thay D-18; không migration / field / enum / capability mới.</p>
+    <p>Files: <code>FaultReportService.cs</code>, <code>Citizen{ReviewService,ReportsController}.cs</code>,
+    <code>CitizenReview{,Lifecycle}Tests.cs</code>, <code>docs/contract-drift.md</code>, <code>docs/state-machines.md</code>,
+    <code>docs/agents/traps/{citizen,faults-workorders}.md</code>, <code>docs/openapi/tools/gen_consolidated_spec.py</code>,
+    <code>docs/openapi/luxmap-v1.5.json</code>.
+    Đã viết kiểm accept / audit / allowed_actions, inspection present / absent, bundle (cả cột chưa tuyến),
+    reject / confirm tay, trùng → merge, danh sách / bản đồ / thống kê và thông báo.
+    Build offline <code>dotnet build --disable-build-servers --no-restore -m:1</code> thành công: 0 cảnh báo, 0 lỗi, mã thoát 0.
+    Generator Python offline đổi đúng summary accept; Redocly cache kiểm spec mã thoát 0, 10 cảnh báo ở phần không đổi.</p>
+    <p class="muted"><b>Còn:</b> sandbox không có Docker nên chưa chạy <code>LuxMap.Api.Tests</code>, vòng HTTP / DB và phá thử;
+    Mỹ chạy ngoài sandbox. Xuất Swagger thô bị treo đã ngắt, giữ <code>luxmap-v1.json</code> hiện có; lệnh chạy lại trong báo cáo.
+    Báo WP5 / WP6 theo CAD-1…CAD-4; chưa commit / push theo yêu cầu.
+    <a href=".ai/results/CITIZEN-ACCEPT-DETECTED.md">Kết quả và giới hạn kiểm</a>.</p>
+  </div>
+
   <div class="card" id="citizen-cv-auto-a">
     <strong>CITIZEN-CV-AUTO A — CV tự gắn gợi ý cho ảnh QR · 02/12/2026</strong>
     <p><span class="tag t-next">Đã hiện thực và kiểm · chưa push / PR / deploy</span>

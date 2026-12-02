@@ -453,7 +453,7 @@ SUMMARY[("get", "/api/v1/citizen-reports/{reportId}/photos/{photoId}/thumbnail")
 SUMMARY[("get", "/api/v1/citizen-reports/{reportId}/photos/{photoId}/original")] = (
     "[TẠM — CITIZEN-QR] Ảnh của báo cáo (JPEG đã bỏ EXIF/GPS lúc nhận, chỉ Quản lý)")
 SUMMARY[("post", "/api/v1/citizen-reports/{reportId}/accept")] = (
-    "[TẠM — CITIZEN-QR] Thành sự cố field_report mới, confirmed bởi Quản lý; loại phải khớp loại dân báo; 409 nếu cột đã có sự cố mở cùng loại")
+    "[TẠM — CITIZEN-QR, CAD-1] Thành sự cố field_report mới ở detected; chờ nghiệm thu kiểm tra hoặc Quản lý PATCH confirm; loại phải khớp loại dân báo; 409 nếu cột đã có sự cố mở cùng loại")
 SUMMARY[("post", "/api/v1/citizen-reports/{reportId}/merge")] = "[TẠM — CITIZEN-QR] Gắn vào sự cố đang mở của cùng cột; sự cố không đổi"
 SUMMARY[("post", "/api/v1/citizen-reports/{reportId}/reject")] = "[TẠM — CITIZEN-QR] Bác bỏ, bắt buộc lý do"
 SUMMARY[("get", "/api/v1/statistics/warranty")] = (

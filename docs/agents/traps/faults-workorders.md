@@ -152,6 +152,12 @@ trong cùng `verify`, cùng audit. Đây là ngoại lệ thứ hai của "chỉ
 biết: sự cố `confirmed` có thể có `confirmed_by` là người nghiệm thu một phiếu, không phải người gọi
 `PATCH /faults`.
 
+**QR được duyệt vẫn chờ xác nhận** (CAD-1…CAD-4, Mỹ 02/12/2026, SELF-SIGNED, thay D-18): accept tạo `field_report` / `detected`,
+không ghi người / giờ xác nhận; repair chưa nhận được. Inspection nhận mọi sự cố mở, nhưng đề xuất inspection chỉ cho detected,
+không lọc nguồn CV. Kỹ sư complete `fault_present` chưa đổi fault; Quản lý verify mới xác nhận, `confirmed_by` là người verify.
+`fault_absent` chỉ tự reject nguồn IoT: với QR `field_report` giữ detected, nhả liên kết rồi Quản lý PATCH rejected thủ công.
+Quản lý có thể PATCH confirmed trực tiếp; giữ nguyên fault confirmed cũ, không thêm đường kỹ sư tự confirm hay tự reject QR.
+
 **Khảo sát → kiểm tra (WO-SURVEY-CHAIN, drift WSC-1…WSC-6).** Phiếu khảo sát **không bao giờ** có `work_order_fault`: tập
 mang sang tính lúc gọi `follow-up`, qua port **`ISurveyFindingLookup`** (Survey hiện thực — Survey tham chiếu WorkOrders, không
 ngược lại). Gộp history sweep đã duyệt và ảnh/clip confirm **của phiếu** theo thời gian quan sát rồi mới xét `out`/`dim`
