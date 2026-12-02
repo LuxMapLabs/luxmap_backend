@@ -56,7 +56,7 @@ public sealed class ReportFaultRequest
 }
 
 /// <summary>
-/// A fault a Manager has already reviewed before it exists — CITIZEN-QR P2c (D-5, D-18): a citizen report accepted from the queue.
+/// A citizen report accepted from the queue by a Manager — CITIZEN-QR P2c (D-5), CAD-1: still awaiting fault confirmation.
 /// </summary>
 /// <param name="Origin">What it came from, for the audit trail (e.g. <c>citizen_report:CRP-0001</c>). Never the citizen's text.</param>
 /// <param name="Note">What was reported, written by the server — the observation, like <c>note</c> of a field report.</param>
@@ -85,7 +85,7 @@ public sealed record ReportLocation(double? Lat, double? Lng);
 /// </para>
 /// </remarks>
 public sealed class FaultReportService(
-    LuxMapDbContext db, ICurrentActorAccessor actor, IAuditTrail audit, FaultQueryService query, FaultTransitions transitions,
+    LuxMapDbContext db, ICurrentActorAccessor actor, IAuditTrail audit, FaultQueryService query,
     TimeProvider clock)
 {
     /// <summary>A phone clock a little ahead of the server is normal; more than this is a wrong clock.</summary>
@@ -187,13 +187,13 @@ public sealed class FaultReportService(
     }
 
     /// <summary>
-    /// Stages a <c>field_report</c> fault that the calling Manager reviewed as it was made (CITIZEN-QR P2c, D-18): created and
-    /// <c>confirmed</c> by them, with its one <c>created</c> audit event. NOT saved — the caller saves, inside its own transaction.
+    /// Stages a <c>detected</c>, <c>field_report</c> fault from an accepted citizen report (CAD-1), with its one <c>created</c>
+    /// audit event. NOT saved — the caller saves, inside its own transaction.
     /// </summary>
     /// <remarks>
     /// Kept here so every fault is still built in Faults. The pole is read through the commune filter (404 outside scope); commune,
-    /// segment and <c>data_source</c> are the pole's (BE-18 rule 2, drift BE-41). The confirmation goes through
-    /// <see cref="FaultTransitions.Apply"/>, so <c>confirmed_by / confirmed_at</c> follow the one rule. No client key, no notice:
+    /// segment and <c>data_source</c> are the pole's (BE-18 rule 2, drift BE-41). Confirmation waits for inspection verification
+    /// or a Manager's PATCH; <c>confirmed_by / confirmed_at</c> stay null. No client key, no notice:
     /// the decision is the Manager's own, and the caller guards against a second decision.
     /// </remarks>
     public async Task<Fault> StageReviewedReportAsync(ReviewedReport report, DateTime now, CancellationToken ct)
@@ -214,11 +214,10 @@ public sealed class FaultReportService(
             SourceChannel = SourceChannel.FieldReport, DataSource = pole.DataSource, DetectedAt = report.DetectedAt,
             Note = report.Note, ReviewNote = report.ReviewNote, ReportedBy = ActorId, CreatedAt = now, UpdatedAt = now,
         };
-        transitions.Apply(fault, FaultStatus.Confirmed, now, ActorId);
         db.Add(fault);
         audit.Record(new(now, AuditActorKind.User, ActorId, actor.Role, fault.CommuneId, AuditEntityType.Fault, fault.FaultId,
             AuditAction.Created, null, new { fault.FaultId, fault.PoleId, fault.FaultType, fault.FaultStatus, fault.Severity,
-                fault.SourceChannel, fault.DataSource, fault.DetectedAt, fault.Note, fault.ReviewNote, fault.ConfirmedBy,
+                fault.SourceChannel, fault.DataSource, fault.DetectedAt, fault.Note, fault.ReviewNote,
                 origin = report.Origin }));
         return fault;
     }

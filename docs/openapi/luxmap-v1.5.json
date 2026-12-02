@@ -7713,7 +7713,7 @@
         "tags": [
           "CitizenReports"
         ],
-        "summary": "[Web] [TẠM — CITIZEN-QR] Thành sự cố field_report mới, confirmed bởi Quản lý; loại phải khớp loại dân báo; 409 nếu cột đã có sự cố mở cùng loại",
+        "summary": "[Web] [TẠM — CITIZEN-QR, CAD-1] Thành sự cố field_report mới ở detected; chờ nghiệm thu kiểm tra hoặc Quản lý PATCH confirm; loại phải khớp loại dân báo; 409 nếu cột đã có sự cố mở cùng loại",
         "parameters": [
           {
             "name": "reportId",
@@ -23897,10 +23897,22 @@
             "nullable": true
           },
           "fault_type": {
-            "$ref": "#/components/schemas/FaultType"
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FaultType"
+              }
+            ],
+            "nullable": true
           },
           "severity": {
-            "$ref": "#/components/schemas/Severity"
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              }
+            ],
+            "nullable": true
           },
           "note": {
             "type": "string",
@@ -25198,7 +25210,13 @@
             "type": "string"
           },
           "ai_hint": {
-            "$ref": "#/components/schemas/CitizenPhotoAiHint"
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CitizenPhotoAiHint"
+              }
+            ],
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -25498,7 +25516,13 @@
             "nullable": true
           },
           "location": {
-            "$ref": "#/components/schemas/ReportPoint"
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportPoint"
+              }
+            ],
+            "nullable": true
           },
           "fixture_status": {
             "$ref": "#/components/schemas/FixtureStatus"
@@ -25642,6 +25666,23 @@
         },
         "additionalProperties": false
       },
+      "CitizenScreeningPending": {
+        "required": [
+          "by_verdict",
+          "contradicted"
+        ],
+        "type": "object",
+        "properties": {
+          "by_verdict": {
+            "$ref": "#/components/schemas/CitizenScreeningVerdictCounts"
+          },
+          "contradicted": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "CitizenScreeningPole": {
         "required": [
           "contradicted",
@@ -25691,6 +25732,7 @@
           "contradicted",
           "data_source",
           "far_from_pole",
+          "pending",
           "reports",
           "submissions",
           "top_poles"
@@ -25717,6 +25759,9 @@
           },
           "by_verdict": {
             "$ref": "#/components/schemas/CitizenScreeningVerdictCounts"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/CitizenScreeningPending"
           },
           "by_claim": {
             "type": "array",
@@ -25892,7 +25937,13 @@
             "type": "boolean"
           },
           "photos_dropped": {
-            "$ref": "#/components/schemas/PhotosDroppedReason"
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhotosDroppedReason"
+              }
+            ],
+            "nullable": true
           },
           "received_at": {
             "type": "string",

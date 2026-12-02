@@ -69,8 +69,12 @@ Tra cứu tách từ `CLAUDE.md` (20/10/2026). Đọc trước khi mã QR, endpo
 - **`submission_count` là phiên bản của báo cáo** vì lượt gửi **chỉ được thêm**. Tính năng nào xoá / gộp lượt gửi sau này phải thay bằng
   dấu phiên bản thật, nếu không 409 `CITIZEN_REPORT_CHANGED` sẽ để lọt quyết định trên nội dung chưa đọc.
 - **Citizen không bao giờ `new Fault`.** Chấp nhận đi qua `FaultReportService.StageReviewedReportAsync` (Faults): đọc cột qua filter, lấy
-  xã / tuyến / `data_source` của cột, xác nhận qua `FaultTransitions.Apply`, stage đúng một audit `created` — **không** save. Người gọi
+  xã / tuyến / `data_source` của cột, tạo **`detected`** (CAD-1 thay D-18), stage đúng một audit `created` **không có `confirmed_by`** — **không** save. Người gọi
   save trong transaction của mình rồi mới đổi báo cáo (save thứ hai, audit `accepted`).
+- **Accept không phải confirm** (CAD-1…CAD-4, Mỹ 02/12/2026, SELF-SIGNED): `reported_by` là Quản lý duyệt,
+  `confirmed_by` / `confirmed_at` null. Dùng inspection → kỹ sư complete `fault_present` → Quản lý verify, hoặc Quản lý PATCH confirm.
+  Repair chờ xác nhận; `fault_absent` ở inspection giữ `field_report` detected và nhả liên kết, Quản lý reject tay.
+  Fault confirmed cũ giữ nguyên; detected vẫn chặn accept trùng và nhận merge. Không sửa FSM / capability hay công bố trạng thái cột ở accept.
 - 🔴 **`CitizenPhoto` là `IAudited` từ P2c** (gợi ý AI là phát hiện tự động, D-R13). Mọi đường ghi ảnh phải có đúng một audit trong cùng
   `SaveChanges`: lượt gửi công khai (`submitted`, actor `public`) và gợi ý (`analyzed`, actor `cv`, entity `citizen_report`).
 - **Không inject `YoloModel` vào service trên đường request.** Constructor của nó ném khi thiếu file model ⇒ DI làm cả màn chi tiết 500.

@@ -248,7 +248,7 @@ stateDiagram-v2
         Further sends for the same pole, same night,
         are merged into the pending report
     end note
-    pending --> accepted : Manager accept → creates a NEW fault at confirmed
+    pending --> accepted : Manager accept → creates a NEW fault at detected (CAD-1)
     pending --> merged : Manager merges into an OPEN fault on the same pole
     pending --> rejected : Manager reject (with a reason)
     accepted --> [*]
@@ -259,11 +259,14 @@ stateDiagram-v2
 | State | Means | Example — why a record ends up here |
 |---|---|---|
 | `pending` | Sent by a resident, waiting for a Manager | A resident scans the QR on a dark pole and sends a photo |
-| `accepted` | Real, and new | No open fault on that pole yet → a new `confirmed` fault |
+| `accepted` | Accepted for investigation, and new | No open fault on that pole yet → a new `detected` fault awaiting confirmation (CAD-1) |
 | `merged` | Real, but already known | The night sweep already raised a fault on that pole; the report is attached to it |
 | `rejected` | Not a fault | A daytime photo of a lamp that is simply off by day; a prank; a photo of a different pole |
 
 - A citizen report **never** becomes a fault by itself — it always goes through a Manager (D-R1).
+- CAD-1 replaces D-18: confirmation waits for Manager inspection verification (`fault_present`) or Manager PATCH confirm.
+  Repair waits for confirmation. Inspection `fault_absent` on `field_report` releases the link but leaves the fault detected;
+  a Manager must reject it manually. Existing confirmed QR faults keep their state.
 - Each decision carries the `submission_count` that was read; a new send in between → 409 `CITIZEN_REPORT_CHANGED`.
   Decided **once**: a second decision → 409 `CITIZEN_REPORT_ALREADY_DECIDED`.
 - `accept` creates `lamp_out` / `lamp_dim` only when the report has a send of that type (409

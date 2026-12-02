@@ -114,7 +114,7 @@ public sealed class CitizenReviewService(
     }
 
     /// <summary>
-    /// Turns the report into a new <c>field_report</c> fault, <c>confirmed</c> by this Manager (D-18). The type must be backed by what a
+    /// Turns the report into a new <c>detected</c>, <c>field_report</c> fault awaiting confirmation (CAD-1). The type must be backed by what a
     /// citizen said (D-17: out → <c>lamp_out</c>, dim → <c>lamp_dim</c>), and not already open on the pole — merge into that one instead.
     /// </summary>
     /// <remarks>

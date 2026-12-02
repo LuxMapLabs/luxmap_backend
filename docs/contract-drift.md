@@ -1,5 +1,44 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## CITIZEN-FE-ASKS — số liệu chờ duyệt và kiểu nullable cho FE (02/12/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Tin nhắn FE sau khi merge PR web #188 (dashboard Quản lý bỏ thẻ "mức khớp", đổi chữ "spam") |
+| **Decision maker** | **Mỹ (Dylan), 02/12/2026** |
+| **Chạm API** | Cộng thêm một khối vào ST-14; đổi mô tả spec (kiểu sinh) cho vài trường Citizen. Dây JSON không đổi giá trị, không enum mới, không capability mới |
+| **Nền** | **SELF-SIGNED**, nền tạm tới FW kế tiếp |
+
+| Mã | Quyết định |
+|---|---|
+| CCA-7 | `GET /api/v1/statistics/citizen-screening`: mỗi khối `data_source` thêm **`pending{by_verdict{cv_off,cv_on,inconclusive,not_analyzed,no_photo}, contradicted}`** — cùng định nghĩa với `by_verdict` / `contradicted` nhưng **chỉ báo cáo còn `pending`** (cộng = `by_status.pending`). `by_verdict`, `contradicted`, `agreement`, `by_claim`, `by_night`, `top_poles` giữ nguyên, vẫn tính mọi trạng thái. Lý do: báo cáo đã từ chối vẫn nằm trong thẻ CV nên Quản lý tưởng còn việc. Chưa có `by_claim` theo pending: FE chưa cần |
+| CCA-8 | Spec đánh dấu nullable cho trường `$ref` có thể null **của module Citizen** bằng `{type, allOf:[$ref], nullable:true}` (`NullableReferenceSchemaFilter`): `CitizenPhotoItem.ai_hint`, `CitizenSubmissionItem.photos_dropped`, `CitizenReportPole.location`, `AcceptCitizenReportRequest.fault_type` / `severity`. `required` giữ nguyên (khoá luôn có, giá trị có thể null). **Giới hạn ở Citizen có chủ ý:** cùng quy tắc sẽ đổi ~100 trường ở mọi module và đổi kiểu FE / mobile sinh ra; mở rộng là quyết định của WP5 / WP6, không phải hệ quả phụ |
+| CCA-9 | Field `agreement` của ST-14 **giữ** trong API dù FE đã bỏ khỏi dashboard: Quản lý thấy gợi ý CV trước khi quyết nên quyết định không còn độc lập với CV, **không dùng làm số đo model**. Đo model theo field verification, precision / recall từng lớp (CLAUDE.md). Chưa quyết có chuyển sang trang Admin |
+
+**Phải báo WP5:** dùng `pending` cho khối "việc cần làm"; sau `npm run gen` các trường CCA-8 thành `T | null`, FE bỏ phần tự xử lý null.
+
+## CITIZEN-ACCEPT-DETECTED — duyệt QR tạo sự cố chờ xác nhận (02/12/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Ticket `CITIZEN-ACCEPT-DETECTED`; ảnh người dân chưa đủ tin để xác nhận sự cố ngay |
+| **Decision maker** | **Mỹ (Dylan), 02/12/2026** |
+| **Chạm API** | Đổi hành vi `POST /citizen-reports/{id}/accept`: sự cố mới là `detected`; không đổi field, enum hay capability |
+| **Nền** | **SELF-SIGNED**, nền tạm tới FW kế tiếp; **D-18 (12/10/2026) → superseded by CAD-1**, thay phần xác nhận ngay của CQ-3 / PC-6 |
+
+| Mã | Quyết định |
+|---|---|
+| CAD-1 | Quản lý accept chỉ sàng lọc báo cáo QR: tạo `field_report` ở **`detected`**, `reported_by` là Quản lý duyệt; `confirmed_by` / `confirmed_at` **null** tới lúc xác nhận. Giữ dữ liệu cột, thời điểm lượt gửi sớm nhất, liên kết `report_id → fault_id`, khoá và kiểm trùng của PC-6. Mỗi save đúng một audit: fault `created` **không có khoá `confirmed_by`**, report `accepted` ở save kế tiếp, cùng transaction. Không thêm thông báo khi accept |
+| CAD-2 | Dùng luồng kiểm tra FR-2a sẵn có: tạo / giao phiếu inspection → kỹ sư start / complete với `fault_present` → **Quản lý verify** mới chuyển `detected → confirmed`; `confirmed_by` là **Quản lý nghiệm thu**, không mặc định người accept. Inspection nhận mọi sự cố mở; đề xuất lịch / auto-dispatch chỉ đề xuất inspection cho `detected`, không đòi nguồn CV. Kỹ sư không tự confirm |
+| CAD-3 | `fault_absent` trên sự cố **`field_report`** khi verify inspection **giữ `detected`**, giải phóng liên kết phiếu; Quản lý cần **PATCH `rejected` thủ công** (hoặc tổ chức kiểm tra lại). Không tự reject nguồn không phải IoT. Quản lý vẫn có thể PATCH confirm / reject trực tiếp với `ReviewFaults`; repair phải chờ sự cố được confirmed |
+| CAD-4 | Không migration / sửa dữ liệu cũ: sự cố QR đã `confirmed` giữ nguyên. `detected` vẫn là sự cố mở cho danh sách, bản đồ, sync và kiểm trùng; QR thứ hai cùng cột + loại → 409 `OPEN_FAULT_EXISTS`, có thể merge vào sự cố detected mà không đổi nó. Accept / verify inspection không công bố trạng thái đèn; thống kê QR vẫn đếm quyết định sàng lọc, không phải kết quả xác nhận cuối cùng |
+
+**Rollback:** trả ứng dụng về hành vi xác nhận ngay của D-18 cho lượt accept mới; giữ dữ liệu và audit đã ghi, không hồi tố.
+
+**Phải báo WP5 / WP6:** accepted QR fault là **`detected`**; **repair phải chờ inspection verify hoặc Manager PATCH confirm**.
+`fault_absent` trên fault `field_report` **vẫn detected, cần reject tay**; **fault confirmed cũ không đổi**.
+Chưa báo; ticket này không sửa web / mobile và không gộp CITIZEN-CV-AUTO bước C.
+
 ## CITIZEN-CV-AUTO A — gợi ý ảnh QR tự chạy trong nền (02/12/2026)
 
 | | |
@@ -2206,7 +2245,8 @@ Người quyết: **Mỹ** chọn hướng (giữ endpoint có đăng nhập, mo
 
 - CQ-2 / CQ-6: mỗi lượt gửi là một hàng `citizen_submission`; `citizen_report` là mục hàng chờ gom các lượt cùng cột trong một đêm
   (`NightOf`). Không lượt nào mất nội dung / ảnh khi gộp. Gửi lại đúng khoá + đúng nội dung → kết quả cũ; khoá trùng khác mã / nội dung → 409.
-- CQ-3: Quản lý nhận báo cáo → sự cố `field_report`, **`confirmed` ngay** (D-18), `reported_by` = Quản lý duyệt. Chỉ hai loại: đèn tắt →
+- CQ-3: quyết định lịch sử D-18 (12/10): Quản lý nhận báo cáo → sự cố `field_report`, **`confirmed` ngay**;
+  **đã bị CAD-1 thay ngày 02/12/2026**: mới accept là `detected`, chờ xác nhận. `reported_by` = Quản lý duyệt. Chỉ hai loại: đèn tắt →
   `lamp_out`, đèn mờ / chập chờn → `lamp_dim`; "cột hỏng / khác" chỉ bác bỏ hoặc mở phiếu kiểm tra (D-17).
 - CQ-4 / CQ-7: decode chỉ sau `Identify` + giới hạn pixel; hạn mức theo IP cho cả GET lẫn POST; quá hạn mức theo mã thì nhận chữ, bỏ ảnh;
   ngân sách byte ảnh theo ngày. **Bật endpoint công khai chỉ sau khi cấu hình forwarded headers.**
@@ -2265,7 +2305,7 @@ Người quyết: **Mỹ** chọn hướng (giữ endpoint có đăng nhập, mo
 | PC-3 | `GET /api/v1/citizen-reports/{report_id}` → item + `pole {pole_id, segment_id, location{lat,lng}, fixture_status, last_seen_at}` + `open_faults[] {fault_id, fault_type (hiệu lực), fault_status, severity, source_channel, detected_at}` + `submissions[]` (cũ → mới: `submission_id, kind, description, far_from_pole, photos_dropped, received_at, photo_count, photos[]`) + `allowed_actions[]` (`accept \| merge \| reject` — chỉ thao tác người gọi bấm được **lúc này**, không bao giờ một thao tác chắc chắn 409) + `acceptable_fault_types[]` (loại `accept` sẽ nhận: có lượt gửi chứng **và** cột chưa có sự cố mở cùng loại). **Không bao giờ** trả toạ độ người gửi, `client_op_id`, mã QR hay object key |
 | PC-4 | `photos[]` (mỗi ảnh `photo_id, position, thumbnail_url, original_url, ai_hint`) **chỉ có** cho người có `review_citizen_reports`; người khác thấy `photo_count` nhưng `photos = []` — không liệt kê link mở ra 403. Ảnh: `GET …/{report_id}/photos/{photo_id}/thumbnail\|original` → JPEG (proxy, BE-11 quy tắc 1), ảnh phải thuộc đúng báo cáo; response `Cache-Control: no-store` |
 | PC-5 | Mọi quyết định gửi kèm **`submission_count`** (bắt buộc) — số lượt gửi người duyệt đã xem; khác số thật → 409 **`CITIZEN_REPORT_CHANGED`** (`details.submission_count` là số mới), tải lại rồi quyết. Báo cáo đã quyết → 409 **`CITIZEN_REPORT_ALREADY_DECIDED`**. Mã lỗi mới: `CITIZEN_REPORT_NOT_FOUND`, `CITIZEN_PHOTO_NOT_FOUND`, `CITIZEN_REPORT_CHANGED`, `CITIZEN_REPORT_ALREADY_DECIDED`, `CITIZEN_REPORT_NOT_ACCEPTABLE`, `OPEN_FAULT_EXISTS`, `FAULT_NOT_MERGEABLE` |
-| PC-6 | `POST …/accept {submission_count, fault_type, severity?, note?}` → 200 chi tiết: **sự cố mới** `source_channel = field_report`, `fault_status = confirmed` (D-18), `reported_by` = `confirmed_by` = Quản lý, `data_source` của cột, `detected_at` = lượt gửi **nhận sớm nhất**, `note` do server viết (nêu `report_id` + loại dân báo), ghi chú của Quản lý vào `review_note`. `fault_type` phải được một lượt gửi chứng: `lamp_out` ⇐ dân báo "đèn tắt", `lamp_dim` ⇐ "đèn mờ" (D-17) — không thì 409 `CITIZEN_REPORT_NOT_ACCEPTABLE`. Cột đã có sự cố **mở** cùng loại hiệu lực → 409 `OPEN_FAULT_EXISTS` (`details.fault_ids`) — gộp thay vì tạo trùng. Kiểm "đã có" tại lúc chấp nhận, **không** phải bất biến toàn hệ thống |
+| PC-6 | `POST …/accept {submission_count, fault_type, severity?, note?}` → 200 chi tiết: **sự cố mới** `source_channel = field_report`. **Lịch sử D-18:** `fault_status = confirmed`, `reported_by` = `confirmed_by` = Quản lý; **CAD-1 (02/12/2026) thay phần này:** `fault_status = detected`, `reported_by` = Quản lý, `confirmed_by` / `confirmed_at` null, chờ xác nhận. Giữ `data_source` của cột, `detected_at` = lượt gửi **nhận sớm nhất**, `note` do server viết (nêu `report_id` + loại dân báo), ghi chú của Quản lý vào `review_note`. `fault_type` phải được một lượt gửi chứng: `lamp_out` ⇐ dân báo "đèn tắt", `lamp_dim` ⇐ "đèn mờ" (D-17) — không thì 409 `CITIZEN_REPORT_NOT_ACCEPTABLE`. Cột đã có sự cố **mở** cùng loại hiệu lực → 409 `OPEN_FAULT_EXISTS` (`details.fault_ids`) — gộp thay vì tạo trùng. Kiểm "đã có" tại lúc chấp nhận, **không** phải bất biến toàn hệ thống |
 | PC-7 | `POST …/merge {submission_count, fault_id, note?}` → báo cáo `merged`, trỏ vào sự cố; sự cố phải **mở** và **cùng cột**, không thì 409 `FAULT_NOT_MERGEABLE`. Sự cố **không** bị sửa. `POST …/reject {submission_count, reason}` → `rejected`, `reason` bắt buộc 1..1000 ký tự |
 | PC-8 | **Gợi ý AI theo từng ảnh** (D-9): chạy khi người có quyền duyệt mở chi tiết, tối đa 6 ảnh mỗi lượt mở (`Citizen:HintsPerRequest`), lưu lại. `label`: `lamp_on` / `lamp_off` **chỉ khi** model thấy đúng một bóng **và** ảnh không sáng như ban ngày (`Citizen:DaylightMeanLuma`, 0.45); còn lại `inconclusive` (không `confidence`). `artifact_version` = phiên bản detector + băm luật gợi ý. Model không chạy được → `ai_hint = null`, chi tiết vẫn 200; ảnh lỗi chờ 10 phút mới thử lại để không chiếm suất của ảnh khác. **Chỉ là gợi ý**, không bao giờ tự quyết (CQ-5)  **CCA-1…CCA-6 (02/12/2026):** thêm job tự chạy cho pending; lần mở chi tiết giữ làm dự phòng, báo cáo chưa ai mở có thể đã có hint |
 | PC-9 | Audit: `citizen_report` thêm action **`accepted`**, **`merged`**, **`analyzed`** (gợi ý AI, actor `cv`); `rejected` dùng giá trị sẵn có. Chấp nhận = hai event trong một giao dịch (`fault` `created`, `citizen_report` `accepted`). Không thông báo khi quyết định |

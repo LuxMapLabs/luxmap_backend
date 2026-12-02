@@ -20,7 +20,7 @@ using Point = NetTopologySuite.Geometries.Point;
 
 namespace LuxMap.Api.Tests;
 
-/// <summary>CITIZEN-QR P2c — the Manager's queue: read, open photos, accept / merge / reject (D-5, D-9, D-11, D-17, D-18).</summary>
+/// <summary>CITIZEN-QR P2c — the Manager's queue: read, open photos, accept / merge / reject (D-5, D-9, D-11, D-17, CAD-1).</summary>
 [Collection(nameof(AssetDatabaseCollection))]
 public sealed partial class CitizenReviewTests(AssetImportFixture factory) : IAsyncLifetime
 {
@@ -36,10 +36,24 @@ public sealed partial class CitizenReviewTests(AssetImportFixture factory) : IAs
         return Task.CompletedTask;
     }
 
-    public async Task DisposeAsync() => await host.DisposeAsync();
+    public async Task DisposeAsync()
+    {
+        try
+        {
+            // These orders hold faults and roads belonging to the shared asset fixture: children go first.
+            var ids = reviewOrders.ToArray();
+            if (ids.Length > 0) await factory.QueryAsync(async db =>
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM work_order_fault WHERE work_order_id = ANY({ids})");
+                await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM work_order WHERE work_order_id = ANY({ids})");
+                return 0;
+            });
+        }
+        finally { await host.DisposeAsync(); }
+    }
 
     [Fact]
-    public async Task Accepting_makes_a_confirmed_field_report_fault_from_the_poles_data_and_the_report_points_at_it()
+    public async Task Accepting_makes_a_detected_field_report_fault_from_the_poles_data_and_the_report_points_at_it()
     {
         var (pole, report) = await FiledAsync("lamp_out", photo: true);
         var manager = await ManagerAsync();
@@ -59,12 +73,13 @@ public sealed partial class CitizenReviewTests(AssetImportFixture factory) : IAs
             await db.Set<CitizenReport>().IgnoreQueryFilters().AsNoTracking().Where(r => r.ReportId == report).Select(r => r.CreatedAt).SingleAsync()));
         Assert.Equal(pole, fault.PoleId);
         Assert.Equal(SourceChannel.FieldReport, fault.SourceChannel);
-        Assert.Equal(FaultStatus.Confirmed, fault.FaultStatus);
+        Assert.Equal(FaultStatus.Detected, fault.FaultStatus);
         Assert.Equal(FaultType.LampOut, fault.FaultType);
         Assert.Equal(Severity.High, fault.Severity);
         Assert.Equal(DataSource.Field, fault.DataSource);
         Assert.Equal(managerId, fault.ReportedBy);
-        Assert.Equal(managerId, fault.ConfirmedBy);
+        Assert.Null(fault.ConfirmedBy);
+        Assert.Null(fault.ConfirmedAt);
         Assert.Equal(created, fault.DetectedAt);
         Assert.Equal("Đã xem ảnh", fault.ReviewNote);
         Assert.Contains(report, fault.Note, StringComparison.Ordinal);
@@ -73,10 +88,17 @@ public sealed partial class CitizenReviewTests(AssetImportFixture factory) : IAs
         var events = await factory.QueryAsync(db => db.Set<AuditEvent>().IgnoreQueryFilters().AsNoTracking()
             .Where(e => (e.EntityType == AuditEntityType.Fault && e.EntityId == faultId)
                 || (e.EntityType == AuditEntityType.CitizenReport && e.EntityId == report && e.Action != AuditAction.Submitted))
-            .Select(e => new { e.EntityType, e.Action, e.ActorUserId }).ToListAsync());
+            .Select(e => new { e.EntityType, e.Action, e.ActorUserId, e.AfterState }).ToListAsync());
         Assert.Equal(2, events.Count);
         Assert.Contains(events, e => e.EntityType == AuditEntityType.Fault && e.Action == AuditAction.Created && e.ActorUserId == managerId);
         Assert.Contains(events, e => e.EntityType == AuditEntityType.CitizenReport && e.Action == AuditAction.Accepted && e.ActorUserId == managerId);
+        var creation = JsonDocument.Parse(Assert.Single(events, e => e.EntityType == AuditEntityType.Fault).AfterState!).RootElement;
+        Assert.Equal("detected", creation.GetProperty("fault_status").GetString());
+        Assert.False(creation.TryGetProperty("confirmed_by", out _));
+        var item = await manager.GetFromJsonAsync<JsonElement>($"/api/v1/faults/{faultId}");
+        var actions = item.GetProperty("allowed_actions").EnumerateArray().Select(a => a.GetString()).ToArray();
+        Assert.Contains("confirm", actions);
+        Assert.Contains("reject", actions);
     }
 
     [Fact]
@@ -100,7 +122,9 @@ public sealed partial class CitizenReviewTests(AssetImportFixture factory) : IAs
         Assert.Equal(factory.CommuneId, fault.CommuneId);
         Assert.Equal(DataSource.Field, fault.DataSource);
         Assert.Equal(SourceChannel.FieldReport, fault.SourceChannel);
-        Assert.Equal(FaultStatus.Confirmed, fault.FaultStatus);
+        Assert.Equal(FaultStatus.Detected, fault.FaultStatus);
+        Assert.Null(fault.ConfirmedBy);
+        Assert.Null(fault.ConfirmedAt);
         var detail = await manager.GetFromJsonAsync<JsonElement>($"/api/v1/faults/{faultId}");
         Assert.Equal(11.405, detail.GetProperty("location").GetProperty("lat").GetDouble());
         Assert.Equal(107.505, detail.GetProperty("location").GetProperty("lng").GetDouble());
