@@ -1558,6 +1558,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
 
     private sealed class ReportedPowerBridge : HttpMessageHandler
     {
+        public int Requests { get; private set; }
         public bool RejectCommand { get; set; }
         public object? DiagnosticDevice { get; set; }
         public object[] AutoTransitions { get; set; } = [];
@@ -1607,6 +1608,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
+            Requests++;
             var pieces = request.RequestUri!.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
             if (pieces.Length >= 5 && pieces[2] == "gateways") {
                 var serverId = pieces[3];
