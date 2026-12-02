@@ -76,6 +76,16 @@ từ 32,70 m lên 65,39 m, nhưng độ lệch chỉ là 1,8%. Đây là mô ph�
 
 **Phải báo:** WP6 (WPR-3, WPR-4: không có trong gói offline), WP5 (khoá mới, không cần sửa nếu bỏ qua khoá lạ). Chưa báo.
 
+## IOT-NODE-EXPORT-1 — xuất node hiện có ra Excel (02/12/2026)
+
+Người dùng yêu cầu thêm API xuất node hiện có, SELF-SIGNED, chờ maintainer review.
+GET /iot/nodes/export, ReadNetwork, commune_id lặp tùy chọn chỉ thu hẹp scope; vượt scope trả 403 COMMUNE_FORBIDDEN.
+Trả file .xlsx gồm Nodes (7 cột theo mẫu import, chỉ nguồn hợp lệ), Details (mọi node còn gắn tủ trong scope), Guide.
+Không phân trang/truncate, tối đa 5000 node/file; vượt trả 413 EXPORT_TOO_LARGE, lọc theo xã để thu hẹp.
+Không gọi Bridge, không xuất key/hash/password/private URL; source_status mô tả cấu hình, không phải online/offline.
+Node xóa hoặc đã gỡ tủ không xuất; chưa có nguồn vẫn ở Details. File rỗng vẫn có header. Import hiện có giữ giới hạn 100 dòng.
+Không đổi quyền/API cũ, không sửa FE/firmware, không migration. Hướng dẫn: docs/IOT-NODE-EXPORT.md.
+
 ## IOT-OFF-ENERGIZED-1 — OFF một mẫu vẫn có dòng hoặc áp (30/11/2026)
 
 Người dùng chốt 30/11/2026, SELF-SIGNED, chờ maintainer review: thêm lại current_when_off, điều kiện

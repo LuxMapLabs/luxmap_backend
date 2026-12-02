@@ -245,6 +245,7 @@ def opid(method, path):
 
 # Summaries for the implemented operations (from the controllers' XML docs / behaviour)
 SUMMARY = {
+    ("get", "/api/v1/iot/nodes/export"): "Xuất node hiện có ra .xlsx, ReadNetwork theo xã; sheet Nodes tương thích cột import, Details gồm node chưa cấu hình, không gọi Bridge; tối đa 5000 node, lọc commune_id",
     ("get", "/api/v1/assets/export/workbook"): "Xuất mọi loại tài sản theo sheet Excel, ReadNetwork, tối đa 5000 mỗi loại; WKT, bộ đã tháo, Không xuất và thống kê nguồn (WB-19)",
     ("post", "/api/v1/assets/import/{kind}"): "Nạp MỘT loại file kiểm kê (segments|cabinets|feeders|poles|fixtures); 200 kèm kết quả theo dòng. Từ COMMUNE-BOUNDARY-GUARD: dòng pole/electrical_cabinet ngoài ranh giới xã là lỗi dòng geom_wkt, xã chưa có ranh giới là lỗi dòng commune_id (reason trong message); các dòng hợp lệ khác vẫn vào",
     ("post", "/api/v1/assets/import/workbook"): "Nạp 5 sheet tài sản .xlsx, xã và data_source qua multipart, all-or-nothing (WB-12…WB-20); 200 kèm committed + lỗi theo sheet/dòng Excel. Từ COMMUNE-BOUNDARY-GUARD: workbook dùng lại cùng planner nên dòng ngoài ranh giới / xã thiếu ranh giới là lỗi dòng như import một loại",

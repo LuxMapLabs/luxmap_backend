@@ -46,6 +46,17 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
         => Spec.GetProperty("components").GetProperty("schemas").GetProperty(name);
 
     [Fact]
+    public void Iot_node_export_is_an_authorized_excel_download_with_commune_filter()
+    {
+        var operation = Spec.GetProperty("paths").GetProperty("/api/v1/iot/nodes/export").GetProperty("get");
+        var file = operation.GetProperty("responses").GetProperty("200").GetProperty("content")
+            .GetProperty("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").GetProperty("schema");
+        Assert.Equal("binary", file.GetProperty("format").GetString());
+        Assert.Contains(operation.GetProperty("parameters").EnumerateArray(), p => p.GetProperty("name").GetString() == "commune_id");
+        Assert.Equal("cap:read_network", operation.GetProperty("x-luxmap-capability").GetString());
+    }
+
+    [Fact]
     public void Fixture_runtime_exposes_hours_on_details_but_only_rated_lifetime_is_writable()
     {
         foreach (var name in new[] { "ActiveFixture", "PoleMapFixture" })
