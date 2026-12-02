@@ -365,7 +365,8 @@ Mốc Thứ Năm 17:00, tuần T2–CN và cửa sổ sinh phiếu chỉ qua `Su
 của `WorkOrderAgendaOptions.TimeZone`; không dùng `NightOf` (ca đêm) để tính ngày lịch của job.
 `StageSurvey` chỉ stage: API tự save; job thêm occurrence rồi save **cùng phiếu / segment / audit / notification**.
 PK occurrence chống đua, bắt đúng tên constraint và rollback transaction trước mọi truy vấn tiếp.
-Không xoá occurrence khi huỷ phiếu; nếu xoá thì job sinh lại. Kiểm survey cùng tuyến/cùng tuần không thay cho receipt.
+Không xoá occurrence khi huỷ phiếu; nếu xoá thì job sinh lại. Kiểm survey cùng tuyến/**cùng ngày** không thay cho receipt.
+Đừng nới lại thành cùng tuần (SURVEY-SCHED-2): lịch nhiều thứ trên một tuyến sẽ lặng lẽ chỉ còn một phiếu mỗi tuần.
 `WorkOrderAssignees` và `WorkOrderLoads.Read` dùng chung; `SelectOn` giữ ngày, bỏ quota, khác `Select` tìm ngày.
 Job đọc liên xã tường minh (road được lịch tham chiếu, tải và survey đã có); poles vẫn theo scope xã của lịch (Q7),
 mọi ghi vẫn `Open(commune)`.

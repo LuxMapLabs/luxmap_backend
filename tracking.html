@@ -1530,6 +1530,14 @@
     <table>
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
+        <td>02/12/2026</td>
+        <td><code>SURVEY-SCHED-2</code> (SELF-SIGNED, Mỹ chọn phương án B): job lịch khảo sát định kỳ chống trùng theo <strong>ngày</strong> thay vì theo tuần,
+        nên tuyến chọn nhiều thứ ra đủ phiếu. Phiếu tạo tay vào ngày khác trong tuần không còn thay phiếu định kỳ. Không migration, không đổi API.
+        3 test mới đỏ trên luật cũ (T7/T3/T5 chỉ T7 ra phiếu) rồi xanh; toàn bộ 2802 test đạt, 7 bỏ qua. VPS lúc 02/12 chưa có lịch định kỳ nào. <strong>Chưa báo WP5.</strong></td>
+        <td><code>SurveyRecurringGenerateJob.cs</code>, <code>SurveyRecurringJobTests.cs</code>, drift, traps</td>
+        <td><code>fix(work-orders): suppress recurring surveys per date, not per week</code></td>
+      </tr>
+      <tr>
         <td>01/12/2026</td>
         <td><code>WO-POLE-REF</code> (SELF-SIGNED, đề xuất WP6): item của <code>GET /work-orders/{id}/poles</code> thêm <code>external_ref</code>,
         <code>segment_external_ref</code>, <code>segment_name</code>; hai khoá tuyến <code>null</code> khi tuyến ngoài phạm vi xã; một truy vấn tuyến cho cả danh sách.

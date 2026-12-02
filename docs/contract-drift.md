@@ -1,5 +1,26 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## SURVEY-SCHED-2 — lịch định kỳ chống trùng theo NGÀY, không theo tuần (02/12/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Yêu cầu chọn nhiều ngày khảo sát trong tuần cho một tuyến (web). Luật cũ nhận đủ các lịch (unique `(segment_id, day_of_week)`) nhưng mỗi tuần chỉ **lịch tạo trước** ra phiếu, không báo lỗi |
+| **Decision maker** | **Mỹ (Dylan), 02/12/2026**, chọn phương án B (chống trùng theo ngày) thay vì giữ một ngày/tuần hoặc hạn mức theo tuần |
+| **Chạm API** | Request / response **không đổi**; đổi **hành vi** job `survey_recurring_generate`. Thay lớp chống trùng thứ hai của SURVEY-SCHED-1 |
+| **Nền** | **SELF-SIGNED**, nền tạm tới FW kế tiếp. Không migration |
+
+- Job chỉ bỏ qua ngày `D` của lịch khi đã có phiếu `survey` chưa `cancelled`, chứa tuyến đó trong `work_order_segment`, có
+  `scheduled_date = D` (mọi nguồn, kể cả tạo tay). Không ghi receipt; huỷ hoặc dời phiếu đó đi thì lần chạy sau sinh nếu `D` chưa qua.
+- Tuyến có lịch ở N thứ trong tuần ra **N phiếu**. Web tạo mỗi thứ một lịch như API hiện có.
+- ⚠️ **Đổi so với trước:** phiếu khảo sát tạo tay vào **ngày khác** trong tuần **không còn** thay cho phiếu định kỳ. Dư chuyến thì
+  Quản lý huỷ phiếu định kỳ; receipt giữ nên không sinh lại.
+- Lớp một (PK `(schedule_id, scheduled_date)`) giữ nguyên. Huỷ phiếu đã sinh không còn khiến lịch khác cùng tuyến sinh bù.
+- Khi triển khai: tuyến đã có sẵn nhiều lịch sẽ ra thêm phiếu cho các ngày còn trong cửa sổ sinh.
+
+**Rollback:** revert code — phiếu và receipt đã sinh giữ nguyên.
+
+**Phải báo:** WP5 (chọn nhiều ngày được; phiếu tay khác ngày không còn chặn). Chưa báo.
+
 ## CITIZEN-FE-ASKS — số liệu chờ duyệt và kiểu nullable cho FE (02/12/2026)
 
 | | |
@@ -564,7 +585,7 @@ signer Dylan → `SELF-SIGNED`; (4) không "bàn thêm" vô thời hạn — ph�
   từ cutoff tới CN tuần kế tiếp. Sinh từ **hôm nay địa phương** tới horizon_end, đúng weekday, tuần ≥ starts_on_week,
   lịch active. Bù lần chạy lỡ, không bù ngày đã qua. Đọc ứng viên unscoped chỉ đọc, ghi bằng Open(commune).
   Chống trùng **hai lớp**: receipt PK, order+receipt một SaveChanges; và bất kỳ survey chưa cancelled chứa tuyến đó
-  trong work_order_segment trong cùng tuần ⇒ không sinh, không ghi receipt. Huỷ phiếu thủ công ⇒ kiểm lại và sinh;
+  trong work_order_segment **cùng ngày** (từ 02/12/2026, SURVEY-SCHED-2; trước đó là cùng tuần) ⇒ không sinh, không ghi receipt. Huỷ phiếu thủ công ⇒ kiểm lại và sinh;
   **huỷ phiếu đã sinh vẫn giữ receipt nên không sinh lại**, kể cả khi đổi ngày phiếu.
 - Phiếu: survey, xã của lịch, một segment position=0, title `Khảo sát toàn tuyến - {SegmentName}`,
   scheduled_date=due_date=ngày khảo sát, note lịch hoặc `Tự động sinh từ lịch khảo sát định kỳ {schedule_id}`,
