@@ -503,6 +503,8 @@ SUMMARY.update({
     ("post", "/api/v1/iot/servers/{serverId}/credential"): "Admin cấp MQTT key; Client ID và username bằng server_id",
     ("get", "/api/v1/iot/servers/{serverId}/credential"): "Admin xem lại key của đúng server_id; no-store",
     ("delete", "/api/v1/iot/servers/{serverId}/credential"): "Admin thu hồi key và ngắt kết nối server",
+    ("get", "/api/v1/iot/servers/{serverId}/devices/{deviceId}/route"): "Admin tra gateway đang giữ Device ID trên cùng Bridge và các node đang sử dụng thiết bị",
+    ("delete", "/api/v1/iot/servers/{serverId}/devices/{deviceId}/route"): "Admin gỡ tuyến MQTT còn sót khi đúng expected_gateway_id và không còn node sử dụng; giữ lịch sử",
     ("get", "/api/v1/iot/servers/{serverId}/nodes"): "Danh sách node thuộc đúng server trong phạm vi xã, phân trang",
     ("get", "/api/v1/iot/feeders/{feederId}/electrical"): "Đọc mẫu điện mới nhất của mạch",
     ("get", "/api/v1/iot/feeders/{feederId}/electrical/history"): "Lịch sử từng mẫu điện; sort_by measured_at/received_at, loại nhận live/backfill, lọc thời gian và phân trang",
