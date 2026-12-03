@@ -81,7 +81,7 @@ public sealed class FaultReviewService(
         }
 
         var transition = target != fault.FaultStatus;
-        if (transition && !FaultReviewRules.IsReviewTransition(fault.FaultStatus, target))
+        if (transition && !FaultReviewRules.IsReviewTransition(fault, target))
         {
             throw Error("INVALID_STATE_TRANSITION", HttpStatusCode.Conflict, ("fault_id", id),
                 ("fault_status", fault.FaultStatus), ("requested", target),

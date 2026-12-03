@@ -896,6 +896,54 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         Assert.Equal((faultId, "confirmed"), (change.GetProperty("fault_id").GetString(), change.GetProperty("to").GetString()));
     }
 
+    // WSR-6: accepting a sweep confirms all its faults and cannot leave poles out, so a CV false positive stays rejectable.
+    private FaultReviewService Review(LuxMapDbContext db)
+    {
+        var lookup = new ActiveWorkOrderLookup(db);
+        return new(db, new Actor(user), new AuditTrail(db, new Correlation()), new FaultTransitions(), lookup,
+            new FaultQueryService(db, lookup, new Actor(user)));
+    }
+
+    private static PatchFaultRequest Reject() => new() { FaultStatus = JsonSerializer.SerializeToElement("rejected") };
+
+    [Fact]
+    public async Task A_confirmed_sweep_fault_can_still_be_rejected_as_a_false_positive()
+    {
+        await Accept(await Plant(1, state: "off"));
+        string id;
+        await using (var db = Db())
+        {
+            var fault = await db.Set<Fault>().SingleAsync(f => f.PoleId == poles[0]);
+            Assert.Equal(FaultStatus.Confirmed, fault.FaultStatus);
+            id = fault.FaultId;
+            Assert.Contains("reject", (await new FaultQueryService(db, new ActiveWorkOrderLookup(db), new Actor(user)).ItemAsync(id, default))!.AllowedActions);
+        }
+
+        await using (var db = Db())
+            Assert.Equal(FaultStatus.Rejected, (await Review(db).ReviewAsync(id, Reject(), default)).FaultStatus);
+
+        await using var check = Db();
+        var rejected = await check.Set<AuditEvent>().SingleAsync(e => e.EntityId == id && e.Action == AuditAction.Rejected);
+        Assert.Equal("confirmed", JsonDocument.Parse(rejected.BeforeState!).RootElement.GetProperty("fault_status").GetString());
+        Assert.Equal(user, rejected.ActorUserId);
+        await VerifyOrder();
+        var nothing = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
+        Assert.Equal("NOTHING_TO_FOLLOW_UP", nothing.Code);
+    }
+
+    [Fact]
+    public async Task A_confirmed_sweep_fault_held_by_a_repair_cannot_be_rejected()
+    {
+        await Accept(await Plant(1, state: "off"));
+        await VerifyOrder();
+        var repair = await FollowUp(TaskKind.Repair);
+        var id = Assert.Single(repair.FaultIds);
+
+        await using var db = Db();
+        var refused = await Assert.ThrowsAsync<LuxMapException>(() => Review(db).ReviewAsync(id, Reject(), default));
+        Assert.Equal("FAULT_IN_ACTIVE_REPAIR", refused.Code);
+    }
+
     [Fact]
     public async Task A_fault_taken_by_another_order_while_waiting_for_its_lock_is_dropped_not_a_409()
     {

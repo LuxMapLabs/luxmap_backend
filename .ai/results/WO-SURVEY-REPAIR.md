@@ -78,3 +78,19 @@ Phá thử: trả sweep về `detected` và bật lại lọc `AwaitingInspectio
 `A_survey_can_follow_up_into_repair_only_after_verification`,
 `A_survey_finding_stands_in_for_the_inspection_of_a_QR_fault_on_the_same_pole`.
 Khôi phục bằng `cp` + `touch`, build lại, `SurveyPublicationTests` 46/46 đạt (mã thoát 0).
+
+## Vòng 3 — WSR-6 (03/12/2026)
+
+`PATCH /faults/{id}` nhận `confirmed → rejected` cho sự cố sinh từ sweep (`cv` + `origin_observation_id`), một định nghĩa ở
+`FaultReviewRules.RejectableWhenConfirmed`, dùng cho cả `allowed_actions`, PATCH và `FaultTransitions`.
+
+`dotnet test tests/LuxMap.Api.Tests --no-build --disable-build-servers --nologo` (mã thoát 0)
+
+```text
+Passed!  - Failed:     0, Passed:  2193, Skipped:     7, Total:  2200, Duration: 6 m 40 s - LuxMap.Api.Tests.dll (net10.0)
+```
+
+Phá thử từng chốt (mỗi lần 1 ca đỏ, mã thoát 1), khôi phục bằng `cp` + `touch` rồi 3/3 đạt:
+bỏ `reject` khỏi `allowed_actions` → `A_confirmed_sweep_fault_can_still_be_rejected_as_a_false_positive`;
+bỏ điều kiện `origin_observation_id` → `FaultReviewTests.Only_the_review_transitions_are_made_here`;
+`FaultTransitions` từ chối `confirmed → rejected` → `A_confirmed_sweep_fault_can_still_be_rejected_as_a_false_positive`.

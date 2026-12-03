@@ -26,6 +26,10 @@ public static class FaultReviewRules
             actions.Add("confirm");
             actions.Add("reject");
         }
+        else if (RejectableWhenConfirmed(fault))
+        {
+            actions.Add("reject");
+        }
 
         if (Reclassifiable.Contains(fault.EffectiveType))
         {
@@ -38,6 +42,15 @@ public static class FaultReviewRules
     }
 
     /// <summary>The only transitions PATCH makes (D-2); the rest belong to repair work orders.</summary>
-    public static bool IsReviewTransition(FaultStatus from, FaultStatus to)
-        => from == FaultStatus.Detected && to is FaultStatus.Confirmed or FaultStatus.Rejected;
+    public static bool IsReviewTransition(Fault fault, FaultStatus to)
+        => fault.FaultStatus == FaultStatus.Detected && to is FaultStatus.Confirmed or FaultStatus.Rejected
+            || to == FaultStatus.Rejected && RejectableWhenConfirmed(fault);
+
+    /// <summary>
+    /// A confirmed fault raised by an accepted sweep (WSR-6). Accepting a sweep confirms every fault it raises (WSR-4) and
+    /// cannot leave out single poles, so this is the Manager's only way to drop a CV false positive. Photo faults are
+    /// excluded: each photo was already decided on its own.
+    /// </summary>
+    public static bool RejectableWhenConfirmed(Fault fault)
+        => fault.FaultStatus == FaultStatus.Confirmed && fault.SourceChannel == SourceChannel.Cv && fault.OriginObservationId is not null;
 }

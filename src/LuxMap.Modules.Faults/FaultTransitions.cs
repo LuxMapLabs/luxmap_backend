@@ -14,6 +14,7 @@ public sealed class FaultTransitions
         var allowed = (fault.FaultStatus, target) switch
         {
             (FaultStatus.Detected, FaultStatus.Confirmed or FaultStatus.Rejected) => true,
+            (FaultStatus.Confirmed, FaultStatus.Rejected) => FaultReviewRules.RejectableWhenConfirmed(fault),
             (FaultStatus.Confirmed, FaultStatus.InProgress) => true,
             (FaultStatus.InProgress, FaultStatus.Resolved) => true,
             (FaultStatus.Resolved, FaultStatus.Verified) => true,
