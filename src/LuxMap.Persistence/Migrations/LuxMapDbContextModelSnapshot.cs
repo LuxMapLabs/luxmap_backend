@@ -984,6 +984,10 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("byte_count");
 
+                    b.Property<double?>("DistanceM")
+                        .HasColumnType("double precision")
+                        .HasColumnName("distance_m");
+
                     b.Property<string>("ObjectKey")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1001,6 +1005,10 @@ namespace LuxMap.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("submission_id");
+
+                    b.Property<DateTime?>("TakenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("taken_at");
 
                     b.Property<long>("ThumbnailBytes")
                         .HasColumnType("bigint")
@@ -1032,6 +1040,8 @@ namespace LuxMap.Persistence.Migrations
                             t.HasCheckConstraint("ck_citizen_photo_ai_version_not_blank", "ai_artifact_version IS NULL OR btrim(ai_artifact_version) <> ''");
 
                             t.HasCheckConstraint("ck_citizen_photo_bytes", "byte_count > 0 AND thumbnail_bytes > 0");
+
+                            t.HasCheckConstraint("ck_citizen_photo_distance_m", "distance_m >= 0 AND distance_m <> 'NaN'::float8 AND distance_m <> 'Infinity'::float8");
 
                             t.HasCheckConstraint("ck_citizen_photo_keys_not_blank", "btrim(object_key) <> '' AND btrim(thumbnail_key) <> ''");
 

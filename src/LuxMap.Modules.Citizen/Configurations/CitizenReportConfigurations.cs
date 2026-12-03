@@ -126,6 +126,8 @@ public sealed class CitizenPhotoConfiguration : IEntityTypeConfiguration<Citizen
             table.HasCheckConstraint("ck_citizen_photo_position", "position BETWEEN 1 AND 3");
             table.HasCheckConstraint("ck_citizen_photo_bytes", "byte_count > 0 AND thumbnail_bytes > 0");
             table.HasCheckConstraint("ck_citizen_photo_keys_not_blank", "btrim(object_key) <> '' AND btrim(thumbnail_key) <> ''");
+            table.HasCheckConstraint("ck_citizen_photo_distance_m",
+                "distance_m >= 0 AND distance_m <> 'NaN'::float8 AND distance_m <> 'Infinity'::float8");
             // P2c (D-9): the hint, its version and its time come together; a confidence only behind a lamp_on / lamp_off hint,
             // finite and within 0..1 (Postgres reads 'NaN' >= 0 as true — the double precision rule).
             table.HasCheckConstraint("ck_citizen_photo_ai_together",

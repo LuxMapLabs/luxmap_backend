@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -25,7 +26,16 @@ public sealed record PhotoUpload(long Length, Func<Stream> Open);
 
 /// <summary>A send from the public form, as the controller read it. Strings are raw; this service validates.</summary>
 public sealed record PublicReportInput(
-    string? Code, string? Kind, string? Description, double? Lat, double? Lng, Guid? ClientOpId, IReadOnlyList<PhotoUpload> Photos);
+    string? Code, string? Kind, string? Description, double? Lat, double? Lng, Guid? ClientOpId, IReadOnlyList<PhotoUpload> Photos)
+{
+    public const string PhotoLatField = "photo_lat";
+    public const string PhotoLngField = "photo_lng";
+    public const string PhotoTakenAtField = "photo_taken_at";
+
+    public IReadOnlyList<string?> PhotoLatitudes { get; init; } = [];
+    public IReadOnlyList<string?> PhotoLongitudes { get; init; } = [];
+    public IReadOnlyList<string?> PhotoTakenAt { get; init; } = [];
+}
 
 /// <summary>
 /// What the public page learns about a code: enough to show the citizen they scanned the right pole (D-4). No <c>pole_id</c>,
@@ -80,6 +90,9 @@ public sealed partial class PublicReportService(
 {
     [GeneratedRegex("^[0-9A-Za-z]{16}$")]
     private static partial Regex CodeShape();
+
+    [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,7})?(Z|[+-][0-9]{2}:[0-9]{2})\z")]
+    private static partial Regex CaptureTimestamp();
 
     private const string LocationRequiredReason = "pole_location_required";
 
@@ -160,6 +173,14 @@ public sealed partial class PublicReportService(
             cleaned.Clear();
         }
 
+        // Measure against the same locked pole for every kept photo. Validate every distance before the first object write.
+        var distances = new double?[cleaned.Count];
+        for (var i = 0; i < cleaned.Count; i++)
+        {
+            if (send.Captures[i].Position is { } capturePosition)
+                distances[i] = await PhotoDistanceAsync(db, target.PoleId, capturePosition, ct);
+        }
+
         var kept = new List<(string PhotoId, StoredImage Stored)>();
         foreach (var clean in cleaned)
         {
@@ -201,6 +222,7 @@ public sealed partial class PublicReportService(
             {
                 PhotoId = photoId, SubmissionId = submission.SubmissionId, Position = position, ObjectKey = stored.OriginalKey,
                 ThumbnailKey = stored.ThumbnailKey, ByteCount = stored.OriginalBytes, ThumbnailBytes = stored.ThumbnailBytes, ReceivedAt = now,
+                DistanceM = distances[position - 1], TakenAt = send.Captures[position - 1].TakenAt,
             });
         }
 
@@ -236,7 +258,10 @@ public sealed partial class PublicReportService(
         return new PublicReportReceipt { ClientOpId = send.ClientOpId, ReceivedAt = now, PhotosKept = kept.Count };
     }
 
-    private sealed record Send(Guid ClientOpId, CitizenReportKind Kind, string? Description, (double Lat, double Lng)? Position);
+    private sealed record Send(Guid ClientOpId, CitizenReportKind Kind, string? Description, (double Lat, double Lng)? Position,
+        IReadOnlyList<PhotoCapture> Captures);
+
+    private readonly record struct PhotoCapture((double Lat, double Lng)? Position, DateTime? TakenAt);
 
     private sealed record Target(string QrId, string PoleId, string CommuneId);
 
@@ -261,7 +286,55 @@ public sealed partial class PublicReportService(
                 $"A photo may be at most {options.PhotoMaxBytes} bytes.",
                 new Dictionary<string, object?> { ["field"] = "photos", ["max_bytes"] = options.PhotoMaxBytes });
         }
-        return new Send(key, kind, description, position);
+        return new Send(key, kind, description, position, ParseCaptures(input));
+    }
+
+    private static PhotoCapture[] ParseCaptures(PublicReportInput input)
+    {
+        var count = input.Photos.Count;
+        ValidateCount(input.PhotoLatitudes, PublicReportInput.PhotoLatField);
+        ValidateCount(input.PhotoLongitudes, PublicReportInput.PhotoLngField);
+        ValidateCount(input.PhotoTakenAt, PublicReportInput.PhotoTakenAtField);
+
+        var captures = new PhotoCapture[count];
+        for (var i = 0; i < count; i++)
+        {
+            var lat = ParsePhotoCoordinate(At(input.PhotoLatitudes, i), PublicReportInput.PhotoLatField, 90);
+            var lng = ParsePhotoCoordinate(At(input.PhotoLongitudes, i), PublicReportInput.PhotoLngField, 180);
+            if (lat.HasValue != lng.HasValue)
+                throw Invalid(lat.HasValue ? PublicReportInput.PhotoLngField : PublicReportInput.PhotoLatField,
+                    "The latitude and longitude of a photo must be supplied together.");
+            captures[i] = new PhotoCapture(lat is { } latitude && lng is { } longitude ? (latitude, longitude) : null,
+                ParsePhotoTakenAt(At(input.PhotoTakenAt, i)));
+        }
+        return captures;
+
+        static string? At(IReadOnlyList<string?> values, int index) => values.Count == 0 ? null : values[index];
+
+        void ValidateCount(IReadOnlyList<string?> values, string field)
+        {
+            if (values.Count != 0 && values.Count != count)
+                throw Invalid(field, "Supply one value per photo in upload order, using empty values where needed.");
+        }
+    }
+
+    private static double? ParsePhotoCoordinate(string? value, string field, double max)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var coordinate)
+            || !double.IsFinite(coordinate) || Math.Abs(coordinate) > max)
+            throw Invalid(field, "Photo coordinates must be finite WGS 84 degrees with a decimal point.");
+        return coordinate == 0 ? 0 : coordinate;
+    }
+
+    private static DateTime? ParsePhotoTakenAt(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (!CaptureTimestamp().IsMatch(value)
+            || !DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var timestamp))
+            throw Invalid(PublicReportInput.PhotoTakenAtField, "Photo capture time must be ISO 8601 with Z or an explicit offset.");
+        var ticks = timestamp.UtcTicks;
+        return new DateTime(ticks - ticks % TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc);
     }
 
     /// <summary>
@@ -331,6 +404,20 @@ public sealed partial class PublicReportService(
             text.Append(Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct))).Append('\n');
         }
 
+        // Preserve the exact pre-CPG hash for sends without capture metadata, including empty multipart placeholders.
+        if (send.Captures.Any(capture => capture.Position is not null || capture.TakenAt is not null))
+        {
+            text.Append("photo-capture-v1\n");
+            foreach (var capture in send.Captures)
+            {
+                if (capture.Position is { } position)
+                    text.Append(CultureInfo.InvariantCulture, $"{position.Lat:R},{position.Lng:R}");
+                text.Append('|');
+                if (capture.TakenAt is { } takenAt) text.Append(takenAt.ToString("O", CultureInfo.InvariantCulture));
+                text.Append('\n');
+            }
+        }
+
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
@@ -339,6 +426,22 @@ public sealed partial class PublicReportService(
         var point = new Point(here.Lng, here.Lat) { SRID = 4326 };
         return await db.Set<Pole>().Where(p => p.PoleId == poleId)
             .Select(p => SpatialFunctions.DistanceMeters(p.Geom!, point)).SingleAsync(ct);
+    }
+
+    private static async Task<double> PhotoDistanceAsync(LuxMapDbContext db, string poleId, (double Lat, double Lng) position, CancellationToken ct)
+    {
+        const string message = "The photo position could not be projected for comparison with the pole.";
+        try
+        {
+            var distance = await DistanceAsync(db, poleId, position, ct);
+            if (double.IsFinite(distance) && distance >= 0) return distance;
+        }
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.InternalError
+            && error.MessageText.StartsWith("transform: ", StringComparison.Ordinal))
+        {
+            // PostGIS uses XX000 for PROJ's out-of-domain coordinates. The transaction will roll back as the request exits.
+        }
+        throw Invalid(PublicReportInput.PhotoLatField, message);
     }
 
     private static async Task<string> NextIdAsync(LuxMapDbContext db, PrefixedIdSpec spec, CancellationToken ct)

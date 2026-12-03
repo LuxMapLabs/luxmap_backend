@@ -348,6 +348,7 @@ public sealed class CitizenReviewService(
             },
             OpenFaults = openFaults,
             Submissions = submissions,
+            PhotoFarThresholdM = options.PhotoFarThresholdMeters,
             AllowedActions = AllowedActions(report, canReview, acceptable.Count > 0, openFaults.Count),
             AcceptableFaultTypes = acceptable,
         };
@@ -388,6 +389,7 @@ public sealed class CitizenReviewService(
         return new CitizenPhotoItem
         {
             PhotoId = p.PhotoId, Position = p.Position, ThumbnailUrl = path + "/thumbnail", OriginalUrl = path + "/original",
+            DistanceM = p.DistanceM, TakenAt = p.TakenAt,
             AiHint = p.AiHint is { } label
                 ? new CitizenPhotoAiHint { Label = label, Confidence = p.AiConfidence, ArtifactVersion = p.AiArtifactVersion!, CheckedAt = p.AiCheckedAt!.Value }
                 : null,

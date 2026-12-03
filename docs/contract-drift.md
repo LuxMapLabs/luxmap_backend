@@ -4,20 +4,24 @@
 
 | | |
 |---|---|
-| **Decision** | **Đề xuất, chờ duyệt** CPG-1…CPG-4 bên dưới. WP5 đọc GPS và giờ chụp từ file gốc trước khi chuyển ảnh sang JPEG. BE trả khoảng cách đến cột gắn với mã QR để Quản lý đối chiếu. |
-| **Decision maker** | Mỹ (BE1), phối hợp WP5. |
-| **Date** | 03/12/2026 (ngày đăng ký đề xuất). |
+| **Decision** | **SELF-SIGNED**, nền tạm tới FW. WP5 đọc GPS và giờ chụp từ file gốc trước khi chuyển ảnh sang JPEG. BE trả khoảng cách đến cột gắn với mã QR để Quản lý đối chiếu. |
+| **Decision maker** | Mỹ (BE1), duyệt triển khai sau review qua provider. |
+| **Date** | 03/12/2026. |
 | **Scope** | Bổ sung multipart ở `POST /api/v1/public/reports`, chi tiết ở `GET /api/v1/citizen-reports/{report_id}` và hai cột nullable ở `citizen_photo`. |
 
-| Mã | Đề xuất |
+| Mã | Quyết định |
 |---|---|
 | CPG-1 | Dùng ba khóa multipart tùy chọn `photo_lat`, `photo_lng`, `photo_taken_at`. Với mỗi khóa được gửi, lặp **đúng một phần theo từng file** `photos`, theo thứ tự file, dùng chuỗi rỗng cho ảnh thiếu giá trị. Bỏ hẳn một khóa tương đương để trống khóa đó ở mọi ảnh. GPS từng ảnh là cặp WGS 84 hữu hạn (`lat` trong [−90, 90], `lng` trong [−180, 180], dấu chấm thập phân); giờ chụp độc lập với GPS, ISO 8601 có `Z` hoặc offset. WP5 để trống nếu EXIF thiếu múi giờ và không xác định được thời điểm chụp. Sai số lượng phần, tọa độ lẻ cặp hoặc giá trị sai định dạng/phạm vi → 400 `VALIDATION_FAILED` theo tên khóa, không nhắc lại tọa độ. |
-| CPG-2 | Tính `distance_m` bằng `SpatialFunctions.DistanceMeters` tới vị trí cột từ mã QR tại lúc tiếp nhận. Chỉ ảnh giữ lại có bản ghi. Lưu hai cột nullable `distance_m` (`double precision`, hữu hạn và ≥ 0) và `taken_at` (`timestamptz`, UTC). GPS ảnh chỉ dùng để tính và đối chiếu nội dung gửi lại; không lưu tọa độ thô trong DB, object, audit hay log. Cả JPEG lưu và thumbnail tiếp tục loại EXIF theo PB-5. |
-| CPG-3 | Mỗi `CitizenPhotoItem` trong chi tiết có `distance_m: number \| null` và `taken_at: string \| null` (UTC hậu tố `Z`). Thiếu GPS hoặc giờ chụp thì trường tương ứng là `null`; ảnh cũ có cả hai giá trị `null`. Giữ quy tắc PC-4, chỉ người có quyền duyệt trong phạm vi xã nhận danh sách ảnh và metadata theo ảnh. |
-| CPG-4 | Trả `photo_far_threshold_m: number` trong `CitizenReportDetail`, lấy từ `Citizen:PhotoFarThresholdMeters` (đề xuất mặc định 50 m). WP5 đánh dấu ảnh khi `distance_m > photo_far_threshold_m`. Khoảng cách là gợi ý cho Quản lý vì GPS chỉ cho biết nơi máy ảnh đứng và do client cung cấp. `far_from_pole` của lượt gửi tiếp tục dùng `Citizen:FarFromPoleMeters` và `lat`/`lng` lúc gửi. |
+| CPG-2 | Tính `distance_m` bằng `SpatialFunctions.DistanceMeters` tới vị trí cột từ mã QR tại lúc tiếp nhận. Chỉ ảnh giữ lại theo hạn mức được đo và có bản ghi. Nếu không chiếu được GPS của ảnh sẽ giữ sang EPSG:3405, trả 400 `VALIDATION_FAILED` trước khi ghi bất kỳ object nào. Lưu hai cột nullable `distance_m` (`double precision`, hữu hạn và ≥ 0) và `taken_at` (`timestamptz`, UTC). GPS ảnh chỉ dùng để tính và đối chiếu nội dung gửi lại. Tọa độ thô không đi vào DB, object, audit hay log. Cả JPEG lưu và thumbnail tiếp tục loại EXIF theo PB-5. |
+| CPG-3 | Mỗi `CitizenPhotoItem` trong chi tiết có `distance_m: number \| null` và `taken_at: string \| null` (UTC hậu tố `Z`). Thiếu GPS hoặc giờ chụp thì trường tương ứng là `null`. Ảnh cũ có cả hai giá trị `null`. Giữ quy tắc PC-4, chỉ người có quyền duyệt trong phạm vi xã nhận danh sách ảnh và metadata theo ảnh. Giờ chụp và GPS do client cung cấp. |
+| CPG-4 | Trả `photo_far_threshold_m: number` trong `CitizenReportDetail`, lấy từ `Citizen:PhotoFarThresholdMeters` (mặc định 50 m, hữu hạn và dương). WP5 đánh dấu ảnh khi `distance_m > photo_far_threshold_m`. Khoảng cách là gợi ý cho Quản lý vì GPS chỉ cho biết nơi máy ảnh đứng và do client cung cấp. `far_from_pole` của lượt gửi tiếp tục dùng `Citizen:FarFromPoleMeters` và `lat`/`lng` lúc gửi. |
 
-`client_op_id` tiếp tục áp PB-3: đưa metadata đã chuẩn hóa theo từng ảnh vào băm nội dung khi có giá trị; lượt gửi không
-có metadata giữ nguyên định dạng băm cũ để gửi lại được qua lần nâng cấp. Migration thêm hai cột nullable, không backfill.
+`client_op_id` tiếp tục áp PB-3. BE băm metadata đã chuẩn hóa theo thứ tự từng ảnh khi có giá trị. Bỏ hẳn khóa
+và gửi toàn giá trị rỗng có cùng nghĩa. Lượt gửi không có metadata giữ nguyên định dạng băm cũ. Migration
+`AddCitizenPhotoCaptureMetadata` thêm hai cột nullable, không backfill.
+
+Triển khai migration và BE trước khi WP5 bắt đầu gửi trường mới. WP5 giữ nguyên payload khi thử lại cùng `client_op_id`,
+kể cả lượt đã bắt đầu trước khi bật tính năng.
 Khi quay lui, tắt gửi metadata ở WP5 và quay lui ứng dụng BE trước, giữ các cột để bảo toàn dữ liệu ảnh đã ghi. Bản BE cũ
 có thể trả 409 với lượt gửi lại đã tạo bằng metadata trên bản mới.
 

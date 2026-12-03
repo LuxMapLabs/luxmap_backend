@@ -14117,6 +14117,27 @@
                       "type": "string",
                       "format": "binary"
                     }
+                  },
+                  "photo_lat": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "WGS 84 latitude (−90 to 90) with a decimal point. Supply together with photo_lng. If supplied, repeat the key once per photo in upload order, with empty parts for missing values."
+                  },
+                  "photo_lng": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "WGS 84 longitude (−180 to 180) with a decimal point. Supply together with photo_lat. If supplied, repeat the key once per photo in upload order, with empty parts for missing values."
+                  },
+                  "photo_taken_at": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Client-supplied capture time. ISO 8601 with Z or an explicit offset. If supplied, repeat the key once per photo in upload order, with empty parts for missing values."
                   }
                 }
               },
@@ -14141,6 +14162,18 @@
                 },
                 "photos": {
                   "style": "form"
+                },
+                "photo_lat": {
+                  "style": "form",
+                  "explode": true
+                },
+                "photo_lng": {
+                  "style": "form",
+                  "explode": true
+                },
+                "photo_taken_at": {
+                  "style": "form",
+                  "explode": true
                 }
               }
             }
@@ -21385,9 +21418,11 @@
       "CitizenPhotoItem": {
         "required": [
           "ai_hint",
+          "distance_m",
           "original_url",
           "photo_id",
           "position",
+          "taken_at",
           "thumbnail_url"
         ],
         "type": "object",
@@ -21404,6 +21439,17 @@
           },
           "original_url": {
             "type": "string"
+          },
+          "distance_m": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "taken_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
           },
           "ai_hint": {
             "type": "object",
@@ -21434,6 +21480,7 @@
           "night_of",
           "open_faults",
           "photo_count",
+          "photo_far_threshold_m",
           "pole",
           "pole_id",
           "report_id",
@@ -21510,6 +21557,10 @@
           },
           "pole": {
             "$ref": "#/components/schemas/CitizenReportPole"
+          },
+          "photo_far_threshold_m": {
+            "type": "number",
+            "format": "double"
           },
           "open_faults": {
             "type": "array",
