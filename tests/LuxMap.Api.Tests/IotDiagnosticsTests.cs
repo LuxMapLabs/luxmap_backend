@@ -281,6 +281,70 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         Assert.False(await fixture.QueryAsync(db => db.Set<IotServerRegistration>().AnyAsync(s => s.ServerId == second)));
     }
 
+    [Fact]
+    public async Task Admin_can_inspect_and_remove_an_orphaned_mqtt_route_without_removing_a_live_node_route()
+    {
+        const string deviceId = "orphan-probe";
+        const string oldGateway = "OLD-GATEWAY";
+        const string origin = "https://orphan-route.example.test";
+        var bridge = new IdentityBridge();
+        bridge.Devices[oldGateway] = [deviceId, "unrelated-device"];
+        using var factory = new LuxMapApiFactory();
+        using var host = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("IotDiagnostics:BaseUrl", origin);
+            builder.UseSetting("IotDiagnostics:AllowedOrigins:0", origin);
+            builder.UseSetting("Mqtt:ProvisioningKey", new string('a', 32));
+            builder.ConfigureServices(services => services.AddHttpClient<IotDiagnosticsService>()
+                .ConfigurePrimaryHttpMessageHandler(() => bridge));
+        });
+        using var adminToken = await fixture.SeededClientAsync("admin", "SEED_ADMIN_PASSWORD");
+        using var managerToken = await fixture.ManagerClientAsync();
+        using var admin = AuthorizedClient(host.CreateClient(), adminToken);
+        using var manager = AuthorizedClient(host.CreateClient(), managerToken);
+        var serverId = "iot-" + Guid.NewGuid().ToString("N");
+        using var server = await admin.PostAsJsonAsync("/api/v1/iot/servers", new
+        {
+            server_id = serverId, commune_id = fixture.CommuneId, location = new { lat = 13.5, lng = 109.5 },
+        });
+        Assert.Equal(HttpStatusCode.Created, server.StatusCode);
+        var rig = new LightingTestRig(fixture);
+        var feederId = await rig.NewFeederAsync(await rig.NewCabinetAsync());
+        var nodeBody = new
+        {
+            server_id = serverId, feeder_id = feederId, device_id = deviceId,
+            nominal_voltage = 5, nominal_current_ma = 80, nominal_power_mw = 400,
+        };
+        var path = $"/api/v1/iot/servers/{serverId}/devices/{deviceId}/route";
+        var removePath = $"{path}?expected_gateway_id={oldGateway}";
+
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/api/v1/iot/nodes", nodeBody)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.DeleteAsync(removePath)).StatusCode);
+        var route = await admin.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal(oldGateway, route.GetProperty("gateway_id").GetString());
+        Assert.True(route.GetProperty("can_remove").GetBoolean());
+        Assert.Empty(route.GetProperty("active_node_ids").EnumerateArray());
+
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"{path}?expected_gateway_id={serverId}")).StatusCode);
+        Assert.Contains(deviceId, bridge.Devices[oldGateway]);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(removePath)).StatusCode);
+        Assert.Equal(new[] { "unrelated-device" }, bridge.Devices[oldGateway]);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync(removePath)).StatusCode);
+        var absent = await admin.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal(JsonValueKind.Null, absent.GetProperty("gateway_id").ValueKind);
+        Assert.False(absent.GetProperty("can_remove").GetBoolean());
+
+        using var registration = await admin.PostAsJsonAsync("/api/v1/iot/nodes", nodeBody);
+        Assert.Equal(HttpStatusCode.Created, registration.StatusCode);
+        var nodeId = (await registration.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("node_id").GetString();
+        var assigned = await admin.GetFromJsonAsync<JsonElement>(path);
+        Assert.False(assigned.GetProperty("can_remove").GetBoolean());
+        Assert.Equal(nodeId, Assert.Single(assigned.GetProperty("active_node_ids").EnumerateArray()).GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"{path}?expected_gateway_id={serverId}")).StatusCode);
+        Assert.Contains(deviceId, bridge.Devices[serverId]);
+    }
+
     private sealed class IdentityBridge : HttpMessageHandler
     {
         public Dictionary<string, List<string>> Devices { get; } = [];
