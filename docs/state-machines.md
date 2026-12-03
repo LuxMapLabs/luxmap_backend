@@ -89,7 +89,7 @@ stateDiagram-v2
     [*] --> confirmed : Manager accepts a citizen report<br/>or confirms an applied "off" pole photo (lamp_out, CV)
     detected --> confirmed : Manager PATCH confirm<br/>or inspection order verified with fault_present
     detected --> rejected : Manager PATCH reject (false positive)
-    confirmed --> rejected : Manager PATCH reject, sweep-raised CV fault only (WSR-6)
+    confirmed --> rejected : Manager PATCH reject with a note, sweep or pole-photo fault only (WSR-6)
     confirmed --> in_progress : Engineer starts the repair order
     in_progress --> resolved : Manager verifies the repair order
     resolved --> verified : same verify
@@ -110,7 +110,7 @@ stateDiagram-v2
 | `in_progress` | A repair is under way | The engineer presses **start** on the repair order that carries the fault |
 | `resolved` → `verified` | Fixed, then signed off | The engineer replaces the lamp and uploads the `after` photo; the Manager checks it and verifies the order |
 
-- `PATCH /faults/{id}` can **only** do `detected → confirmed | rejected`, plus `confirmed → rejected` for a fault raised by an accepted sweep (`source_channel = cv` with an origin observation, WSR-6) (`FaultReviewRules.IsReviewTransition`). The three
+- `PATCH /faults/{id}` can **only** do `detected → confirmed | rejected`, plus `confirmed → rejected`, with a required `note`, for a fault raised by an accepted sweep or a confirmed pole photo / clip (WSR-6) (`FaultReviewRules.IsReviewTransition`). The three
   later steps are driven by the **repair order**; sending them through `PATCH` → 409 even though the machine allows them.
 - `resolved` and `verified` are written in **the same** work order verify: `resolved_by` is the assigned engineer (time =
   the order's `completed_at`), `verified` is the Manager who signs it off. Today no path stops at `resolved`.

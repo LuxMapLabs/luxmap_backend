@@ -47,10 +47,11 @@ public static class FaultReviewRules
             || to == FaultStatus.Rejected && RejectableWhenConfirmed(fault);
 
     /// <summary>
-    /// A confirmed fault raised by an accepted sweep (WSR-6). Accepting a sweep confirms every fault it raises (WSR-4) and
-    /// cannot leave out single poles, so this is the Manager's only way to drop a CV false positive. Photo faults are
-    /// excluded: each photo was already decided on its own.
+    /// A confirmed fault raised by a survey observation: an accepted sweep or a confirmed pole photo / clip (WSR-6). Both
+    /// are confirmed in bulk (a sweep is accepted whole; the Web confirms every undecided photo when it approves a survey)
+    /// and neither decision can be taken back, so this is the Manager's way to drop a false positive.
     /// </summary>
     public static bool RejectableWhenConfirmed(Fault fault)
-        => fault.FaultStatus == FaultStatus.Confirmed && fault.SourceChannel == SourceChannel.Cv && fault.OriginObservationId is not null;
+        => fault.FaultStatus == FaultStatus.Confirmed
+            && (fault.SourceChannel == SourceChannel.Cv && fault.OriginObservationId is not null || fault.OriginPolePhotoId is not null);
 }

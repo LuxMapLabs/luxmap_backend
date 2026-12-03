@@ -133,7 +133,7 @@ hề được kiểm (`A_pole_with_only_not_observed_history_cannot_be_deleted`)
   `LastEvaluatedAt ?? LastSeenAt` mới áp; ảnh cũ/bằng vẫn confirm được nhưng không đổi row/sinh fault. Ảnh áp xong
   **LastSweepId/LastRunId=null**, không gán ảnh cho sweep; không ghi history/baseline. `classification_preserved` vẫn StatusApplied=true.
 - Fault từ ảnh do WorkOrders cấu hình FK ghép ảnh/pole/xã; source CV, lamp_out, không trộn origin khác. D-5d chốt **confirmed**
-  (sweep cũng confirmed từ WSR-4, `confirmed_by` = Quản lý duyệt sweep; review chỉ accept / return cả sweep nên cột CV báo sai gỡ bằng `PATCH` `confirmed → rejected`, WSR-6); severity dùng cấu hình survey, chống trùng theo effective type + `FaultStatusSets.Open` dưới khoá cột.
+  (sweep cũng confirmed từ WSR-4, `confirmed_by` = Quản lý duyệt sweep; review chỉ accept / return cả sweep, Web xác nhận ảnh hàng loạt, nên cột báo sai — từ sweep hay ảnh — gỡ bằng `PATCH` `confirmed → rejected` kèm `note`, WSR-6; reject không trả lại trạng thái cột); severity dùng cấu hình survey, chống trùng theo effective type + `FaultStatusSets.Open` dưới khoá cột.
   Source/xã của cột đổi sau upload →409 khi confirm. ON không đóng fault; ảnh không thay evidence after.
 - Mỗi save **một** audit, transaction bao trọn upload/decision: submitted(User), analyzed(Cv), publication/applied(User),
   fault/created(User), decision/confirmed hoặc rejected(User). Save phân tích lỗi phải rollback cả ảnh và submitted.

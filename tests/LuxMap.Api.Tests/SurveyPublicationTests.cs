@@ -904,7 +904,11 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
             new FaultQueryService(db, lookup, new Actor(user)));
     }
 
-    private static PatchFaultRequest Reject() => new() { FaultStatus = JsonSerializer.SerializeToElement("rejected") };
+    private static PatchFaultRequest Reject(string? note = "AI read a lit lamp as off") => new()
+    {
+        FaultStatus = JsonSerializer.SerializeToElement("rejected"),
+        Note = note is null ? default : JsonSerializer.SerializeToElement(note),
+    };
 
     [Fact]
     public async Task A_confirmed_sweep_fault_can_still_be_rejected_as_a_false_positive()
@@ -919,6 +923,13 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
             Assert.Contains("reject", (await new FaultQueryService(db, new ActiveWorkOrderLookup(db), new Actor(user)).ItemAsync(id, default))!.AllowedActions);
         }
 
+        foreach (var missing in new[] { null, "   " })
+        {
+            await using var db = Db();
+            var unexplained = await Assert.ThrowsAsync<LuxMapException>(() => Review(db).ReviewAsync(id, Reject(missing), default));
+            Assert.Equal("VALIDATION_FAILED", unexplained.Code);
+        }
+
         await using (var db = Db())
             Assert.Equal(FaultStatus.Rejected, (await Review(db).ReviewAsync(id, Reject(), default)).FaultStatus);
 
@@ -926,6 +937,38 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         var rejected = await check.Set<AuditEvent>().SingleAsync(e => e.EntityId == id && e.Action == AuditAction.Rejected);
         Assert.Equal("confirmed", JsonDocument.Parse(rejected.BeforeState!).RootElement.GetProperty("fault_status").GetString());
         Assert.Equal(user, rejected.ActorUserId);
+        await VerifyOrder();
+        var nothing = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
+        Assert.Equal("NOTHING_TO_FOLLOW_UP", nothing.Code);
+    }
+
+    // WSR-6: the Web confirms undecided photos in bulk and a photo decision is final, so a photo fault is rejectable too.
+    [Theory]
+    [InlineData("off", null, SourceChannel.Cv)]
+    [InlineData("on", "off", SourceChannel.FieldReport)]
+    public async Task A_confirmed_photo_fault_can_still_be_rejected(string ai, string? final, SourceChannel channel)
+    {
+        var other = await PlantFault(FaultType.LampDim, FaultStatus.Detected);
+        var photo = await FindingPhoto(DateTime.UnixEpoch.AddDays(20001), ai, final: final);
+        string id;
+        await using (var db = Db())
+        {
+            var fault = await db.Set<Fault>().SingleAsync(f => f.OriginPolePhotoId == photo);
+            Assert.Equal((FaultStatus.Confirmed, channel), (fault.FaultStatus, fault.SourceChannel));
+            id = fault.FaultId;
+            Assert.Contains("reject", (await new FaultQueryService(db, new ActiveWorkOrderLookup(db), new Actor(user)).ItemAsync(id, default))!.AllowedActions);
+        }
+
+        await using (var db = Db())
+            Assert.Equal(FaultStatus.Rejected, (await Review(db).ReviewAsync(id, Reject(), default)).FaultStatus);
+
+        await using (var db = Db())
+        {
+            // Rejecting is a decision about this fault only: the pole keeps its published status and its other faults.
+            Assert.Equal(FixtureStatus.Out, (await db.Set<PoleCurrentStatus>().SingleAsync(s => s.PoleId == poles[0])).FixtureStatus);
+            Assert.Equal(FaultStatus.Detected, (await db.Set<Fault>().SingleAsync(f => f.FaultId == other)).FaultStatus);
+        }
+
         await VerifyOrder();
         var nothing = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
         Assert.Equal("NOTHING_TO_FOLLOW_UP", nothing.Code);

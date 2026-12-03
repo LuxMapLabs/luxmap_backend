@@ -94,3 +94,17 @@ Phá thử từng chốt (mỗi lần 1 ca đỏ, mã thoát 1), khôi phục b�
 bỏ `reject` khỏi `allowed_actions` → `A_confirmed_sweep_fault_can_still_be_rejected_as_a_false_positive`;
 bỏ điều kiện `origin_observation_id` → `FaultReviewTests.Only_the_review_transitions_are_made_here`;
 `FaultTransitions` từ chối `confirmed → rejected` → `A_confirmed_sweep_fault_can_still_be_rejected_as_a_false_positive`.
+
+## Vòng 4 — WSR-6 mở rộng (03/12/2026)
+
+Reject `confirmed → rejected` áp thêm cho sự cố từ ảnh / clip cột (`origin_pole_photo_id`) và bắt buộc `note`. Test xác nhận cột giữ
+trạng thái đã công bố và sự cố khác trên cột không đổi.
+
+`dotnet test tests/LuxMap.Api.Tests --no-build --disable-build-servers --nologo` (mã thoát 0)
+
+```text
+Passed!  - Failed:     0, Passed:  2195, Skipped:     7, Total:  2202, Duration: 6 m 48 s - LuxMap.Api.Tests.dll (net10.0)
+```
+
+Phá thử: bỏ nhánh sự cố ảnh → 2 ca `A_confirmed_photo_fault_can_still_be_rejected` đỏ; bỏ bắt buộc `note` →
+`A_confirmed_sweep_fault_can_still_be_rejected_as_a_false_positive` đỏ. Khôi phục bằng `cp` + `touch`, 4/4 đạt.

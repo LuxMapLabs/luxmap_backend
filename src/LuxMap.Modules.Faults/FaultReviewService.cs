@@ -88,6 +88,12 @@ public sealed class FaultReviewService(
                 ("allowed_actions", FaultReviewRules.AllowedActions(fault, heldByRepair: false)));
         }
 
+        // WSR-6: dropping an already confirmed fault needs its reason in this request, not an older review note.
+        if (transition && fault.FaultStatus == FaultStatus.Confirmed && target == FaultStatus.Rejected && note is null)
+        {
+            throw OptionalJson.Invalid("note");
+        }
+
         var nextOverride = reclassify ? (overrideType == fault.FaultType ? null : overrideType) : fault.OverrideFaultType;
         if (reclassify && nextOverride != fault.OverrideFaultType && !FaultReviewRules.Reclassifiable.Contains(fault.EffectiveType))
         {
