@@ -49,7 +49,7 @@
     <p><strong>Vòng 2 (WSR-4, WSR-5):</strong> sự cố sinh từ sweep đã duyệt nay ở <code>confirmed</code> ngay
     (<code>confirmed_by</code> = Quản lý duyệt), nên gợi ý lịch đề xuất sửa chữa và tạo phiếu sửa thường được. Phiếu sửa tạo tiếp từ khảo sát
     mang luôn sự cố QR khớp kết quả khảo sát — khảo sát thay phiếu kiểm tra. QR / IoT ngoài đường này vẫn <code>detected</code>.
-    Đánh đổi: sự cố CV báo sai phải loại lúc duyệt sweep, sau đó không reject được.
+    <span class="tag t-next">Chờ quyết</span> Sự cố CV báo sai sau khi accept sweep không reject được (review chỉ accept / return cả sweep).
     <code>SurveyReviewService.cs</code>, <code>WorkOrderService.cs</code>, <code>SurveyPublicationTests.cs</code>.
     Commit <code>feat(work-orders): confirm survey findings and repair them directly</code>. 2.191 ca API đạt, 7 bỏ qua; phá thử 2 chốt → 3 ca đỏ.</p>
     <p><code>WorkOrderService.cs</code>, <code>WorkOrderFaultEligibility.cs</code>, <code>CitizenFaultLookup.cs</code>,
