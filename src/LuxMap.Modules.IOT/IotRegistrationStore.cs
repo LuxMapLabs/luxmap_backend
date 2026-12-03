@@ -147,6 +147,22 @@ public sealed class IotRegistrationStore(
     internal Task LockServerAsync(string serverId, CancellationToken ct)
         => db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"iot-server/" + serverId}, 0))", ct);
 
+    internal Task LockMqttDeviceAsync(string deviceId, CancellationToken ct)
+        => db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"iot-mqtt-device/" + deviceId}, 0))", ct);
+
+    internal async Task<string[]> ActiveDeviceNodeIdsAsync(Uri bridge, string deviceId, CancellationToken ct)
+    {
+        var storedIds = await db.Set<IotSourceRegistration>()
+            .Where(row => row.DeviceId == deviceId && row.DetachedAt == null)
+            .Select(row => row.NodeId).ToArrayAsync(ct);
+        var configuredIds = options.Value.Nodes.Where(pair => pair.Value.DeviceId == deviceId).Select(pair => pair.Key);
+        var settings = await ReadAsync(storedIds.Concat(configuredIds).Distinct(StringComparer.Ordinal).ToArray(), ct);
+        return settings.Nodes.Where(pair => pair.Value.DeviceId == deviceId &&
+                (pair.Value.ServerId is not { } serverId || !settings.Servers.TryGetValue(serverId, out var server) ||
+                 !IotOrigin.TryAllowed(settings, server.BaseUrl, out var origin) || origin == bridge))
+            .Select(pair => pair.Key).Order(StringComparer.Ordinal).ToArray();
+    }
+
     internal async Task DeleteServerAsync(string serverId, Func<CancellationToken, Task> revoke, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -259,8 +275,7 @@ public sealed class IotRegistrationStore(
         var serverIds = settings.Servers.Where(pair => IotOrigin.TryAllowed(settings, pair.Value.BaseUrl, out var uri) &&
             uri == targetUri).Select(pair => pair.Key.ToLowerInvariant()).ToArray();
         // Serialize registration of the same physical ID even across different feeders/server records.
-        var deviceKey = targetUri.AbsoluteUri + profile.DeviceId;
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({deviceKey}, 0))", ct);
+        await LockMqttDeviceAsync(profile.DeviceId, ct);
         if (await db.Set<IotSourceRegistration>().AnyAsync(row =>
                 serverIds.Contains(row.ServerId) && row.DeviceId == profile.DeviceId, ct) ||
             options.Value.Nodes.Values.Any(source => source.DeviceId == profile.DeviceId &&
@@ -291,6 +306,7 @@ public sealed class IotRegistrationStore(
         FeederControllerBinding.RequireCompatible(profile.FeederId, nodeId, controller);
 
         var id = profile.ServerId!.ToLowerInvariant();
+        await LockMqttDeviceAsync(profile.DeviceId, ct);
         await LockServerAsync(id, ct);
         var settings = await ReadAsync([nodeId], ct);
         if (!settings.Servers.TryGetValue(id, out var server))

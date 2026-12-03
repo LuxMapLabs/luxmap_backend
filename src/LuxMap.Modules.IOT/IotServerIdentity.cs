@@ -11,8 +11,43 @@ namespace LuxMap.Modules.IOT;
 public sealed record IotServerNode(string NodeId, string ServerId, string DeviceId,
     string FeederId, string Status, DateTime? LastSeenAt, string ElectricalStatus);
 
+public sealed record IotDeviceRoute(string ServerId, string DeviceId, string? GatewayId, string[] ActiveNodeIds)
+{
+    public bool CanRemove => GatewayId is not null && ActiveNodeIds.Length == 0;
+}
+
 public sealed partial class IotDiagnosticsService
 {
+    public async Task<IotDeviceRoute> DeviceRouteAsync(string serverId, string deviceId, string? key, CancellationToken ct)
+    {
+        serverId = serverId.ToLowerInvariant();
+        var uri = await ProvisioningOriginAsync(serverId, null, key, ct);
+        var gatewayId = await ReadBridgeDeviceOwnerAsync(uri, deviceId, key!, ct);
+        return new(serverId, deviceId, gatewayId, await registry.ActiveDeviceNodeIdsAsync(uri, deviceId, ct));
+    }
+
+    public async Task RemoveOrphanedDeviceRouteAsync(string serverId, string deviceId, string expectedGatewayId,
+        string? key, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await registry.LockMqttDeviceAsync(deviceId, ct);
+        var uri = await ProvisioningOriginAsync(serverId.ToLowerInvariant(), null, key, ct);
+        var owner = await ReadBridgeDeviceOwnerAsync(uri, deviceId, key!, ct);
+        if (owner is null) return;
+        if (owner != expectedGatewayId)
+            throw new LuxMapException("IOT_REGISTRATION_CONFLICT", HttpStatusCode.Conflict,
+                "Chủ tuyến MQTT đã thay đổi; vui lòng kiểm tra lại tuyến.");
+        var activeNodeIds = await registry.ActiveDeviceNodeIdsAsync(uri, deviceId, ct);
+        if (activeNodeIds.Length > 0)
+            throw new LuxMapException("IOT_REGISTRATION_CONFLICT", HttpStatusCode.Conflict,
+                "Thiết bị vẫn được node sử dụng; không thể gỡ tuyến MQTT.",
+                new Dictionary<string, object?> { ["active_node_ids"] = activeNodeIds });
+
+        // The gateway owning the stale route may have no server registration of its own.
+        await ChangeBindingAsync(uri, owner, deviceId, owner, true, key!, ct);
+        await transaction.CommitAsync(ct);
+    }
+
     private async Task<IotGatewayRoute?> ReadServerRouteAsync(Uri uri, string serverId, string key, CancellationToken ct)
     {
         using var request = ProvisioningRequest(HttpMethod.Get, uri,
@@ -81,8 +116,14 @@ public sealed partial class IotDiagnosticsService
     {
         var serverId = target.ServerId!.ToLowerInvariant();
         var uri = await ProvisioningOriginAsync(serverId, commune, key, ct);
+        await ChangeBindingAsync(uri, serverId, target.DeviceId, expected, detach, key!, ct);
+    }
+
+    private async Task ChangeBindingAsync(Uri uri, string gatewayId, string deviceId, string? expected, bool detach,
+        string key, CancellationToken ct)
+    {
         using var request = ProvisioningRequest(HttpMethod.Post, uri,
-            $"gateways/{Uri.EscapeDataString(serverId)}/devices/{Uri.EscapeDataString(target.DeviceId)}/binding", key!);
+            $"gateways/{Uri.EscapeDataString(gatewayId)}/devices/{Uri.EscapeDataString(deviceId)}/binding", key);
         request.Content = JsonContent.Create(new { expectedGatewayId = expected, detach });
         try {
             using var response = await client.SendAsync(request, ct);

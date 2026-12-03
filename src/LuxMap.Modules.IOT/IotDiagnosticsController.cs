@@ -121,6 +121,38 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
     public Task<PagedResult<IotServerNode>> ServerNodesAsync(string serverId, [FromQuery] PageQuery page, CancellationToken ct)
         => diagnostics.ServerNodesAsync(serverId, page.ToPageRequest(), ct);
 
+    [HttpGet("servers/{serverId}/devices/{deviceId}/route")]
+    [Authorize(Policy = LuxMapPolicies.ManageSettings)]
+    [ProducesResponseType<IotDeviceRoute>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status503ServiceUnavailable)]
+    public Task<IotDeviceRoute> DeviceRouteAsync(string serverId, string deviceId,
+        [FromServices] Microsoft.Extensions.Configuration.IConfiguration configuration, CancellationToken ct)
+    {
+        if (!IotDiagnosticsService.ValidMqttId(deviceId)) throw Invalid("Device ID không hợp lệ.");
+        Response.Headers.CacheControl = "no-store";
+        return diagnostics.DeviceRouteAsync(serverId, deviceId, configuration["Mqtt:ProvisioningKey"], ct);
+    }
+
+    [HttpDelete("servers/{serverId}/devices/{deviceId}/route")]
+    [Authorize(Policy = LuxMapPolicies.ManageSettings)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> RemoveOrphanedDeviceRouteAsync(string serverId, string deviceId,
+        [FromQuery(Name = "expected_gateway_id")] string expectedGatewayId,
+        [FromServices] Microsoft.Extensions.Configuration.IConfiguration configuration, CancellationToken ct)
+    {
+        if (!IotDiagnosticsService.ValidMqttId(deviceId) || !IotDiagnosticsService.ValidMqttId(expectedGatewayId))
+            throw Invalid("Device ID hoặc expected_gateway_id không hợp lệ.");
+        await diagnostics.RemoveOrphanedDeviceRouteAsync(serverId, deviceId, expectedGatewayId,
+            configuration["Mqtt:ProvisioningKey"], ct);
+        return NoContent();
+    }
+
     public sealed record ServerLocationRequest
     {
         public string CommuneId { get; init; } = "";
