@@ -10,7 +10,8 @@ using Microsoft.EntityFrameworkCore;
 namespace LuxMap.Modules.Faults;
 
 /// <summary>Reads for <c>GET /faults</c> (BE-40, Contract section 5.4).</summary>
-public sealed class FaultQueryService(LuxMapDbContext db, IActiveWorkOrderLookup workOrders, ICurrentActorAccessor actor)
+public sealed class FaultQueryService(LuxMapDbContext db, IActiveWorkOrderLookup workOrders, IFaultInspectionLookup inspections,
+    ICurrentActorAccessor actor)
 {
     public async Task<PagedResult<FaultItem>> ListAsync(FaultListQuery query, PageRequest page, CancellationToken ct)
     {
@@ -139,6 +140,7 @@ public sealed class FaultQueryService(LuxMapDbContext db, IActiveWorkOrderLookup
         var repairs = reviewer
             ? await workOrders.ActiveRepairsAsync(ids, ct)
             : new Dictionary<string, string>(StringComparer.Ordinal);
+        var awaiting = await inspections.AwaitingInspectionAsync(ids, ct);
 
         return rows.Select(row => new FaultItem
         {
@@ -167,8 +169,10 @@ public sealed class FaultQueryService(LuxMapDbContext db, IActiveWorkOrderLookup
             ReportedBy = row.Fault.ReportedBy,
             ReviewNote = row.Fault.ReviewNote,
             AllowedActions = reviewer
-                ? FaultReviewRules.AllowedActions(row.Fault, repairs.ContainsKey(row.Fault.FaultId))
+                ? FaultReviewRules.AllowedActions(row.Fault, repairs.ContainsKey(row.Fault.FaultId),
+                    awaiting.GetValueOrDefault(row.Fault.FaultId))
                 : [],
+            NeedsInspection = FaultStatusSets.IsOpen(row.Fault.FaultStatus) && awaiting.ContainsKey(row.Fault.FaultId),
         }).ToArray();
     }
 

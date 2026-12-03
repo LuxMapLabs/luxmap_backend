@@ -900,9 +900,13 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
     private FaultReviewService Review(LuxMapDbContext db)
     {
         var lookup = new ActiveWorkOrderLookup(db);
-        return new(db, new Actor(user), new AuditTrail(db, new Correlation()), new FaultTransitions(), lookup,
-            new FaultQueryService(db, lookup, new Actor(user)));
+        var inspections = new WorkOrderFaultEligibility(db, new CitizenFaultLookup(db));
+        return new(db, new Actor(user), new AuditTrail(db, new Correlation()), new FaultTransitions(), lookup, inspections,
+            Faults(db));
     }
+
+    private FaultQueryService Faults(LuxMapDbContext db) => new(db, new ActiveWorkOrderLookup(db),
+        new WorkOrderFaultEligibility(db, new CitizenFaultLookup(db)), new Actor(user));
 
     private static PatchFaultRequest Reject(string? note = "AI read a lit lamp as off") => new()
     {
@@ -920,7 +924,7 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
             var fault = await db.Set<Fault>().SingleAsync(f => f.PoleId == poles[0]);
             Assert.Equal(FaultStatus.Confirmed, fault.FaultStatus);
             id = fault.FaultId;
-            Assert.Contains("reject", (await new FaultQueryService(db, new ActiveWorkOrderLookup(db), new Actor(user)).ItemAsync(id, default))!.AllowedActions);
+            Assert.Contains("reject", (await Faults(db).ItemAsync(id, default))!.AllowedActions);
         }
 
         foreach (var missing in new[] { null, "   " })
@@ -956,7 +960,7 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
             var fault = await db.Set<Fault>().SingleAsync(f => f.OriginPolePhotoId == photo);
             Assert.Equal((FaultStatus.Confirmed, channel), (fault.FaultStatus, fault.SourceChannel));
             id = fault.FaultId;
-            Assert.Contains("reject", (await new FaultQueryService(db, new ActiveWorkOrderLookup(db), new Actor(user)).ItemAsync(id, default))!.AllowedActions);
+            Assert.Contains("reject", (await Faults(db).ItemAsync(id, default))!.AllowedActions);
         }
 
         await using (var db = Db())

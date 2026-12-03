@@ -15,6 +15,65 @@ public sealed partial class CitizenReviewTests
 {
     private readonly List<string> reviewOrders = [];
 
+    // WSR-7: a confirmed QR fault cannot be repaired without a positive inspection, so a negative one must let it close.
+    [Theory]
+    [InlineData("fault_present")]
+    [InlineData("fault_absent")]
+    [InlineData("inconclusive")]
+    public async Task A_confirmed_QR_fault_reports_needs_inspection_and_can_be_closed_only_after_a_negative_one(string outcome)
+    {
+        var (_, report) = await FiledAsync("lamp_out");
+        using var manager = await ManagerAsync();
+        using var engineer = host.CreateClient();
+        var token = await (await engineer.PostLoginAsync(factory.FieldEngineerUsername, factory.AccountPassword)).ReadTokensAsync();
+        engineer.DefaultRequestHeaders.Authorization = new("Bearer", token.AccessToken);
+        var engineerId = await UserIdAsync(factory.FieldEngineerUsername);
+        var faultId = await AcceptFaultAsync(manager, report);
+        Assert.Equal(HttpStatusCode.OK, (await manager.PatchAsJsonAsync($"/api/v1/faults/{faultId}", new { fault_status = "confirmed" })).StatusCode);
+        Task<JsonElement> Item(HttpClient client) => client.GetFromJsonAsync<JsonElement>($"/api/v1/faults/{faultId}");
+        static string[] Actions(JsonElement item) => item.GetProperty("allowed_actions").EnumerateArray().Select(a => a.GetString()!).ToArray();
+        var before = await Item(manager);
+        Assert.True(before.GetProperty("needs_inspection").GetBoolean());
+        Assert.DoesNotContain("reject", Actions(before));
+
+        var order = await ReviewRequestAsync(manager, "/api/v1/work-orders", new
+        { task_kind = "inspection", title = "Inspect a confirmed QR fault", fault_ids = new[] { faultId }, assigned_to = engineerId },
+            HttpStatusCode.Created);
+        var orderId = order.GetProperty("work_order_id").GetString()!;
+        reviewOrders.Add(orderId);
+        await ReviewRequestAsync(engineer, $"/api/v1/work-orders/{orderId}/start", new { });
+        await ReviewRequestAsync(engineer, $"/api/v1/work-orders/{orderId}/complete", new
+        { report_note = "Checked the lamp on site", fault_outcomes = new[] { new { fault_id = faultId, outcome } } });
+        Assert.DoesNotContain("reject", Actions(await Item(manager))); // an unverified report decides nothing
+        await ReviewRequestAsync(manager, $"/api/v1/work-orders/{orderId}/verify", new { });
+
+        var after = await Item(manager);
+        Assert.Equal(outcome != "fault_present", after.GetProperty("needs_inspection").GetBoolean());
+        Assert.Equal(outcome == "fault_absent", Actions(after).Contains("reject"));
+
+        // The answer is about the fault, not about who may open the inspection: hand it to someone else.
+        var managerId = await UserIdAsync(factory.ManagerUsername);
+        await factory.QueryAsync(async db =>
+        {
+            using var system = db.EnterUnscopedSystemWriteBackdoor();
+            (await db.Set<WorkOrder>().IgnoreQueryFilters().SingleAsync(w => w.WorkOrderId == orderId)).AssignedTo = managerId;
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        Assert.Equal(outcome != "fault_present", (await Item(engineer)).GetProperty("needs_inspection").GetBoolean());
+
+        var rejection = await manager.PatchAsJsonAsync($"/api/v1/faults/{faultId}", new { fault_status = "rejected", note = "Nothing wrong on site" });
+        if (outcome != "fault_absent")
+        {
+            Assert.Equal(HttpStatusCode.Conflict, rejection.StatusCode);
+            return;
+        }
+        Assert.Equal(HttpStatusCode.OK, rejection.StatusCode);
+        var closed = await Read(rejection);
+        Assert.Equal("rejected", closed.GetProperty("fault_status").GetString());
+        Assert.False(closed.GetProperty("needs_inspection").GetBoolean());
+    }
+
     [Theory]
     [InlineData("fault_present", false)]
     [InlineData("fault_absent", true)]

@@ -169,6 +169,8 @@ Khi tạo phiếu sửa từ khảo sát, xác nhận sự cố `detected` trong
 Đường khảo sát → sửa chữa **không** gọi `AwaitingInspection`: kết quả khảo sát thay phiếu kiểm tra cho sự cố QR khớp nó (WSR-5).
 Đừng thêm lại bộ lọc đó ở nhánh khảo sát — sự cố QR đang mở chặn sweep sinh sự cố CV trùng, nên lọc nó là mất luôn cột cần sửa.
 Luật QR dùng `WorkOrderFaultEligibility` ở cả đường ghi và gợi ý. Đường ghi kiểm lại sau khoá sự cố.
+Faults hỏi cùng luật đó qua port `IFaultInspectionLookup` (`needs_inspection`, quyền reject WSR-7). Truy vấn của port
+`IgnoreQueryFilters` vì bộ lọc người được giao của `WorkOrder` sẽ giấu phiếu kiểm tra của kỹ sư khác — chỉ đưa vào ID đã đọc qua scope.
 
 ## BE-19 — duyệt sự cố, audit và khoá hàng (29/09/2026)
 

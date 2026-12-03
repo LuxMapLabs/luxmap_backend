@@ -35,6 +35,7 @@ public sealed class FaultReviewService(
     IAuditTrail audit,
     FaultTransitions transitions,
     IActiveWorkOrderLookup workOrders,
+    IFaultInspectionLookup inspections,
     FaultQueryService query)
 {
     private string ActorId => actor.UserId
@@ -80,12 +81,14 @@ public sealed class FaultReviewService(
             throw Error("FAULT_IN_ACTIVE_REPAIR", HttpStatusCode.Conflict, ("fault_id", id), ("work_order_id", repairId));
         }
 
+        var awaiting = await inspections.AwaitingInspectionAsync([id], ct);
+        var foundAbsent = awaiting.GetValueOrDefault(id);
         var transition = target != fault.FaultStatus;
-        if (transition && !FaultReviewRules.IsReviewTransition(fault, target))
+        if (transition && !FaultReviewRules.IsReviewTransition(fault, target, foundAbsent))
         {
             throw Error("INVALID_STATE_TRANSITION", HttpStatusCode.Conflict, ("fault_id", id),
                 ("fault_status", fault.FaultStatus), ("requested", target),
-                ("allowed_actions", FaultReviewRules.AllowedActions(fault, heldByRepair: false)));
+                ("allowed_actions", FaultReviewRules.AllowedActions(fault, heldByRepair: false, foundAbsent)));
         }
 
         // WSR-6: dropping an already confirmed fault needs its reason in this request, not an older review note.
@@ -125,7 +128,7 @@ public sealed class FaultReviewService(
         fault.ReviewNote = nextNote;
         if (transition)
         {
-            transitions.Apply(fault, target, now, ActorId);
+            transitions.Apply(fault, target, now, ActorId, foundAbsent: foundAbsent);
         }
         else
         {

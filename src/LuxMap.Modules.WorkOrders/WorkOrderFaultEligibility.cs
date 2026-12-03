@@ -1,3 +1,4 @@
+using LuxMap.Modules.Faults;
 using LuxMap.Modules.Faults.Entities;
 using LuxMap.Modules.WorkOrders.Entities;
 using LuxMap.Persistence;
@@ -6,17 +7,35 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LuxMap.Modules.WorkOrders;
 
-public sealed class WorkOrderFaultEligibility(LuxMapDbContext db, ICitizenFaultLookup citizen)
+public sealed class WorkOrderFaultEligibility(LuxMapDbContext db, ICitizenFaultLookup citizen) : IFaultInspectionLookup
 {
+    /// <remarks>
+    /// <c>IgnoreQueryFilters</c> for the same reason as <see cref="ActiveWorkOrderLookup.ActiveRepairsAsync"/>: the assignee
+    /// filter would hide an inspection done by someone else. Scope holds through the caller's already-scoped ids.
+    /// </remarks>
+    public async Task<IReadOnlyDictionary<string, bool>> AwaitingInspectionAsync(IReadOnlyCollection<string> faultIds,
+        CancellationToken ct)
+    {
+        if (faultIds.Count == 0) return new Dictionary<string, bool>(StringComparer.Ordinal);
+        var absent = Inspected(InspectionOutcome.FaultAbsent);
+        return await AwaitingInspection().IgnoreQueryFilters().Where(id => faultIds.Contains(id))
+            .Select(id => new { Id = id, Absent = absent.Contains(id) })
+            .Distinct().ToDictionaryAsync(x => x.Id, x => x.Absent, StringComparer.Ordinal, ct);
+    }
+
     internal IQueryable<string> AwaitingInspection()
     {
-        var inspected = from link in db.Set<WorkOrderFault>()
-                        join order in db.Set<WorkOrder>() on link.WorkOrderId equals order.WorkOrderId
-                        where link.InspectionOutcome == InspectionOutcome.FaultPresent
-                            && order.TaskKind == TaskKind.Inspection && order.WoStatus == WorkOrderStatus.Verified
-                        select link.FaultId;
-        return citizen.AcceptedFaultIds().Where(id => !inspected.Contains(id));
+        var present = Inspected(InspectionOutcome.FaultPresent);
+        return citizen.AcceptedFaultIds().Where(id => !present.Contains(id));
     }
+
+    /// <summary>Faults a verified inspection reported with <paramref name="outcome"/>.</summary>
+    private IQueryable<string> Inspected(InspectionOutcome outcome)
+        => from link in db.Set<WorkOrderFault>()
+           join order in db.Set<WorkOrder>() on link.WorkOrderId equals order.WorkOrderId
+           where link.InspectionOutcome == outcome
+               && order.TaskKind == TaskKind.Inspection && order.WoStatus == WorkOrderStatus.Verified
+           select link.FaultId;
 
     internal IQueryable<SchedulingFault> ForScheduling()
     {

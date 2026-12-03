@@ -22,6 +22,7 @@ public sealed class WorkOrdersModule : ILuxMapModule
         services.AddSingleton(dispatch);
         services.AddScoped<AutoDispatchQueries>();
         services.AddScoped<WorkOrderFaultEligibility>();
+        services.AddScoped<IFaultInspectionLookup>(provider => provider.GetRequiredService<WorkOrderFaultEligibility>());
         services.AddScoped<SchedulingSuggestionService>();
         services.AddScoped<WorkOrderService>();
         services.AddScoped<SurveyRecurringService>();

@@ -23433,7 +23433,8 @@
         "required": [
           "allowed_actions",
           "fault_id",
-          "location"
+          "location",
+          "needs_inspection"
         ],
         "type": "object",
         "properties": {
@@ -23515,6 +23516,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "needs_inspection": {
+            "type": "boolean"
           },
           "origin_node_id": {
             "type": "string",
@@ -27878,7 +27882,8 @@
           "allowed_actions",
           "client_op_id",
           "fault_id",
-          "location"
+          "location",
+          "needs_inspection"
         ],
         "type": "object",
         "properties": {
@@ -27960,6 +27965,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "needs_inspection": {
+            "type": "boolean"
           },
           "origin_node_id": {
             "type": "string",

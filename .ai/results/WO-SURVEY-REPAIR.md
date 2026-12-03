@@ -108,3 +108,21 @@ Passed!  - Failed:     0, Passed:  2195, Skipped:     7, Total:  2202, Duration:
 
 Phá thử: bỏ nhánh sự cố ảnh → 2 ca `A_confirmed_photo_fault_can_still_be_rejected` đỏ; bỏ bắt buộc `note` →
 `A_confirmed_sweep_fault_can_still_be_rejected_as_a_false_positive` đỏ. Khôi phục bằng `cp` + `touch`, 4/4 đạt.
+
+## Vòng 5 — WSR-7 (03/12/2026)
+
+`FaultItem.needs_inspection`; sự cố QR `confirmed` có kiểm tra `verified` ghi `fault_absent` (không phiếu nào ghi `fault_present`) reject
+được kèm `note`. OpenAPI xuất lại; `redocly lint` hợp lệ (10 cảnh báo, mã thoát 0).
+
+`dotnet test --no-build --disable-build-servers --nologo` lượt 1 (mã thoát 1): Shared 455, Persistence 47, Storage 90, IotBridge 21 đạt;
+Api 2197 đạt, 7 bỏ qua, **1 đỏ** `SurveyIngestTests.Concurrent_create_returns_one_id_and_one_audit_and_conflicting_body_is_409`.
+Nhánh không sửa mã nhận sweep hay test đó. Chạy riêng `SurveyIngestTests` 3 lần: 14/14 đạt cả ba. Chạy lại toàn bộ Api (mã thoát 0):
+
+```text
+Passed!  - Failed:     0, Passed:  2198, Skipped:     7, Total:  2205, Duration: 7 m 15 s - LuxMap.Api.Tests.dll (net10.0)
+```
+
+Nguyên nhân lượt đỏ chưa xác định (không giữ được thông báo lỗi).
+
+Phá thử (mỗi lần mã thoát 1), khôi phục bằng `cp` + `touch` rồi 3/3 đạt: bỏ qua kết luận `fault_absent` → ca `fault_absent` đỏ;
+bỏ `IgnoreQueryFilters` → ca `fault_present` đỏ; coi `inconclusive` là vắng → hai ca `inconclusive`, `fault_absent` đỏ.

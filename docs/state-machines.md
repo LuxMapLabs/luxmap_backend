@@ -89,7 +89,7 @@ stateDiagram-v2
     [*] --> confirmed : Manager accepts a citizen report<br/>or confirms an applied "off" pole photo (lamp_out, CV)
     detected --> confirmed : Manager PATCH confirm<br/>or inspection order verified with fault_present
     detected --> rejected : Manager PATCH reject (false positive)
-    confirmed --> rejected : Manager PATCH reject with a note, sweep or pole-photo fault only (WSR-6)
+    confirmed --> rejected : Manager PATCH reject with a note — sweep / pole-photo fault (WSR-6) or QR fault found absent (WSR-7)
     confirmed --> in_progress : Engineer starts the repair order
     in_progress --> resolved : Manager verifies the repair order
     resolved --> verified : same verify
@@ -110,7 +110,7 @@ stateDiagram-v2
 | `in_progress` | A repair is under way | The engineer presses **start** on the repair order that carries the fault |
 | `resolved` → `verified` | Fixed, then signed off | The engineer replaces the lamp and uploads the `after` photo; the Manager checks it and verifies the order |
 
-- `PATCH /faults/{id}` can **only** do `detected → confirmed | rejected`, plus `confirmed → rejected`, with a required `note`, for a fault raised by an accepted sweep or a confirmed pole photo / clip (WSR-6) (`FaultReviewRules.IsReviewTransition`). The three
+- `PATCH /faults/{id}` can **only** do `detected → confirmed | rejected`, plus `confirmed → rejected`, with a required `note`, for a fault raised by an accepted sweep or a confirmed pole photo / clip (WSR-6), or a QR fault whose verified inspection found it absent and none found it present (WSR-7) (`FaultReviewRules.IsReviewTransition`). The three
   later steps are driven by the **repair order**; sending them through `PATCH` → 409 even though the machine allows them.
 - `resolved` and `verified` are written in **the same** work order verify: `resolved_by` is the assigned engineer (time =
   the order's `completed_at`), `verified` is the Manager who signs it off. Today no path stops at `resolved`.
@@ -267,7 +267,8 @@ stateDiagram-v2
 - CAD-1 replaces D-18: confirmation waits for Manager inspection verification (`fault_present`) or Manager PATCH confirm.
   WSR-2 requires a verified inspection with `fault_present` before repair, including for faults confirmed by PATCH
   or confirmed before CAD-1. Inspection `fault_absent` releases the link and lets the Manager reject the fault
-  manually or schedule another inspection.
+  manually (also when it is `confirmed`, with a note — WSR-7) or schedule another inspection. `FaultItem.needs_inspection`
+  marks the faults still waiting for a positive inspection.
 - Each decision carries the `submission_count` that was read; a new send in between → 409 `CITIZEN_REPORT_CHANGED`.
   Decided **once**: a second decision → 409 `CITIZEN_REPORT_ALREADY_DECIDED`.
 - `accept` creates `lamp_out` / `lamp_dim` only when the report has a send of that type (409
