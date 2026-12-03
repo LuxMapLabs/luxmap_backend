@@ -46,6 +46,12 @@
     Quản lý có thể tạo phiếu sửa từ khảo sát đã nghiệm thu có kết quả đèn tắt hoặc mờ, dùng chung <code>case_id</code>.
     Sự cố sinh từ QR cần phiếu kiểm tra đã nghiệm thu với <code>fault_present</code>. Gợi ý lịch dùng cùng điều kiện.
     WP5 cần nối nút tạo phiếu sửa với <code>follow-up</code> và hiển thị <code>INSPECTION_REQUIRED</code>.</p>
+    <p><strong>Vòng 2 (WSR-4, WSR-5):</strong> sự cố sinh từ sweep đã duyệt nay ở <code>confirmed</code> ngay
+    (<code>confirmed_by</code> = Quản lý duyệt), nên gợi ý lịch đề xuất sửa chữa và tạo phiếu sửa thường được. Phiếu sửa tạo tiếp từ khảo sát
+    mang luôn sự cố QR khớp kết quả khảo sát — khảo sát thay phiếu kiểm tra. QR / IoT ngoài đường này vẫn <code>detected</code>.
+    Đánh đổi: sự cố CV báo sai phải loại lúc duyệt sweep, sau đó không reject được.
+    <code>SurveyReviewService.cs</code>, <code>WorkOrderService.cs</code>, <code>SurveyPublicationTests.cs</code>.
+    Commit <code>feat(work-orders): confirm survey findings and repair them directly</code>. 2.191 ca API đạt, 7 bỏ qua; phá thử 2 chốt → 3 ca đỏ.</p>
     <p><code>WorkOrderService.cs</code>, <code>WorkOrderFaultEligibility.cs</code>, <code>CitizenFaultLookup.cs</code>,
     luồng gợi ý lịch và kiểm thử tích hợp. Commit <code>feat(work-orders): route repairs by fault origin</code>.
     Toàn bộ bộ test đạt 2.804 ca, 7 ca bỏ qua. Kiểm lại OpenAPI và luồng chính đạt 49 ca.

@@ -166,6 +166,8 @@ không lọc ảnh theo `status_applied` (lịch sử theo phiếu, không theo 
 Nhánh khảo sát truyền `NewWorkOrder.Keep`: `Insert` lọc lại **sau** `FaultLocks` và **bỏ** sự cố vừa bị phiếu khác lấy thay vì 409.
 Đừng "sửa" thành tạo sự cố lúc `verify`: duyệt sweep đã sinh sự cố (`SurveyReviewService.Publish`).
 Khi tạo phiếu sửa từ khảo sát, xác nhận sự cố `detected` trong cùng giao dịch và ghi `fault_changes` trong audit tạo phiếu.
+Đường khảo sát → sửa chữa **không** gọi `AwaitingInspection`: kết quả khảo sát thay phiếu kiểm tra cho sự cố QR khớp nó (WSR-5).
+Đừng thêm lại bộ lọc đó ở nhánh khảo sát — sự cố QR đang mở chặn sweep sinh sự cố CV trùng, nên lọc nó là mất luôn cột cần sửa.
 Luật QR dùng `WorkOrderFaultEligibility` ở cả đường ghi và gợi ý. Đường ghi kiểm lại sau khoá sự cố.
 
 ## BE-19 — duyệt sự cố, audit và khoá hàng (29/09/2026)

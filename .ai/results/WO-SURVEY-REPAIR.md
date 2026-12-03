@@ -59,3 +59,22 @@ Passed!  - Failed:     0, Passed:    47, Skipped:     0, Total:    47, Duration:
 Passed!  - Failed:     0, Passed:    90, Skipped:     0, Total:    90, Duration: 6 s - LuxMap.Infrastructure.Storage.Tests.dll (net10.0)
 Passed!  - Failed:     0, Passed:  2191, Skipped:     7, Total:  2198, Duration: 7 m 4 s - LuxMap.Api.Tests.dll (net10.0)
 ```
+
+## Vòng 2 — WSR-4, WSR-5 (03/12/2026)
+
+- WSR-4: sự cố `lamp_out` / `lamp_dim` sinh từ sweep đã duyệt được tạo ở `confirmed`, `confirmed_by` = Quản lý duyệt sweep.
+- WSR-5: `follow-up` khảo sát → sửa chữa không lọc sự cố QR khớp kết quả khảo sát; sự cố `detected` được xác nhận lúc tạo phiếu và ghi `fault_changes`.
+
+`dotnet build --disable-build-servers --nologo` (mã thoát 0, 0 Warning, 0 Error)
+
+`dotnet test tests/LuxMap.Api.Tests --no-build --disable-build-servers --nologo` (mã thoát 0)
+
+```text
+Passed!  - Failed:     0, Passed:  2191, Skipped:     7, Total:  2198, Duration: 6 m 41 s - LuxMap.Api.Tests.dll (net10.0)
+```
+
+Phá thử: trả sweep về `detected` và bật lại lọc `AwaitingInspection` ở nhánh khảo sát → 3 ca đỏ (mã thoát 1):
+`Existing_open_effective_type_suppresses_duplicate_and_normal_does_not_close_fault`,
+`A_survey_can_follow_up_into_repair_only_after_verification`,
+`A_survey_finding_stands_in_for_the_inspection_of_a_QR_fault_on_the_same_pole`.
+Khôi phục bằng `cp` + `touch`, build lại, `SurveyPublicationTests` 46/46 đạt (mã thoát 0).

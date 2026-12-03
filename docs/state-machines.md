@@ -62,7 +62,7 @@ flowchart TB
     SW -- "accepted → publish<br/>(newer observations only)" --> PCS
     PP -- "confirm → publish<br/>(newer photos only)" --> PCS
     PP -- "confirm off → confirmed (CV) *" --> F
-    SW -- "accepted → detected (CV) *" --> F
+    SW -- "accepted → confirmed (CV) *" --> F
     IOT -- "detected" --> F
     FR -- "detected" --> F
     CR -- "accept → detected<br/>merge → attach to an open fault" --> F
@@ -74,7 +74,7 @@ flowchart TB
 
 - `*` A sweep or a pole photo creates a fault only when its observation is **applied** (newer than the pole's current
   observation) and the pole has **no** open fault of the same type — details in section 1.
-- An inspection order takes any open fault. Creating a repair from a verified survey also confirms the matching detected faults. Faults created from QR reports need a verified inspection with `fault_present` before repair.
+- An inspection order takes any open fault. Creating a repair from a verified survey also confirms the matching detected faults. Faults created from QR reports need a verified inspection with `fault_present` before repair, unless the repair follows a verified survey that found the same failure on that pole (WSR-5). A fault raised by an accepted sweep is created `confirmed` (WSR-4).
 - A fault belongs to **one** unclosed work order at a time (409 `FAULT_ALREADY_IN_WORK_ORDER`); a `verified` / `cancelled`
   order releases its links (`work_order_fault.released_at`) so the fault can be attached to another order.
 
@@ -174,7 +174,7 @@ stateDiagram-v2
 | `follow_up` | Manager | `verified` | **inspection → repair** carries eligible `fault_present` faults (FR-2); **survey → repair or inspection** carries matching open faults from accepted survey findings (WSR-1). If there are no faults to carry, the API returns 409 `NOTHING_TO_FOLLOW_UP` |
 
 - `verified` and `cancelled` set `closed_at` and **release** every fault link — those faults can join another order.
-- A repair order takes `confirmed` / `in_progress` faults. A repair following a verified survey also confirms the matching `detected` faults as it is created. A QR-origin fault must first pass an inspection. An inspection order takes any open fault. A survey order has no fault links.
+- A repair order takes `confirmed` / `in_progress` faults. A repair following a verified survey also confirms the matching `detected` faults as it is created. A QR-origin fault must first pass an inspection, or be matched by the parent survey's finding (WSR-5). An inspection order takes any open fault. A survey order has no fault links.
 - A survey order accepts video uploads only while `in_progress` (see section 3).
 - The `work_order_overdue` job (BE-26) flags overdue `open | assigned | in_progress` orders — a notification only, it
   **never** changes the status.

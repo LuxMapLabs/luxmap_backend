@@ -205,7 +205,7 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         }
         await Accept(await Plant(2, state: "off")); await Accept(await Plant(3));
         await using var db = Db(); Assert.Equal(2, await db.Set<Fault>().CountAsync(f => poles.Contains(f.PoleId!)));
-        Assert.All(await db.Set<Fault>().Where(f => poles.Contains(f.PoleId!)).ToArrayAsync(), f => Assert.Equal(FaultStatus.Detected, f.FaultStatus));
+        Assert.All(await db.Set<Fault>().Where(f => poles.Contains(f.PoleId!)).ToArrayAsync(), f => Assert.Equal(FaultStatus.Confirmed, f.FaultStatus));
     }
 
     [Fact]
@@ -599,7 +599,7 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         Assert.Equal(captures[3].At.AddSeconds(5), detail.CurrentStatus.DeterminedAt);
 
         var fault = Assert.Single(detail.OpenFaults);
-        Assert.Equal((FaultType.LampDim, FaultStatus.Detected, true), (fault.FaultType, fault.FaultStatus, fault.PriorityScore is null));
+        Assert.Equal((FaultType.LampDim, FaultStatus.Confirmed, true), (fault.FaultType, fault.FaultStatus, fault.PriorityScore is null));
 
         // Frames: newest first, relative thumbnail path, captured_at from the sweep clock; the two fields
         // the frame table does not store stay null rather than invented.
@@ -769,7 +769,7 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         Assert.Equal(a, child.CommuneId);
         // The commune B pole was out too, but only the anchor commune's fault is carried (WSC-4).
         Assert.Equal([created.FaultId], child.FaultIds);
-        Assert.True(await check.Set<Fault>().AnyAsync(f => f.PoleId == poles[1] && f.FaultStatus == FaultStatus.Detected));
+        Assert.True(await check.Set<Fault>().AnyAsync(f => f.PoleId == poles[1] && f.FaultStatus == FaultStatus.Confirmed));
         // The survey itself stays without fault links (WSC-5).
         Assert.False(await check.Set<WorkOrderFault>().AnyAsync(l => l.WorkOrderId == order));
     }
@@ -831,6 +831,13 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
     public async Task A_survey_can_follow_up_into_repair_only_after_verification()
     {
         await Accept(await Plant(1, state: "off"));
+        // WSR-4: accepting the sweep confirms its fault — the Manager who accepted it is the confirmer.
+        await using (var accepted = Db())
+        {
+            var raised = await accepted.Set<Fault>().SingleAsync(f => f.PoleId == poles[0]);
+            Assert.Equal((FaultStatus.Confirmed, user), (raised.FaultStatus, raised.ConfirmedBy));
+            Assert.NotNull(raised.ConfirmedAt);
+        }
         var early = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
         Assert.Equal("INVALID_STATE_TRANSITION", early.Code);
         await VerifyOrder();
@@ -843,19 +850,17 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         var fault = await db.Set<Fault>().SingleAsync(f => f.PoleId == poles[0]);
         Assert.Equal([fault.FaultId], repair.FaultIds);
         Assert.Equal(FaultStatus.Confirmed, fault.FaultStatus);
-        Assert.Equal(user, fault.ConfirmedBy);
+        // Already confirmed at acceptance, so creating the repair changes no fault.
         var created = await db.Set<AuditEvent>().SingleAsync(e => e.EntityId == repair.WorkOrderId && e.Action == AuditAction.Created);
         using var state = JsonDocument.Parse(created.AfterState!);
-        var change = Assert.Single(state.RootElement.GetProperty("fault_changes").EnumerateArray());
-        Assert.Equal(fault.FaultId, change.GetProperty("fault_id").GetString());
-        Assert.Equal("confirmed", change.GetProperty("to").GetString());
+        Assert.Empty(state.RootElement.GetProperty("fault_changes").EnumerateArray());
 
         var duplicate = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
         Assert.Equal("NOTHING_TO_FOLLOW_UP", duplicate.Code);
     }
 
     [Fact]
-    public async Task A_survey_finding_cannot_bypass_inspection_for_a_fault_created_from_a_QR_report()
+    public async Task A_survey_finding_stands_in_for_the_inspection_of_a_QR_fault_on_the_same_pole()
     {
         var faultId = await PlantFault(FaultType.LampOut, FaultStatus.Detected);
         await using (var db = Db())
@@ -871,13 +876,24 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
             await db.SaveChangesAsync();
         }
         await Accept(await Plant(1, state: "off"));
+        await using (var accepted = Db())
+        {
+            // The open QR fault suppresses a CV duplicate and stays detected: acceptance confirms only faults it raises.
+            var only = await accepted.Set<Fault>().SingleAsync(f => f.PoleId == poles[0]);
+            Assert.Equal((faultId, FaultStatus.Detected), (only.FaultId, only.FaultStatus));
+        }
         await VerifyOrder();
 
-        var refused = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
-        Assert.Equal("NOTHING_TO_FOLLOW_UP", refused.Code);
-        var inspection = await FollowUp();
-        Assert.Equal([faultId], inspection.FaultIds);
-        Assert.Equal(FaultStatus.Detected, Assert.Single(inspection.Faults).FaultStatus);
+        var repair = await FollowUp(TaskKind.Repair);
+
+        Assert.Equal([faultId], repair.FaultIds);
+        await using var check = Db();
+        var fault = await check.Set<Fault>().SingleAsync(f => f.FaultId == faultId);
+        Assert.Equal((FaultStatus.Confirmed, user), (fault.FaultStatus, fault.ConfirmedBy));
+        var created = await check.Set<AuditEvent>().SingleAsync(e => e.EntityId == repair.WorkOrderId && e.Action == AuditAction.Created);
+        using var state = JsonDocument.Parse(created.AfterState!);
+        var change = Assert.Single(state.RootElement.GetProperty("fault_changes").EnumerateArray());
+        Assert.Equal((faultId, "confirmed"), (change.GetProperty("fault_id").GetString(), change.GetProperty("to").GetString()));
     }
 
     [Fact]

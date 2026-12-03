@@ -346,17 +346,14 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             var open = FaultStatusSets.Open.ToArray();
             // WSC-2…WSC-4: open, in the survey's anchor commune, not held by a running order, and matching the pole's
             // latest accepted result by data source and EFFECTIVE type — a fault opened before the survey included.
+            // A QR fault matching the finding is carried to repair too: the survey stands in for its inspection (WSR-5).
             keep = fault => fault.CommuneId == parent.CommuneId && FaultStatusSets.IsOpen(fault.FaultStatus)
                 && findings.Contains((fault.PoleId!, fault.OverrideFaultType ?? fault.FaultType, fault.DataSource));
-            var candidates = db.Set<Fault>().AsNoTracking()
+            var candidates = await db.Set<Fault>().AsNoTracking()
                 .Where(x => x.CommuneId == parent.CommuneId && poles.Contains(x.PoleId!) && open.Contains(x.FaultStatus)
-                    && !db.Set<WorkOrderFault>().Any(link => link.FaultId == x.FaultId && link.ReleasedAt == null));
-            if (kind == TaskKind.Repair)
-            {
-                var awaiting = faultEligibility.AwaitingInspection();
-                candidates = candidates.Where(fault => !awaiting.Contains(fault.FaultId));
-            }
-            present = (await candidates.ToListAsync(ct)).Where(keep).Select(x => x.FaultId).ToList();
+                    && !db.Set<WorkOrderFault>().Any(link => link.FaultId == x.FaultId && link.ReleasedAt == null))
+                .ToListAsync(ct);
+            present = candidates.Where(keep).Select(x => x.FaultId).ToList();
         }
         else present = await db.Set<WorkOrderFault>()
             .Where(x => x.WorkOrderId == id && x.InspectionOutcome == InspectionOutcome.FaultPresent)
@@ -398,14 +395,15 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         var faults = await db.Set<Fault>().AsNoTracking().Where(x => ids.Contains(x.FaultId))
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.FaultId.Length).ThenBy(x => x.FaultId).ToListAsync(ct);
         var surveyRepair = order.Kind == TaskKind.Repair && order.Parent?.TaskKind == TaskKind.Survey;
-        var awaitingInspection = order.Kind == TaskKind.Repair
+        // A survey's own finding stands in for the inspection a QR fault needs (WSR-5).
+        var awaitingInspection = order.Kind == TaskKind.Repair && !surveyRepair
             ? await faultEligibility.AwaitingInspection().Where(faultId => ids.Contains(faultId)).ToArrayAsync(ct)
             : [];
         if (order.Keep is { } keep)
         {
             var busy = await db.Set<WorkOrderFault>().Where(x => ids.Contains(x.FaultId) && x.ReleasedAt == null)
                 .Select(x => x.FaultId).ToListAsync(ct);
-            faults = faults.Where(x => keep(x) && !busy.Contains(x.FaultId) && !awaitingInspection.Contains(x.FaultId)).ToList();
+            faults = faults.Where(x => keep(x) && !busy.Contains(x.FaultId)).ToList();
             if (faults.Count == 0) throw Error("NOTHING_TO_FOLLOW_UP", HttpStatusCode.Conflict, ("work_order_id", order.Parent!.WorkOrderId));
             ids = faults.Select(x => x.FaultId).ToArray();
         }
@@ -418,7 +416,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             commune = faults[0].CommuneId;
             segment = faults.Where(x => x.SegmentId is not null).OrderByDescending(x => x.PriorityScore)
                 .ThenBy(x => x.CreatedAt).ThenBy(x => x.FaultId.Length).ThenBy(x => x.FaultId).FirstOrDefault()?.SegmentId;
-            if (awaitingInspection.Length > 0 && !surveyRepair)
+            if (awaitingInspection.Length > 0)
                 throw Error("INSPECTION_REQUIRED", HttpStatusCode.Conflict, ("fault_ids", awaitingInspection));
             var invalid = faults.Where(x => !WorkOrderRules.Eligible(order.Kind, x.FaultStatus)
                 && !(surveyRepair && x.FaultStatus == FaultStatus.Detected)).ToArray();
