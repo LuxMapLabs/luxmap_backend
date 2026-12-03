@@ -52,7 +52,8 @@ public sealed record SchedulingSuggestionItem
 /// Manager's work backlog, independent of the month on the calendar. All candidates and aggregates stay in SQL;
 /// only the requested page is materialized. Existing commands own assignment and revalidate these advisory reads.
 /// </summary>
-public sealed class SchedulingSuggestionService(LuxMapDbContext db, WorkOrderAgendaOptions agenda, TimeProvider clock)
+public sealed class SchedulingSuggestionService(LuxMapDbContext db, WorkOrderAgendaOptions agenda, TimeProvider clock,
+    WorkOrderFaultEligibility faultEligibility)
 {
     public async Task<SchedulingSuggestionSummary> Summary(string[]? communes, string? segment, string? sources, CancellationToken ct)
     {
@@ -168,7 +169,8 @@ public sealed class SchedulingSuggestionService(LuxMapDbContext db, WorkOrderAge
     private IQueryable<Candidate> Faults(TaskKind kind, DataSource[] sources)
     {
         var statuses = FaultStatusSets.Open.Where(x => WorkOrderRules.Proposes(kind, x)).ToArray();
-        return db.Set<Fault>().AsNoTracking().Where(x => sources.Contains(x.DataSource) && statuses.Contains(x.FaultStatus))
+        return faultEligibility.ForScheduling().Where(x => sources.Contains(x.Fault.DataSource) && statuses.Contains(x.Status))
+            .Select(x => x.Fault)
             .Select(x => new Candidate
             {
                 Id = x.FaultId, CommuneId = x.CommuneId, SegmentId = x.SegmentId, PoleId = x.PoleId,

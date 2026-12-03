@@ -158,13 +158,15 @@ không lọc nguồn CV. Kỹ sư complete `fault_present` chưa đổi fault; Q
 `fault_absent` chỉ tự reject nguồn IoT: với QR `field_report` giữ detected, nhả liên kết rồi Quản lý PATCH rejected thủ công.
 Quản lý có thể PATCH confirmed trực tiếp; giữ nguyên fault confirmed cũ, không thêm đường kỹ sư tự confirm hay tự reject QR.
 
-**Khảo sát → kiểm tra (WO-SURVEY-CHAIN, drift WSC-1…WSC-6).** Phiếu khảo sát **không bao giờ** có `work_order_fault`: tập
+**Khảo sát → kiểm tra hoặc sửa chữa (WSC-1…WSC-6, WSR-1).** Phiếu khảo sát **không bao giờ** có `work_order_fault`: tập
 mang sang tính lúc gọi `follow-up`, qua port **`ISurveyFindingLookup`** (Survey hiện thực — Survey tham chiếu WorkOrders, không
 ngược lại). Gộp history sweep đã duyệt và ảnh/clip confirm **của phiếu** theo thời gian quan sát rồi mới xét `out`/`dim`
 (WSC-6); ảnh ON giữ dim/normal theo `SurveyPublicationRules.PhotoStatus`, sweep thắng ảnh hoà giờ. Không lọc out/dim trước khi gộp,
 không lọc ảnh theo `status_applied` (lịch sử theo phiếu, không theo trạng thái toàn cục).
 Nhánh khảo sát truyền `NewWorkOrder.Keep`: `Insert` lọc lại **sau** `FaultLocks` và **bỏ** sự cố vừa bị phiếu khác lấy thay vì 409.
 Đừng "sửa" thành tạo sự cố lúc `verify`: duyệt sweep đã sinh sự cố (`SurveyReviewService.Publish`).
+Khi tạo phiếu sửa từ khảo sát, xác nhận sự cố `detected` trong cùng giao dịch và ghi `fault_changes` trong audit tạo phiếu.
+Luật QR dùng `WorkOrderFaultEligibility` ở cả đường ghi và gợi ý. Đường ghi kiểm lại sau khoá sự cố.
 
 ## BE-19 — duyệt sự cố, audit và khoá hàng (29/09/2026)
 

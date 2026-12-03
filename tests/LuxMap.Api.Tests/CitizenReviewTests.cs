@@ -45,7 +45,8 @@ public sealed partial class CitizenReviewTests(AssetImportFixture factory) : IAs
             if (ids.Length > 0) await factory.QueryAsync(async db =>
             {
                 await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM work_order_fault WHERE work_order_id = ANY({ids})");
-                await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM work_order WHERE work_order_id = ANY({ids})");
+                foreach (var id in ids)
+                    await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM work_order WHERE work_order_id = {id}");
                 return 0;
             });
         }

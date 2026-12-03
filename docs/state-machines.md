@@ -65,16 +65,16 @@ flowchart TB
     SW -- "accepted → detected (CV) *" --> F
     IOT -- "detected" --> F
     FR -- "detected" --> F
-    CR -- "accept → confirmed<br/>merge → attach to an open fault" --> F
+    CR -- "accept → detected<br/>merge → attach to an open fault" --> F
     F -- "Manager confirm / reject" --> F
     F -- "attached to an inspection / repair order" --> WO
     WO -- "inspection verify + fault_present → confirmed<br/>repair start → in_progress<br/>repair verify → resolved → verified" --> F
-    WO -- "inspection verified → follow_up repair" --> WO
+    WO -- "survey or inspection verified → follow_up repair" --> WO
 ```
 
 - `*` A sweep or a pole photo creates a fault only when its observation is **applied** (newer than the pole's current
   observation) and the pole has **no** open fault of the same type — details in section 1.
-- An inspection order takes any open fault; a repair order only takes `confirmed` / `in_progress` faults.
+- An inspection order takes any open fault. Creating a repair from a verified survey also confirms the matching detected faults. Faults created from QR reports need a verified inspection with `fault_present` before repair.
 - A fault belongs to **one** unclosed work order at a time (409 `FAULT_ALREADY_IN_WORK_ORDER`); a `verified` / `cancelled`
   order releases its links (`work_order_fault.released_at`) so the fault can be attached to another order.
 
@@ -171,11 +171,10 @@ stateDiagram-v2
 | `complete` | Assigned engineer | `in_progress` | `report_note` ≥ 10 characters (after trimming); a repair order needs an `after` photo (409 `AFTER_EVIDENCE_REQUIRED`); an inspection order needs `fault_outcomes` for every fault |
 | `return` | Manager | `done` | requires `note` |
 | `verify` | Manager | `done` | repair: faults → `resolved` → `verified`; inspection: faults with `fault_present` + `detected` → `confirmed` |
-| `follow_up` | Manager | `verified` | only an **inspection** order can spawn a chained **repair** order (FR-2); it needs at least one `fault_present` fault (409 `NOTHING_TO_FOLLOW_UP`), each chosen fault must still be eligible for repair (409 `FAULT_STATUS_NOT_ELIGIBLE`) and not held by another order (409 `FAULT_ALREADY_IN_WORK_ORDER`) |
+| `follow_up` | Manager | `verified` | **inspection → repair** carries eligible `fault_present` faults (FR-2); **survey → repair or inspection** carries matching open faults from accepted survey findings (WSR-1). If there are no faults to carry, the API returns 409 `NOTHING_TO_FOLLOW_UP` |
 
 - `verified` and `cancelled` set `closed_at` and **release** every fault link — those faults can join another order.
-- A repair order takes only `confirmed` / `in_progress` faults; an inspection order takes any open fault; a survey order
-  takes none.
+- A repair order takes `confirmed` / `in_progress` faults. A repair following a verified survey also confirms the matching `detected` faults as it is created. A QR-origin fault must first pass an inspection. An inspection order takes any open fault. A survey order has no fault links.
 - A survey order accepts video uploads only while `in_progress` (see section 3).
 - The `work_order_overdue` job (BE-26) flags overdue `open | assigned | in_progress` orders — a notification only, it
   **never** changes the status.
@@ -265,8 +264,9 @@ stateDiagram-v2
 
 - A citizen report **never** becomes a fault by itself — it always goes through a Manager (D-R1).
 - CAD-1 replaces D-18: confirmation waits for Manager inspection verification (`fault_present`) or Manager PATCH confirm.
-  Repair waits for confirmation. Inspection `fault_absent` on `field_report` releases the link but leaves the fault detected;
-  a Manager must reject it manually. Existing confirmed QR faults keep their state.
+  WSR-2 requires a verified inspection with `fault_present` before repair, including for faults confirmed by PATCH
+  or confirmed before CAD-1. Inspection `fault_absent` releases the link and lets the Manager reject the fault
+  manually or schedule another inspection.
 - Each decision carries the `submission_count` that was read; a new send in between → 409 `CITIZEN_REPORT_CHANGED`.
   Decided **once**: a second decision → 409 `CITIZEN_REPORT_ALREADY_DECIDED`.
 - `accept` creates `lamp_out` / `lamp_dim` only when the report has a send of that type (409

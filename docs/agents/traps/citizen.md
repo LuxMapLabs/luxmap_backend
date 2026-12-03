@@ -73,7 +73,9 @@ Tra cứu tách từ `CLAUDE.md` (20/10/2026). Đọc trước khi mã QR, endpo
   save trong transaction của mình rồi mới đổi báo cáo (save thứ hai, audit `accepted`).
 - **Accept không phải confirm** (CAD-1…CAD-4, Mỹ 02/12/2026, SELF-SIGNED): `reported_by` là Quản lý duyệt,
   `confirmed_by` / `confirmed_at` null. Dùng inspection → kỹ sư complete `fault_present` → Quản lý verify, hoặc Quản lý PATCH confirm.
-  Repair chờ xác nhận; `fault_absent` ở inspection giữ `field_report` detected và nhả liên kết, Quản lý reject tay.
+  Từ WSR-2, sửa chữa chờ phiếu kiểm tra `verified` có `fault_present`, kể cả khi PATCH confirm hoặc dữ liệu cũ đã confirmed.
+  `fault_absent` ở inspection giữ `field_report` detected và nhả liên kết, Quản lý reject tay.
+  Port `ICitizenFaultLookup` lấy nguồn gốc qua báo cáo `accepted`; báo cáo `merged` chỉ bổ sung bằng chứng cho sự cố có sẵn.
   Fault confirmed cũ giữ nguyên; detected vẫn chặn accept trùng và nhận merge. Không sửa FSM / capability hay công bố trạng thái cột ở accept.
 - 🔴 **`CitizenPhoto` là `IAudited` từ P2c** (gợi ý AI là phát hiện tự động, D-R13). Mọi đường ghi ảnh phải có đúng một audit trong cùng
   `SaveChanges`: lượt gửi công khai (`submitted`, actor `public`) và gợi ý (`analyzed`, actor `cv`, entity `citizen_report`).

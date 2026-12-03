@@ -1,4 +1,5 @@
 using LuxMap.Modules.Assets;
+using LuxMap.Modules.WorkOrders;
 using LuxMap.Persistence.Jobs;
 using LuxMap.Shared.Modularity;
 using LuxMap.Shared.Storage;
@@ -27,6 +28,7 @@ public sealed class CitizenModule : ILuxMapModule
 
         // P2c — the Manager's review.
         services.AddScoped<CitizenReviewService>();
+        services.AddScoped<ICitizenFaultLookup, CitizenFaultLookup>();
         services.AddSingleton<ICitizenPhotoHinter, YoloCitizenPhotoHinter>();
         services.AddSingleton<CitizenHintBackoff>();
         services.AddSingleton<CitizenPhotoHintService>();

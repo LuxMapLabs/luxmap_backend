@@ -168,6 +168,7 @@ public sealed class WorkOrdersController(WorkOrderService service, WorkOrderPole
 
     [HttpPost]
     [ProducesResponseType(typeof(WorkOrderDetail), 201)]
+    [ProducesResponseType(typeof(ApiErrorResponse), 409)]
     [Authorize(Policy = LuxMapPolicies.ManageWorkOrders)]
     public async Task<ActionResult<WorkOrderDetail>> Create(CreateWorkOrderRequest request, CancellationToken ct)
     {
@@ -232,6 +233,7 @@ public sealed class WorkOrdersController(WorkOrderService service, WorkOrderPole
 
     [HttpPost("{id}/follow-up")]
     [ProducesResponseType(typeof(WorkOrderDetail), 201)]
+    [ProducesResponseType(typeof(ApiErrorResponse), 409)]
     [Authorize(Policy = LuxMapPolicies.ManageWorkOrders)]
     public async Task<ActionResult<WorkOrderDetail>> FollowUp(string id, FollowUpWorkOrderRequest request, CancellationToken ct)
     {

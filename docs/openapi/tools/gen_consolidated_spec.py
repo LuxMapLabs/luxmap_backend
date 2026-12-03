@@ -386,7 +386,7 @@ for method, suffix, summary in [
     ("get", "/{id}/evidence", "[BE-24 / EV-4] Ảnh của phiếu theo thời điểm chụp, kèm pole_id nullable và đường dẫn qua API; pole_id? lọc trước count/phân trang, không khớp trả trang rỗng"),
     ("get", "/{id}/poles", "[WO-12] Cột trên đoạn được giao + trạng thái đèn lần khảo sát đã duyệt gần nhất, theo thứ tự dọc đường — biết TRƯỚC khi đi. v1.25: external_ref (duy nhất theo commune_id + external_ref, không toàn hệ thống), segment_external_ref, segment_name; hai khoá tuyến null khi tuyến ngoài phạm vi xã"),
     ("get", "/agenda", "[BE-25] Việc đêm nay của một kỹ sư, gom theo tuyến, tuyến gần nhất trước khi có near=lat,lng; kỹ sư xem của mình, vai trò khác phải truyền assigned_to"),
-    ("post", "", "Tạo inspection/repair/survey/pole_gps_update; task_kind bắt buộc. survey: commune_id làm xã neo + segment_ids có thứ tự (BE-15); pole_gps_update: segment_id + pole_ids (PG-2)"),
+    ("post", "", "Tạo inspection/repair/survey/pole_gps_update; task_kind bắt buộc. survey: commune_id làm xã neo + segment_ids có thứ tự (BE-15); pole_gps_update: segment_id + pole_ids (PG-2); repair cho sự cố sinh từ QR cần kiểm tra đã nghiệm thu có fault_present, thiếu → 409 INSPECTION_REQUIRED (WSR-2)"),
     ("post", "/{id}/attachments", "[PG-6] Quản lý đính kèm một PDF (tem QR) vào lệnh pole_gps_update còn sửa được; PDF theo magic bytes, ≤ 20 MiB, tối đa 10 file"),
     ("get", "/{id}/attachments/{attachmentId}", "[PG-7] Tải PDF qua API, thấy được khi thấy được lệnh"),
     ("delete", "/{id}/attachments/{attachmentId}", "[PG-8] Gỡ mềm một PDF khi lệnh còn sửa được"),
@@ -397,7 +397,7 @@ for method, suffix, summary in [
     ("post", "/{id}/verify", "Quản lý nghiệm thu và giải phóng liên kết fault; survey: còn ảnh/clip chưa hủy, chưa quyết → 409 POLE_PHOTOS_UNDECIDED (details.photo_ids, SVP-1); pole_gps_update: ghi pole_locations vào pole.geom, tất cả hoặc không (PG-12); vị trí ngoài hành lang → 409 POLE_OFF_SEGMENT trước, ngoài ranh giới xã → 400 VALIDATION_FAILED [COMMUNE-BOUNDARY-GUARD D-3]"),
     ("post", "/{id}/return", "Quản lý trả việc để làm tiếp"),
     ("post", "/{id}/cancel", "Quản lý huỷ và giải phóng liên kết fault"),
-    ("post", "/{id}/follow-up", "[FR-2, WSC] Quản lý tạo bước tiếp từ phiếu đã nghiệm thu, chung case_id: kiểm tra → sửa chữa mang sự cố fault_present; khảo sát → kiểm tra mang sự cố mở trên cột mà lần khảo sát đã duyệt thấy out/dim (xã neo)"),
+    ("post", "/{id}/follow-up", "[FR-2, WSC] Quản lý tạo bước tiếp từ phiếu đã nghiệm thu, chung case_id: kiểm tra → sửa chữa mang sự cố fault_present; khảo sát → kiểm tra hoặc sửa chữa mang sự cố mở khớp kết quả out/dim đã duyệt trong xã neo; sửa chữa yêu cầu nghiệm thu kiểm tra nếu sự cố sinh từ QR"),
 ]:
     SUMMARY[(method, "/api/v1/work-orders" + suffix)] = "[TẠM — WO-1…WO-12] " + summary
 
@@ -454,7 +454,7 @@ SUMMARY[("get", "/api/v1/citizen-reports/{reportId}/photos/{photoId}/thumbnail")
 SUMMARY[("get", "/api/v1/citizen-reports/{reportId}/photos/{photoId}/original")] = (
     "[TẠM — CITIZEN-QR] Ảnh của báo cáo (JPEG đã bỏ EXIF/GPS lúc nhận, chỉ Quản lý)")
 SUMMARY[("post", "/api/v1/citizen-reports/{reportId}/accept")] = (
-    "[TẠM — CITIZEN-QR, CAD-1] Thành sự cố field_report mới ở detected; chờ nghiệm thu kiểm tra hoặc Quản lý PATCH confirm; loại phải khớp loại dân báo; 409 nếu cột đã có sự cố mở cùng loại")
+    "[TẠM — CITIZEN-QR, CAD-1] Thành sự cố field_report mới ở detected; cần nghiệm thu kiểm tra với fault_present trước khi sửa chữa; loại phải khớp loại dân báo; 409 nếu cột đã có sự cố mở cùng loại")
 SUMMARY[("post", "/api/v1/citizen-reports/{reportId}/merge")] = "[TẠM — CITIZEN-QR] Gắn vào sự cố đang mở của cùng cột; sự cố không đổi"
 SUMMARY[("post", "/api/v1/citizen-reports/{reportId}/reject")] = "[TẠM — CITIZEN-QR] Bác bỏ, bắt buộc lý do"
 SUMMARY[("get", "/api/v1/statistics/warranty")] = (

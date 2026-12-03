@@ -41,7 +41,7 @@ public static class WorkOrderRules
     /// <summary>Which kinds may follow a verified work order of this kind (drift FR-2, WSC-1).</summary>
     public static TaskKind[] FollowUpKinds(TaskKind parent) => parent switch
     {
-        TaskKind.Survey => [TaskKind.Inspection],
+        TaskKind.Survey => [TaskKind.Inspection, TaskKind.Repair],
         TaskKind.Inspection => [TaskKind.Repair],
         _ => [],
     };

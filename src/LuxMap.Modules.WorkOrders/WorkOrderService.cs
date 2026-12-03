@@ -23,7 +23,7 @@ namespace LuxMap.Modules.WorkOrders;
 
 public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAccessor actor,
     IAuditTrail audit, FaultTransitions transitions, ISurveyFindingLookup surveys, PoleRelocation relocation,
-    IRepairStatusPublication repairStatus, ILampStatePublication lampStates)
+    IRepairStatusPublication repairStatus, ILampStatePublication lampStates, WorkOrderFaultEligibility faultEligibility)
 {
     private string ActorId => actor.UserId ?? throw new LuxMapException("UNAUTHENTICATED", HttpStatusCode.Unauthorized, "Authentication required.");
 
@@ -348,11 +348,15 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             // latest accepted result by data source and EFFECTIVE type — a fault opened before the survey included.
             keep = fault => fault.CommuneId == parent.CommuneId && FaultStatusSets.IsOpen(fault.FaultStatus)
                 && findings.Contains((fault.PoleId!, fault.OverrideFaultType ?? fault.FaultType, fault.DataSource));
-            var candidates = await db.Set<Fault>().AsNoTracking()
+            var candidates = db.Set<Fault>().AsNoTracking()
                 .Where(x => x.CommuneId == parent.CommuneId && poles.Contains(x.PoleId!) && open.Contains(x.FaultStatus)
-                    && !db.Set<WorkOrderFault>().Any(link => link.FaultId == x.FaultId && link.ReleasedAt == null))
-                .ToListAsync(ct);
-            present = candidates.Where(keep).Select(x => x.FaultId).ToList();
+                    && !db.Set<WorkOrderFault>().Any(link => link.FaultId == x.FaultId && link.ReleasedAt == null));
+            if (kind == TaskKind.Repair)
+            {
+                var awaiting = faultEligibility.AwaitingInspection();
+                candidates = candidates.Where(fault => !awaiting.Contains(fault.FaultId));
+            }
+            present = (await candidates.ToListAsync(ct)).Where(keep).Select(x => x.FaultId).ToList();
         }
         else present = await db.Set<WorkOrderFault>()
             .Where(x => x.WorkOrderId == id && x.InspectionOutcome == InspectionOutcome.FaultPresent)
@@ -362,7 +366,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         if (ids.Length == 0 || ids.Distinct().Count() != ids.Length || ids.Except(present).Any())
             throw Error("VALIDATION_FAILED", HttpStatusCode.BadRequest, ("field", "fault_ids"),
                 ("carried_fault_ids", present.OrderBy(x => x.Length).ThenBy(x => x, StringComparer.Ordinal).ToArray()));
-        var faults = await db.Set<Fault>().Where(x => ids.Contains(x.FaultId))
+        var faults = await db.Set<Fault>().AsNoTracking().Where(x => ids.Contains(x.FaultId))
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.FaultId.Length).ThenBy(x => x.FaultId).ToListAsync(ct);
         var title = request.Title is null ? parent.Title : ValidTitle(request.Title);
         return await Insert(new(kind, title, faults, null, request.AssignedTo, request.DueDate, request.ScheduledDate,
@@ -393,11 +397,15 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         await FaultLocks.LockAsync(db, ids, ct);
         var faults = await db.Set<Fault>().AsNoTracking().Where(x => ids.Contains(x.FaultId))
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.FaultId.Length).ThenBy(x => x.FaultId).ToListAsync(ct);
+        var surveyRepair = order.Kind == TaskKind.Repair && order.Parent?.TaskKind == TaskKind.Survey;
+        var awaitingInspection = order.Kind == TaskKind.Repair
+            ? await faultEligibility.AwaitingInspection().Where(faultId => ids.Contains(faultId)).ToArrayAsync(ct)
+            : [];
         if (order.Keep is { } keep)
         {
             var busy = await db.Set<WorkOrderFault>().Where(x => ids.Contains(x.FaultId) && x.ReleasedAt == null)
                 .Select(x => x.FaultId).ToListAsync(ct);
-            faults = faults.Where(x => keep(x) && WorkOrderRules.Eligible(order.Kind, x.FaultStatus) && !busy.Contains(x.FaultId)).ToList();
+            faults = faults.Where(x => keep(x) && !busy.Contains(x.FaultId) && !awaitingInspection.Contains(x.FaultId)).ToList();
             if (faults.Count == 0) throw Error("NOTHING_TO_FOLLOW_UP", HttpStatusCode.Conflict, ("work_order_id", order.Parent!.WorkOrderId));
             ids = faults.Select(x => x.FaultId).ToArray();
         }
@@ -410,7 +418,10 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             commune = faults[0].CommuneId;
             segment = faults.Where(x => x.SegmentId is not null).OrderByDescending(x => x.PriorityScore)
                 .ThenBy(x => x.CreatedAt).ThenBy(x => x.FaultId.Length).ThenBy(x => x.FaultId).FirstOrDefault()?.SegmentId;
-            var invalid = faults.Where(x => !WorkOrderRules.Eligible(order.Kind, x.FaultStatus)).ToArray();
+            if (awaitingInspection.Length > 0 && !surveyRepair)
+                throw Error("INSPECTION_REQUIRED", HttpStatusCode.Conflict, ("fault_ids", awaitingInspection));
+            var invalid = faults.Where(x => !WorkOrderRules.Eligible(order.Kind, x.FaultStatus)
+                && !(surveyRepair && x.FaultStatus == FaultStatus.Detected)).ToArray();
             if (invalid.Length > 0) throw Error("FAULT_STATUS_NOT_ELIGIBLE", HttpStatusCode.Conflict,
                 ("task_kind", order.Kind), ("accepted_statuses", FaultStatusSets.Open.Where(x => WorkOrderRules.Eligible(order.Kind, x)).ToArray()),
                 ("faults", invalid.Select(x => new { x.FaultId, x.FaultStatus }).ToArray()));
@@ -444,7 +455,19 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         {
             WorkOrderId = id, FaultId = fault.FaultId, CommuneId = commune, LinkedAt = now,
         });
-        Record(wo, AuditAction.Created, null, Snapshot(wo, ids), now, order.Note);
+        var confirmed = new List<FaultChange>();
+        if (surveyRepair)
+        {
+            // Creating the repair is the Manager's confirmation of these accepted findings.
+            var detected = await db.Set<Fault>().Where(x => ids.Contains(x.FaultId) && x.FaultStatus == FaultStatus.Detected)
+                .ToListAsync(ct);
+            foreach (var fault in detected)
+            {
+                transitions.Apply(fault, FaultStatus.Confirmed, now, ActorId);
+                confirmed.Add(new(fault.FaultId, FaultStatus.Detected, FaultStatus.Confirmed));
+            }
+        }
+        Record(wo, AuditAction.Created, null, Snapshot(wo, ids, changes: surveyRepair ? confirmed.ToArray() : null), now, order.Note);
         Notify(WorkOrderNotices.Assigned(wo), [wo.AssignedTo], now);
         await Save(id, ids, ct);
         return await Detail(id, ct);

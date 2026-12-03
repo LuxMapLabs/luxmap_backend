@@ -481,6 +481,20 @@ signer Dylan → `SELF-SIGNED`; (4) không "bàn thêm" vô thời hạn — ph�
 
 ## Quyết định đã đăng ký
 
+### WO-SURVEY-REPAIR — sửa sau khảo sát, kiểm tra trước với báo cáo QR (03/12/2026)
+
+| | |
+|---|---|
+| **Decision** | Cho phép Quản lý tạo phiếu sửa trực tiếp từ khảo sát đã nghiệm thu. Sự cố sinh từ báo cáo QR phải có kết quả kiểm tra xác nhận lỗi trước khi tạo phiếu sửa |
+| **Decision maker** | Yêu cầu của Mỹ ngày 03/12/2026 |
+| **Scope** | `follow-up`, tạo phiếu đơn/lô, gợi ý và phân lịch tự động. WP5 hiển thị tác vụ tạo phiếu sửa trên phiếu khảo sát đã nghiệm thu và thông báo cần kiểm tra khi gặp `INSPECTION_REQUIRED`. Chạm hành vi API, nền SELF-SIGNED |
+
+- **WSR-1** Bổ sung cặp `survey → repair` cho `POST /work-orders/{id}/follow-up`, mở rộng WSC-1. Giữ cặp `survey → inspection` cho client hiện có. Chỉ mang sự cố mở, chưa nằm trong phiếu đang hoạt động và khớp kết quả `out` / `dim` đã duyệt theo WSC-2…WSC-6. Lọc sự cố QR đang chờ kiểm tra trước khi tính `carried_fault_ids` và kiểm lại sau khoá hàng. Quản lý tạo phiếu sửa đồng thời xác nhận các sự cố mang sang đang `detected`, ghi chuyển trạng thái trong audit tạo phiếu. Giữ `case_id` và `parent_work_order_id`; không sinh sự cố trùng.
+- **WSR-2** Sự cố **được tạo** khi accept báo cáo QR cần phiếu `inspection` đã `verified` với `fault_present` cho chính sự cố đó. Tạo phiếu sửa khi thiếu kết quả trả 409 `INSPECTION_REQUIRED` kèm `fault_ids`. Giới hạn áp cả khi sự cố đã `confirmed` theo dữ liệu cũ hoặc qua PATCH, thay phần cho phép sửa sau PATCH của CAD-3. Báo cáo **gộp** vào sự cố có sẵn giữ nguồn gốc của sự cố đó. Các phiếu sửa đã tạo giữ nguyên.
+- **WSR-3** Gợi ý lịch và auto-dispatch đưa sự cố QR còn mở, chưa qua kiểm tra vào nhóm kiểm tra, kể cả khi sự cố đã `confirmed`. API vẫn hiển thị đúng trạng thái lưu. Khi kiểm tra đã nghiệm thu và ghi nhận có lỗi, áp dụng luồng sửa hiện có.
+
+Rollback bằng cách hoàn tác commit ứng dụng. Không đổi schema; các phiếu đã tạo và audit đã ghi tiếp tục là lịch sử nghiệp vụ.
+
 ### IOT-BRIDGE-RELAY-1 — giới hạn relay khi ghi nguồn đo
 
 | Trường | Nội dung |

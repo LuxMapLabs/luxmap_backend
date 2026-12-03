@@ -74,7 +74,7 @@ public sealed class AutoDispatchRequest
 
 /// <summary>Read-only adapter. All business ordering and scheduling lives in AutoDispatchPlanner.</summary>
 public sealed class AutoDispatchQueries(LuxMapDbContext db, TimeProvider clock, WorkOrderAgendaOptions agenda,
-    AutoDispatchOptions options)
+    AutoDispatchOptions options, WorkOrderFaultEligibility faultEligibility)
 {
     public async Task<AutoDispatchPreview> Preview(AutoDispatchRequest? request, CancellationToken ct)
     {
@@ -86,15 +86,19 @@ public sealed class AutoDispatchQueries(LuxMapDbContext db, TimeProvider clock, 
         var start = agenda.NightOf(clock.GetUtcNow()).AddDays(options.LeadDays);
         // ONE query for every fault kind: with one each, a fault confirmed between the two reads would be in both proposals.
         var statuses = FaultStatusSets.Open.Where(s => kinds.Any(k => WorkOrderRules.Proposes(k, s))).ToArray();
-        var query = db.Set<Fault>().AsNoTracking().Where(f => statuses.Contains(f.FaultStatus)
-            && !db.Set<WorkOrderFault>().Any(link => link.FaultId == f.FaultId && link.ReleasedAt == null));
-        if (scope is not null) query = query.Where(f => scope.Contains(f.CommuneId));
+        var query = faultEligibility.ForScheduling().Where(x => statuses.Contains(x.Status)
+            && !db.Set<WorkOrderFault>().Any(link => link.FaultId == x.Fault.FaultId && link.ReleasedAt == null));
+        if (scope is not null) query = query.Where(x => scope.Contains(x.Fault.CommuneId));
         // Keep overflow IDs for skipped, but fetch geometry only for the bounded candidate set.
-        var faults = await query.OrderByDescending(f => f.Severity == Severity.Critical ? 4 : f.Severity == Severity.High ? 3
+        var faults = await query.Select(x => new
+            {
+                x.Fault.FaultId, x.Fault.CommuneId, x.Fault.SegmentId, x.Fault.PoleId, x.Fault.Severity,
+                x.Fault.PriorityScore, x.Fault.DetectedAt, x.Fault.CabinetId, x.Status,
+            })
+            .OrderByDescending(f => f.Severity == Severity.Critical ? 4 : f.Severity == Severity.High ? 3
                 : f.Severity == Severity.Medium ? 2 : 1)
-            .ThenBy(f => f.DetectedAt).ThenBy(f => f.FaultId.Length).ThenBy(f => f.FaultId)
-            .Select(f => new { f.FaultId, f.CommuneId, f.SegmentId, f.PoleId, f.Severity, f.PriorityScore, f.DetectedAt, f.CabinetId, f.FaultStatus }).ToListAsync(ct);
-        var byKind = faults.GroupBy(f => kinds.Single(k => WorkOrderRules.Proposes(k, f.FaultStatus))).ToArray();
+            .ThenBy(f => f.DetectedAt).ThenBy(f => f.FaultId.Length).ThenBy(f => f.FaultId).ToListAsync(ct);
+        var byKind = faults.GroupBy(f => kinds.Single(k => WorkOrderRules.Proposes(k, f.Status))).ToArray();
         var selected = byKind.SelectMany(g => g.Take(AutoDispatchPlanner.CandidateLimit).Select(f => (Kind: g.Key, Fault: f))).ToArray();
         var unlocated = kinds.Contains(TaskKind.PoleGpsUpdate) ? await UnlocatedPoles(scope, ct) : [];
         var roadIds = selected.Select(x => x.Fault.SegmentId).OfType<string>().Distinct().ToArray();

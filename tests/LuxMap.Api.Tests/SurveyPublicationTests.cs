@@ -1,5 +1,8 @@
 using System.Net;
+using System.Text.Json;
 using LuxMap.Modules.Assets.Entities;
+using LuxMap.Modules.Citizen;
+using LuxMap.Modules.Citizen.Entities;
 using LuxMap.Modules.Faults;
 using LuxMap.Modules.Faults.Entities;
 using LuxMap.Modules.Identity.Entities;
@@ -708,7 +711,8 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         new FaultTransitions(), new SurveyFindingLookup(db), new LuxMap.Modules.Assets.Crud.PoleRelocation(db, new Actor(user),
             new LuxMap.Modules.Survey.Processing.SurveyCorridor(Options.Create(new LuxMap.Modules.Survey.Processing.SurveyProcessingOptions())), new AuditTrail(db, new Correlation())),
         new RepairStatusPublisher(db),
-        new LampStatePublisher(db, new AuditTrail(db, new Correlation()), new Actor(user), Options.Create(new SurveyReviewOptions())));
+        new LampStatePublisher(db, new AuditTrail(db, new Correlation()), new Actor(user), Options.Create(new SurveyReviewOptions())),
+        new WorkOrderFaultEligibility(db, new CitizenFaultLookup(db)));
 
     private async Task VerifyOrder()
     {
@@ -824,15 +828,56 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
     }
 
     [Fact]
-    public async Task A_survey_follows_up_only_once_verified_and_only_into_an_inspection()
+    public async Task A_survey_can_follow_up_into_repair_only_after_verification()
     {
         await Accept(await Plant(1, state: "off"));
-        var early = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp());
+        var early = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
         Assert.Equal("INVALID_STATE_TRANSITION", early.Code);
         await VerifyOrder();
-        var repair = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
-        Assert.Equal("INVALID_STATE_TRANSITION", repair.Code);
-        Assert.Equal(new[] { TaskKind.Inspection }, repair.Details["allowed_follow_up_kinds"]);
+        var repair = await FollowUp(TaskKind.Repair);
+        Assert.Equal(TaskKind.Repair, repair.TaskKind);
+        Assert.Equal(order, repair.ParentWorkOrderId);
+        Assert.Equal(order, repair.CaseId);
+
+        await using var db = Db();
+        var fault = await db.Set<Fault>().SingleAsync(f => f.PoleId == poles[0]);
+        Assert.Equal([fault.FaultId], repair.FaultIds);
+        Assert.Equal(FaultStatus.Confirmed, fault.FaultStatus);
+        Assert.Equal(user, fault.ConfirmedBy);
+        var created = await db.Set<AuditEvent>().SingleAsync(e => e.EntityId == repair.WorkOrderId && e.Action == AuditAction.Created);
+        using var state = JsonDocument.Parse(created.AfterState!);
+        var change = Assert.Single(state.RootElement.GetProperty("fault_changes").EnumerateArray());
+        Assert.Equal(fault.FaultId, change.GetProperty("fault_id").GetString());
+        Assert.Equal("confirmed", change.GetProperty("to").GetString());
+
+        var duplicate = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
+        Assert.Equal("NOTHING_TO_FOLLOW_UP", duplicate.Code);
+    }
+
+    [Fact]
+    public async Task A_survey_finding_cannot_bypass_inspection_for_a_fault_created_from_a_QR_report()
+    {
+        var faultId = await PlantFault(FaultType.LampOut, FaultStatus.Detected);
+        await using (var db = Db())
+        {
+            using var seed = db.EnterUnscopedSystemWriteBackdoor();
+            var now = DateTime.UnixEpoch.AddDays(20000);
+            db.Add(new CitizenReport
+            {
+                PoleId = poles[0], CommuneId = a, DataSource = DataSource.Simulated,
+                Status = CitizenReportStatus.Accepted, FaultId = faultId, DecidedBy = user, DecidedAt = now,
+                CreatedAt = now, LastSubmittedAt = now, NightOf = DateOnly.FromDateTime(now),
+            });
+            await db.SaveChangesAsync();
+        }
+        await Accept(await Plant(1, state: "off"));
+        await VerifyOrder();
+
+        var refused = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
+        Assert.Equal("NOTHING_TO_FOLLOW_UP", refused.Code);
+        var inspection = await FollowUp();
+        Assert.Equal([faultId], inspection.FaultIds);
+        Assert.Equal(FaultStatus.Detected, Assert.Single(inspection.Faults).FaultStatus);
     }
 
     [Fact]
@@ -1005,6 +1050,7 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         await db.Database.ExecuteSqlRawAsync("SET LOCAL luxmap.audit_purge = 'on'");
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM audit_event WHERE commune_id = {a} OR commune_id = {b}");
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM work_order_fault WHERE commune_id = {a} OR commune_id = {b}");
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM citizen_report WHERE pole_id = ANY({poles})");
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM fault WHERE pole_id = ANY({poles})");
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM work_order_pole_photo WHERE pole_id = ANY({poles})");
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM pole_current_status WHERE pole_id = ANY({poles})");
