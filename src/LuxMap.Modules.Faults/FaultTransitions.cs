@@ -9,11 +9,12 @@ namespace LuxMap.Modules.Faults;
 public sealed class FaultTransitions
 {
     public void Apply(Fault fault, FaultStatus target, DateTime now, string actor,
-        DateTime? resolvedAt = null)
+        DateTime? resolvedAt = null, bool foundAbsent = false)
     {
         var allowed = (fault.FaultStatus, target) switch
         {
             (FaultStatus.Detected, FaultStatus.Confirmed or FaultStatus.Rejected) => true,
+            (FaultStatus.Confirmed, FaultStatus.Rejected) => FaultReviewRules.RejectableWhenConfirmed(fault, foundAbsent),
             (FaultStatus.Confirmed, FaultStatus.InProgress) => true,
             (FaultStatus.InProgress, FaultStatus.Resolved) => true,
             (FaultStatus.Resolved, FaultStatus.Verified) => true,

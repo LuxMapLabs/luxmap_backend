@@ -1,5 +1,8 @@
 using System.Net;
+using System.Text.Json;
 using LuxMap.Modules.Assets.Entities;
+using LuxMap.Modules.Citizen;
+using LuxMap.Modules.Citizen.Entities;
 using LuxMap.Modules.Faults;
 using LuxMap.Modules.Faults.Entities;
 using LuxMap.Modules.Identity.Entities;
@@ -202,7 +205,7 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         }
         await Accept(await Plant(2, state: "off")); await Accept(await Plant(3));
         await using var db = Db(); Assert.Equal(2, await db.Set<Fault>().CountAsync(f => poles.Contains(f.PoleId!)));
-        Assert.All(await db.Set<Fault>().Where(f => poles.Contains(f.PoleId!)).ToArrayAsync(), f => Assert.Equal(FaultStatus.Detected, f.FaultStatus));
+        Assert.All(await db.Set<Fault>().Where(f => poles.Contains(f.PoleId!)).ToArrayAsync(), f => Assert.Equal(FaultStatus.Confirmed, f.FaultStatus));
     }
 
     [Fact]
@@ -596,7 +599,7 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         Assert.Equal(captures[3].At.AddSeconds(5), detail.CurrentStatus.DeterminedAt);
 
         var fault = Assert.Single(detail.OpenFaults);
-        Assert.Equal((FaultType.LampDim, FaultStatus.Detected, true), (fault.FaultType, fault.FaultStatus, fault.PriorityScore is null));
+        Assert.Equal((FaultType.LampDim, FaultStatus.Confirmed, true), (fault.FaultType, fault.FaultStatus, fault.PriorityScore is null));
 
         // Frames: newest first, relative thumbnail path, captured_at from the sweep clock; the two fields
         // the frame table does not store stay null rather than invented.
@@ -708,7 +711,8 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         new FaultTransitions(), new SurveyFindingLookup(db), new LuxMap.Modules.Assets.Crud.PoleRelocation(db, new Actor(user),
             new LuxMap.Modules.Survey.Processing.SurveyCorridor(Options.Create(new LuxMap.Modules.Survey.Processing.SurveyProcessingOptions())), new AuditTrail(db, new Correlation())),
         new RepairStatusPublisher(db),
-        new LampStatePublisher(db, new AuditTrail(db, new Correlation()), new Actor(user), Options.Create(new SurveyReviewOptions())));
+        new LampStatePublisher(db, new AuditTrail(db, new Correlation()), new Actor(user), Options.Create(new SurveyReviewOptions())),
+        new WorkOrderFaultEligibility(db, new CitizenFaultLookup(db)));
 
     private async Task VerifyOrder()
     {
@@ -765,7 +769,7 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         Assert.Equal(a, child.CommuneId);
         // The commune B pole was out too, but only the anchor commune's fault is carried (WSC-4).
         Assert.Equal([created.FaultId], child.FaultIds);
-        Assert.True(await check.Set<Fault>().AnyAsync(f => f.PoleId == poles[1] && f.FaultStatus == FaultStatus.Detected));
+        Assert.True(await check.Set<Fault>().AnyAsync(f => f.PoleId == poles[1] && f.FaultStatus == FaultStatus.Confirmed));
         // The survey itself stays without fault links (WSC-5).
         Assert.False(await check.Set<WorkOrderFault>().AnyAsync(l => l.WorkOrderId == order));
     }
@@ -824,15 +828,167 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
     }
 
     [Fact]
-    public async Task A_survey_follows_up_only_once_verified_and_only_into_an_inspection()
+    public async Task A_survey_can_follow_up_into_repair_only_after_verification()
     {
         await Accept(await Plant(1, state: "off"));
-        var early = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp());
+        // WSR-4: accepting the sweep confirms its fault — the Manager who accepted it is the confirmer.
+        await using (var accepted = Db())
+        {
+            var raised = await accepted.Set<Fault>().SingleAsync(f => f.PoleId == poles[0]);
+            Assert.Equal((FaultStatus.Confirmed, user), (raised.FaultStatus, raised.ConfirmedBy));
+            Assert.NotNull(raised.ConfirmedAt);
+        }
+        var early = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
         Assert.Equal("INVALID_STATE_TRANSITION", early.Code);
         await VerifyOrder();
-        var repair = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
-        Assert.Equal("INVALID_STATE_TRANSITION", repair.Code);
-        Assert.Equal(new[] { TaskKind.Inspection }, repair.Details["allowed_follow_up_kinds"]);
+        var repair = await FollowUp(TaskKind.Repair);
+        Assert.Equal(TaskKind.Repair, repair.TaskKind);
+        Assert.Equal(order, repair.ParentWorkOrderId);
+        Assert.Equal(order, repair.CaseId);
+
+        await using var db = Db();
+        var fault = await db.Set<Fault>().SingleAsync(f => f.PoleId == poles[0]);
+        Assert.Equal([fault.FaultId], repair.FaultIds);
+        Assert.Equal(FaultStatus.Confirmed, fault.FaultStatus);
+        // Already confirmed at acceptance, so creating the repair changes no fault.
+        var created = await db.Set<AuditEvent>().SingleAsync(e => e.EntityId == repair.WorkOrderId && e.Action == AuditAction.Created);
+        using var state = JsonDocument.Parse(created.AfterState!);
+        Assert.Empty(state.RootElement.GetProperty("fault_changes").EnumerateArray());
+
+        var duplicate = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
+        Assert.Equal("NOTHING_TO_FOLLOW_UP", duplicate.Code);
+    }
+
+    [Fact]
+    public async Task A_survey_finding_stands_in_for_the_inspection_of_a_QR_fault_on_the_same_pole()
+    {
+        var faultId = await PlantFault(FaultType.LampOut, FaultStatus.Detected);
+        await using (var db = Db())
+        {
+            using var seed = db.EnterUnscopedSystemWriteBackdoor();
+            var now = DateTime.UnixEpoch.AddDays(20000);
+            db.Add(new CitizenReport
+            {
+                PoleId = poles[0], CommuneId = a, DataSource = DataSource.Simulated,
+                Status = CitizenReportStatus.Accepted, FaultId = faultId, DecidedBy = user, DecidedAt = now,
+                CreatedAt = now, LastSubmittedAt = now, NightOf = DateOnly.FromDateTime(now),
+            });
+            await db.SaveChangesAsync();
+        }
+        await Accept(await Plant(1, state: "off"));
+        await using (var accepted = Db())
+        {
+            // The open QR fault suppresses a CV duplicate and stays detected: acceptance confirms only faults it raises.
+            var only = await accepted.Set<Fault>().SingleAsync(f => f.PoleId == poles[0]);
+            Assert.Equal((faultId, FaultStatus.Detected), (only.FaultId, only.FaultStatus));
+        }
+        await VerifyOrder();
+
+        var repair = await FollowUp(TaskKind.Repair);
+
+        Assert.Equal([faultId], repair.FaultIds);
+        await using var check = Db();
+        var fault = await check.Set<Fault>().SingleAsync(f => f.FaultId == faultId);
+        Assert.Equal((FaultStatus.Confirmed, user), (fault.FaultStatus, fault.ConfirmedBy));
+        var created = await check.Set<AuditEvent>().SingleAsync(e => e.EntityId == repair.WorkOrderId && e.Action == AuditAction.Created);
+        using var state = JsonDocument.Parse(created.AfterState!);
+        var change = Assert.Single(state.RootElement.GetProperty("fault_changes").EnumerateArray());
+        Assert.Equal((faultId, "confirmed"), (change.GetProperty("fault_id").GetString(), change.GetProperty("to").GetString()));
+    }
+
+    // WSR-6: accepting a sweep confirms all its faults and cannot leave poles out, so a CV false positive stays rejectable.
+    private FaultReviewService Review(LuxMapDbContext db)
+    {
+        var lookup = new ActiveWorkOrderLookup(db);
+        var inspections = new WorkOrderFaultEligibility(db, new CitizenFaultLookup(db));
+        return new(db, new Actor(user), new AuditTrail(db, new Correlation()), new FaultTransitions(), lookup, inspections,
+            Faults(db));
+    }
+
+    private FaultQueryService Faults(LuxMapDbContext db) => new(db, new ActiveWorkOrderLookup(db),
+        new WorkOrderFaultEligibility(db, new CitizenFaultLookup(db)), new Actor(user));
+
+    private static PatchFaultRequest Reject(string? note = "AI read a lit lamp as off") => new()
+    {
+        FaultStatus = JsonSerializer.SerializeToElement("rejected"),
+        Note = note is null ? default : JsonSerializer.SerializeToElement(note),
+    };
+
+    [Fact]
+    public async Task A_confirmed_sweep_fault_can_still_be_rejected_as_a_false_positive()
+    {
+        await Accept(await Plant(1, state: "off"));
+        string id;
+        await using (var db = Db())
+        {
+            var fault = await db.Set<Fault>().SingleAsync(f => f.PoleId == poles[0]);
+            Assert.Equal(FaultStatus.Confirmed, fault.FaultStatus);
+            id = fault.FaultId;
+            Assert.Contains("reject", (await Faults(db).ItemAsync(id, default))!.AllowedActions);
+        }
+
+        foreach (var missing in new[] { null, "   " })
+        {
+            await using var db = Db();
+            var unexplained = await Assert.ThrowsAsync<LuxMapException>(() => Review(db).ReviewAsync(id, Reject(missing), default));
+            Assert.Equal("VALIDATION_FAILED", unexplained.Code);
+        }
+
+        await using (var db = Db())
+            Assert.Equal(FaultStatus.Rejected, (await Review(db).ReviewAsync(id, Reject(), default)).FaultStatus);
+
+        await using var check = Db();
+        var rejected = await check.Set<AuditEvent>().SingleAsync(e => e.EntityId == id && e.Action == AuditAction.Rejected);
+        Assert.Equal("confirmed", JsonDocument.Parse(rejected.BeforeState!).RootElement.GetProperty("fault_status").GetString());
+        Assert.Equal(user, rejected.ActorUserId);
+        await VerifyOrder();
+        var nothing = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
+        Assert.Equal("NOTHING_TO_FOLLOW_UP", nothing.Code);
+    }
+
+    // WSR-6: the Web confirms undecided photos in bulk and a photo decision is final, so a photo fault is rejectable too.
+    [Theory]
+    [InlineData("off", null, SourceChannel.Cv)]
+    [InlineData("on", "off", SourceChannel.FieldReport)]
+    public async Task A_confirmed_photo_fault_can_still_be_rejected(string ai, string? final, SourceChannel channel)
+    {
+        var other = await PlantFault(FaultType.LampDim, FaultStatus.Detected);
+        var photo = await FindingPhoto(DateTime.UnixEpoch.AddDays(20001), ai, final: final);
+        string id;
+        await using (var db = Db())
+        {
+            var fault = await db.Set<Fault>().SingleAsync(f => f.OriginPolePhotoId == photo);
+            Assert.Equal((FaultStatus.Confirmed, channel), (fault.FaultStatus, fault.SourceChannel));
+            id = fault.FaultId;
+            Assert.Contains("reject", (await Faults(db).ItemAsync(id, default))!.AllowedActions);
+        }
+
+        await using (var db = Db())
+            Assert.Equal(FaultStatus.Rejected, (await Review(db).ReviewAsync(id, Reject(), default)).FaultStatus);
+
+        await using (var db = Db())
+        {
+            // Rejecting is a decision about this fault only: the pole keeps its published status and its other faults.
+            Assert.Equal(FixtureStatus.Out, (await db.Set<PoleCurrentStatus>().SingleAsync(s => s.PoleId == poles[0])).FixtureStatus);
+            Assert.Equal(FaultStatus.Detected, (await db.Set<Fault>().SingleAsync(f => f.FaultId == other)).FaultStatus);
+        }
+
+        await VerifyOrder();
+        var nothing = await Assert.ThrowsAsync<LuxMapException>(() => FollowUp(TaskKind.Repair));
+        Assert.Equal("NOTHING_TO_FOLLOW_UP", nothing.Code);
+    }
+
+    [Fact]
+    public async Task A_confirmed_sweep_fault_held_by_a_repair_cannot_be_rejected()
+    {
+        await Accept(await Plant(1, state: "off"));
+        await VerifyOrder();
+        var repair = await FollowUp(TaskKind.Repair);
+        var id = Assert.Single(repair.FaultIds);
+
+        await using var db = Db();
+        var refused = await Assert.ThrowsAsync<LuxMapException>(() => Review(db).ReviewAsync(id, Reject(), default));
+        Assert.Equal("FAULT_IN_ACTIVE_REPAIR", refused.Code);
     }
 
     [Fact]
@@ -1005,6 +1161,7 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         await db.Database.ExecuteSqlRawAsync("SET LOCAL luxmap.audit_purge = 'on'");
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM audit_event WHERE commune_id = {a} OR commune_id = {b}");
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM work_order_fault WHERE commune_id = {a} OR commune_id = {b}");
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM citizen_report WHERE pole_id = ANY({poles})");
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM fault WHERE pole_id = ANY({poles})");
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM work_order_pole_photo WHERE pole_id = ANY({poles})");
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM pole_current_status WHERE pole_id = ANY({poles})");

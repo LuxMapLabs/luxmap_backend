@@ -4,7 +4,7 @@ namespace LuxMap.Modules.Faults;
 
 /// <summary>
 /// One row of <c>GET /faults</c> — the 18 keys of Contract section 5.4, in that order, plus
-/// <c>review_note</c> and <c>allowed_actions</c> (BE-19 D-6/D-7). Every key always present.
+/// <c>review_note</c> and <c>allowed_actions</c> (BE-19 D-6/D-7) and <c>needs_inspection</c> (WSR-7). Every key always present.
 /// </summary>
 /// <remarks>
 /// <c>commune_id</c> is deliberately absent: section 5.4 does not list it and the mock does not carry
@@ -39,6 +39,12 @@ public record FaultItem
     /// <c>edit_note</c>. Empty for every role but the Manager. Advisory: a race can still answer 409.
     /// </summary>
     public required string[] AllowedActions { get; init; }
+
+    /// <summary>
+    /// The fault is open, comes from a QR report and no verified inspection found it present, so <c>POST /work-orders</c>
+    /// refuses a repair with <c>INSPECTION_REQUIRED</c>. A follow-up from a survey that saw the failure is exempt (WSR-5).
+    /// </summary>
+    public required bool NeedsInspection { get; init; }
 
     public string? OriginNodeId { get; init; }
     public string? FeederId { get; init; }

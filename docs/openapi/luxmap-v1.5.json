@@ -7713,7 +7713,7 @@
         "tags": [
           "CitizenReports"
         ],
-        "summary": "[Web] [TẠM — CITIZEN-QR, CAD-1] Thành sự cố field_report mới ở detected; chờ nghiệm thu kiểm tra hoặc Quản lý PATCH confirm; loại phải khớp loại dân báo; 409 nếu cột đã có sự cố mở cùng loại",
+        "summary": "[Web] [TẠM — CITIZEN-QR, CAD-1] Thành sự cố field_report mới ở detected; cần nghiệm thu kiểm tra với fault_present trước khi sửa chữa; loại phải khớp loại dân báo; 409 nếu cột đã có sự cố mở cùng loại",
         "parameters": [
           {
             "name": "reportId",
@@ -22016,6 +22016,26 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
           "401": {
             "description": "UNAUTHENTICATED — thiếu / sai / hết hạn access token",
             "content": {
@@ -22042,7 +22062,7 @@
           "manager"
         ],
         "x-luxmap-client": "shared",
-        "summary": "[TẠM — WO-1…WO-12] Tạo inspection/repair/survey/pole_gps_update; task_kind bắt buộc. survey: commune_id làm xã neo + segment_ids có thứ tự (BE-15); pole_gps_update: segment_id + pole_ids (PG-2)",
+        "summary": "[TẠM — WO-1…WO-12] Tạo inspection/repair/survey/pole_gps_update; task_kind bắt buộc. survey: commune_id làm xã neo + segment_ids có thứ tự (BE-15); pole_gps_update: segment_id + pole_ids (PG-2); repair cho sự cố sinh từ QR cần kiểm tra đã nghiệm thu có fault_present, thiếu → 409 INSPECTION_REQUIRED (WSR-2)",
         "operationId": "postWorkOrders",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "§5.5 + drift WO-1…WO-11"
@@ -24046,6 +24066,26 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
           "401": {
             "description": "UNAUTHENTICATED — thiếu / sai / hết hạn access token",
             "content": {
@@ -24072,7 +24112,7 @@
           "manager"
         ],
         "x-luxmap-client": "shared",
-        "summary": "[TẠM — WO-1…WO-12] [FR-2, WSC] Quản lý tạo bước tiếp từ phiếu đã nghiệm thu, chung case_id: kiểm tra → sửa chữa mang sự cố fault_present; khảo sát → kiểm tra mang sự cố mở trên cột mà lần khảo sát đã duyệt thấy out/dim (xã neo)",
+        "summary": "[TẠM — WO-1…WO-12] [FR-2, WSC] Quản lý tạo bước tiếp từ phiếu đã nghiệm thu, chung case_id: kiểm tra → sửa chữa mang sự cố fault_present; khảo sát → kiểm tra hoặc sửa chữa mang sự cố mở khớp kết quả out/dim đã duyệt trong xã neo; sửa chữa yêu cầu nghiệm thu kiểm tra nếu sự cố sinh từ QR",
         "operationId": "postWorkOrdersIdFollowUp",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "§5.5 + drift WO-1…WO-11"
@@ -27489,7 +27529,8 @@
         "required": [
           "allowed_actions",
           "fault_id",
-          "location"
+          "location",
+          "needs_inspection"
         ],
         "type": "object",
         "properties": {
@@ -27571,6 +27612,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "needs_inspection": {
+            "type": "boolean"
           },
           "origin_node_id": {
             "type": "string",
@@ -32144,7 +32188,8 @@
           "allowed_actions",
           "client_op_id",
           "fault_id",
-          "location"
+          "location",
+          "needs_inspection"
         ],
         "type": "object",
         "properties": {
@@ -32226,6 +32271,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "needs_inspection": {
+            "type": "boolean"
           },
           "origin_node_id": {
             "type": "string",

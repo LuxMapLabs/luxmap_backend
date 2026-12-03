@@ -266,7 +266,8 @@ public sealed class FaultReportService(
             SourceChannel = item.SourceChannel, DataSource = item.DataSource, PriorityScore = item.PriorityScore,
             StatusConfidence = item.StatusConfidence, ClusterId = item.ClusterId, DetectedAt = item.DetectedAt,
             UpdatedAt = item.UpdatedAt, WorkOrderId = item.WorkOrderId, Note = item.Note, ReportedBy = item.ReportedBy,
-            ReviewNote = item.ReviewNote, AllowedActions = item.AllowedActions, ClientOpId = key,
+            ReviewNote = item.ReviewNote, AllowedActions = item.AllowedActions, NeedsInspection = item.NeedsInspection,
+            ClientOpId = key,
         };
     }
 

@@ -298,15 +298,18 @@ public sealed class SurveyReviewService(LuxMapDbContext db, ICurrentActorAccesso
                 if (modelVersion is null) throw Error("SURVEY_MODEL_MISSING", HttpStatusCode.Conflict);
                 var faultId = await LampFaults.NextIdAsync(db, ct);
                 var pole = poles[o.PoleId];
+                // WSR-4: the Manager accepting the sweep is the confirmation, so a survey finding goes straight to repair.
                 var fault = new Fault { FaultId = faultId, PoleId = o.PoleId, CommuneId = o.CommuneId, SegmentId = pole.SegmentId,
-                    FaultType = type, FaultStatus = FaultStatus.Detected, SourceChannel = SourceChannel.Cv,
+                    FaultType = type, FaultStatus = FaultStatus.Confirmed, SourceChannel = SourceChannel.Cv,
                     DataSource = sweep.DataSource, OriginObservationId = o.ObservationId, DetectionModelVersion = modelVersion,
                     Severity = SurveyPublicationRules.SeverityFor(type, pole.NearSensitivePoi, settings),
-                    StatusConfidence = choice.Confidence, DetectedAt = o.ObservedAt, CreatedAt = now, UpdatedAt = now };
+                    StatusConfidence = choice.Confidence, DetectedAt = o.ObservedAt, CreatedAt = now, UpdatedAt = now,
+                    ConfirmedBy = ActorId, ConfirmedAt = now };
                 db.Add(fault);
                 audit.Record(new(now, AuditActorKind.Cv, null, null, o.CommuneId, AuditEntityType.Fault, faultId,
                     AuditAction.Created, null, new { fault.FaultId, fault.PoleId, fault.FaultType, fault.FaultStatus,
-                        fault.Severity, fault.DataSource, fault.OriginObservationId, fault.DetectionModelVersion, run.RunId }));
+                        fault.Severity, fault.DataSource, fault.OriginObservationId, fault.DetectionModelVersion, run.RunId,
+                        fault.ConfirmedBy, fault.ConfirmedAt }));
                 await db.SaveChangesAsync(ct);
             }
         }
