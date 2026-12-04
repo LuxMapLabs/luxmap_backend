@@ -154,6 +154,12 @@ public sealed class CitizenPhoto : IAudited
 
     public DateTime ReceivedAt { get; set; }
 
+    /// <summary>Distance in metres from the supplied photo position to the pole at submission.</summary>
+    public double? DistanceM { get; set; }
+
+    /// <summary>Client-supplied capture time, stored in UTC.</summary>
+    public DateTime? TakenAt { get; set; }
+
     // P2c (D-9): the model's hint, computed by the scheduled job or the Manager's detail fallback. All four set together, or none.
 
     public CitizenPhotoHint? AiHint { get; set; }

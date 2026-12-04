@@ -1548,6 +1548,24 @@
     <table>
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
+        <td>04/12/2026</td>
+        <td><code>CITIZEN-PHOTO-GPS</code>: API nhận GPS và giờ chụp theo ảnh, tính khoảng cách đến cột cho Quản lý. Lưu kết quả qua migration hai cột nullable, mặc định ngưỡng ảnh 50 m. Bộ test đạt 2813 ca, 7 bỏ qua.</td>
+        <td><code>PublicReportService.cs</code>, <code>CitizenReviewContracts.cs</code>, <code>AddCitizenPhotoCaptureMetadata</code>, OpenAPI</td>
+        <td><code>feat(citizen): compare report photo GPS with QR pole</code></td>
+      </tr>
+      <tr>
+        <td>03/12/2026</td>
+        <td><code>CITIZEN-PHOTO-GPS</code>: review đề xuất qua river / DeepSeek. Cần chốt thứ tự rollout, gửi lại và lỗi khi GPS ảnh không chiếu được.</td>
+        <td><code>.ai/reviews/CITIZEN-PHOTO-GPS-p1-by-river.md</code></td>
+        <td><code>docs(citizen): record provider review of photo GPS proposal</code></td>
+      </tr>
+      <tr>
+        <td>03/12/2026</td>
+        <td><code>CITIZEN-PHOTO-GPS</code>: đối chiếu backend và đăng ký đề xuất GPS từng ảnh. Chờ duyệt API và migration.</td>
+        <td><code>docs/contract-drift.md</code>, <code>.ai/tasks/CITIZEN-PHOTO-GPS.md</code>, <code>.ai/results/CITIZEN-PHOTO-GPS-p1.md</code></td>
+        <td><code>docs(citizen): propose GPS comparison for report photos</code></td>
+      </tr>
+      <tr>
         <td>02/12/2026</td>
         <td><code>SURVEY-SCHED-2</code> (SELF-SIGNED, Mỹ chọn phương án B): job lịch khảo sát định kỳ chống trùng theo <strong>ngày</strong> thay vì theo tuần,
         nên tuyến chọn nhiều thứ ra đủ phiếu. Phiếu tạo tay vào ngày khác trong tuần không còn thay phiếu định kỳ. Không migration, không đổi API.
@@ -1985,6 +2003,7 @@
   <div class="card">
     <table>
       <tr><th>Task</th><th>Ai chờ</th><th>Hạn</th></tr>
+      <tr><td><code>CITIZEN-PHOTO-GPS</code> — áp migration và triển khai BE trước khi bật gửi metadata ảnh</td><td>WP5 (form phản ánh và màn duyệt)</td><td>Khi phát hành BE</td></tr>
       <tr><td><s><code>BE-05</code> OpenAPI spec</s></td><td>FM-04 — <strong>đã gỡ chặn</strong>, spec có 12 enum</td><td><s>W1</s> xong 25/08</td></tr>
       <tr><td><s><code>BE-07</code> auth</s></td><td>FM-05 — <strong>đã gỡ chặn</strong></td><td><s>W1</s> xong 29/08</td></tr>
       <tr><td><s><code>BE-42</code> <code>LuxReading</code></s></td><td>FM-14, FO-14, CV-12 — <strong>xong</strong> (PR #17, #35)</td><td><s>W4</s> xong 05/09</td></tr>

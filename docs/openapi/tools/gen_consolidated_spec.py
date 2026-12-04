@@ -44,6 +44,7 @@ d["info"]["description"] = (
     "CITIZEN-QR P2a (SELF-SIGNED — drift CITIZEN-QR): /qr-codes — Quản lý tạo / thu hồi / liệt kê mã QR trên cột, capability ManageQrCodes. "
     "CITIZEN-QR P2b (SELF-SIGNED): /public/qr/lookup và /public/reports — công dân KHÔNG tài khoản báo sự cố qua mã QR; vào hàng chờ, không thành fault. "
     "CITIZEN-QR P2c (SELF-SIGNED — drift PC-1…PC-10): /citizen-reports — hàng chờ, ảnh, gợi ý AI; accept / merge / reject (Quản lý). "
+    "CITIZEN-PHOTO-GPS (SELF-SIGNED — drift CPG-1…CPG-4): metadata lúc chụp theo từng ảnh phản ánh, khoảng cách đến cột và giờ chụp cho Quản lý. "
     "BE-17 (SELF-SIGNED — drift BE-17 SC-1…SC-6): latest_run trên GET /sweeps/{id}, GET /sweeps/{id}/coverage; processing_status chốt 5 giá trị (O-4). "
     "COMMUNE-BBOX (SELF-SIGNED — drift CB-1…CB-6): /admin/communes — Quản trị tạo / sửa xã kèm khung bản đồ; GET /auth/me thêm communes[] và map_bounds. "
     "COMMUNE-BOUNDARY (SELF-SIGNED — drift CBD-1…CBD-6, COMMUNE-BOUNDARY-GUARD CBG-1…CBG-11): PUT /admin/communes/{id}/boundary đặt ranh giới xã; GET /map/communes trả ranh giới các xã trong phạm vi người gọi; has_boundary trên item xã. Từ COMMUNE-BOUNDARY-GUARD ranh giới là LUẬT GHI cho tài sản dạng điểm (pole, electrical_cabinet): ngoài ranh giới → 400 OUTSIDE_COMMUNE_BOUNDARY, xã chưa có ranh giới → 400 COMMUNE_BOUNDARY_MISSING; không lọc, không ẩn tài sản và không suy commune_id. "
@@ -445,11 +446,11 @@ SUMMARY[("get", "/api/v1/qr-codes")] = "[TẠM — CITIZEN-QR] Danh sách mã QR
 SUMMARY[("post", "/api/v1/public/qr/lookup")] = (
     "[TẠM — CITIZEN-QR] (ẩn danh) Mã QR trỏ tới đâu: tên tuyến + tên xã + external_ref + note của cột (công khai); mã sai / không tồn tại / đã thu hồi cùng một 404")
 SUMMARY[("post", "/api/v1/public/reports")] = (
-    "[TẠM — CITIZEN-QR] (ẩn danh) Gửi báo cáo về cột của mã: loại, mô tả, vị trí tuỳ chọn, 0–3 ảnh JPEG; vào hàng chờ Quản lý duyệt")
+    "[TẠM — CITIZEN-QR, CPG-1] (ẩn danh) Gửi phản ánh về cột của mã với 0–3 ảnh JPEG và metadata lúc chụp tùy chọn; vào hàng chờ Quản lý duyệt")
 SUMMARY[("get", "/api/v1/citizen-reports")] = (
     "[TẠM — CITIZEN-QR] Hàng chờ báo cáo của công dân, lượt gửi mới nhất trước; status (CSV, vắng = pending), pole_id, commune_id")
 SUMMARY[("get", "/api/v1/citizen-reports/{reportId}")] = (
-    "[TẠM — CITIZEN-QR] Một báo cáo: cột, sự cố mở trên cột, mọi lượt gửi; ảnh + gợi ý AI chỉ cho người mở được ảnh; allowed_actions")
+    "[TẠM — CITIZEN-QR, CPG-3…4] Một báo cáo: cột, sự cố mở, mọi lượt gửi và ngưỡng ảnh; khoảng cách, giờ chụp và AI theo ảnh chỉ cho người mở được ảnh")
 SUMMARY[("get", "/api/v1/citizen-reports/{reportId}/photos/{photoId}/thumbnail")] = "[TẠM — CITIZEN-QR] Thumbnail ảnh của báo cáo (JPEG, chỉ Quản lý)"
 SUMMARY[("get", "/api/v1/citizen-reports/{reportId}/photos/{photoId}/original")] = (
     "[TẠM — CITIZEN-QR] Ảnh của báo cáo (JPEG đã bỏ EXIF/GPS lúc nhận, chỉ Quản lý)")

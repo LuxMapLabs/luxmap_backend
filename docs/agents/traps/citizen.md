@@ -57,6 +57,10 @@ Tra cứu tách từ `CLAUDE.md` (20/10/2026). Đọc trước khi mã QR, endpo
   `With_no_proxy_configured_a_forwarded_address_is_ignored_from_every_peer` và `Forwarded_addresses_count_only_from_a_trusted_proxy`
   (giả địa chỉ peer bằng `IStartupFilter`).
 - Gửi lại: khoá `client_op_id` gắn với **mã + băm nội dung** (kể cả ảnh), tra ở cả bước sớm lẫn khi bắt trùng `ux_citizen_submission_client_op_id`.
+- **Metadata lúc chụp (CPG-1…CPG-4):** giữ phần rỗng khi lấy các khóa multipart lặp từ form để không dồn vị trí ảnh.
+  Lượt gửi toàn phần rỗng phải dùng đúng hash trước khi thêm metadata. GPS ảnh chỉ có trong bộ nhớ và tham số truy vấn.
+  Tính mọi khoảng cách của ảnh sẽ giữ dưới cùng khóa cột, trước khi ghi object. Nếu PostGIS từ chối phép chiếu thì kết thúc
+  lượt gửi bằng lỗi validation chung để transaction rollback, không tiếp tục truy vấn trong transaction đã lỗi.
 - Teardown: `citizen_photo` (theo submission) → `citizen_submission` → `citizen_report` → `qr_code` → `pole`. Rollback `AddCitizenReports`: xem `docs/agents/traps/migrations.md`, mục Rollback dựng lại CHECK cũ.
 
 ## CITIZEN-QR P2c — hàng chờ duyệt (13/10/2026, drift PC-1…PC-10)

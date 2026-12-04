@@ -291,6 +291,9 @@ public sealed partial class CitizenReviewTests(AssetImportFixture factory) : IAs
         var detail = await Read(await manager.GetAsync($"{Queue}/{report}"));
         var listed = detail.GetProperty("submissions")[0].GetProperty("photos")[0];
         Assert.Equal($"{Queue}/{report}/photos/{photoId}/thumbnail", listed.GetProperty("thumbnail_url").GetString());
+        Assert.Equal(50, detail.GetProperty("photo_far_threshold_m").GetDouble());
+        Assert.Equal(JsonValueKind.Null, listed.GetProperty("distance_m").ValueKind);
+        Assert.Equal(JsonValueKind.Null, listed.GetProperty("taken_at").ValueKind);
 
         foreach (var url in new[] { listed.GetProperty("thumbnail_url").GetString()!, listed.GetProperty("original_url").GetString()! })
         {

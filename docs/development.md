@@ -810,12 +810,19 @@ Cấu hình (mặc định trong code, đổi qua appsettings / biến môi trư
 | `Citizen:PhotosPerCodePerNight` | 20 | Quá thì nhận chữ, bỏ ảnh |
 | `Citizen:PhotoBudgetBytesPerNight` | 512 MiB | Tổng byte ảnh công dân mỗi đêm cho cả hệ thống; quá thì nhận chữ, bỏ ảnh |
 | `Citizen:FarFromPoleMeters` | 200 | Vị trí người gửi xa cột hơn ⇒ gắn cờ (không từ chối) |
+| `Citizen:PhotoFarThresholdMeters` | 50 | Ngưỡng gợi ý đối chiếu GPS lúc chụp ảnh với cột, trả qua `photo_far_threshold_m` trong chi tiết phản ánh |
 | `Citizen:DaylightMeanLuma` | 0.45 | P2c: thumbnail sáng trung bình hơn mức này ⇒ coi như ảnh ban ngày, gợi ý AI `inconclusive`. Đổi giá trị = đổi `artifact_version` của gợi ý |
 | `Citizen:HintsPerRequest` | 6 | P2c: số ảnh model xem mỗi lượt Quản lý mở một báo cáo; phần còn lại có gợi ý ở lượt mở sau |
 | `Citizen:HintJobPhotosPerRun` | 6 (1–50) | CCA-1: số ảnh tối đa thử phân tích mỗi lượt job, bỏ ảnh đang cooldown trước khi đếm |
 | `Citizen:HintJobBudgetSeconds` | 20 (1–300) | CCA-1: ngân sách huỷ cho discovery, object, model và DB; không phải lease |
 
 Ảnh lưu ở bucket `luxmap-citizen` (sidecar `minio-mc` tạo) **đã bỏ EXIF/XMP/IPTC/ICC** — ngoại lệ của BE-11 quy tắc 4, cùng với avatar.
+
+**GPS ảnh (CPG-1…CPG-4).** WP5 đọc GPS và giờ chụp từ ảnh gốc trước khi chuyển ảnh sang JPEG. Với từng khóa metadata được gửi,
+lặp `photo_lat`, `photo_lng` hoặc `photo_taken_at` theo thứ tự `photos`, thêm một phần rỗng nếu ảnh đó thiếu giá trị.
+Hai tọa độ phải cùng có hoặc cùng trống. Giờ chụp cần `Z` hoặc offset. Chi tiết phản ánh cho Quản lý trả `distance_m` và
+`taken_at` cho từng ảnh, với `null` khi thiếu giá trị. Triển khai `AddCitizenPhotoCaptureMetadata` và BE trước khi bật gửi
+metadata trên WP5. Khi gửi lại, WP5 giữ nguyên payload của lần gửi đầu.
 
 **P2c (Quản lý duyệt):** `GET /api/v1/citizen-reports`, `GET /api/v1/citizen-reports/{report_id}`, ảnh qua
 `…/photos/{photo_id}/thumbnail|original`, và `accept` / `merge` / `reject` (mỗi quyết định gửi kèm `submission_count` đã xem). Chấp nhận

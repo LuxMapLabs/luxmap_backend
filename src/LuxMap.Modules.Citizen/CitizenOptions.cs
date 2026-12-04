@@ -24,6 +24,9 @@ public sealed record CitizenOptions
     /// <summary>A shared position further than this from the pole is flagged (D-8) — never refused.</summary>
     public double FarFromPoleMeters { get; init; } = 200;
 
+    /// <summary>A review hint for photos whose capture position is farther from the pole than this distance.</summary>
+    public double PhotoFarThresholdMeters { get; init; } = 50;
+
     /// <summary>
     /// P2c (D-9): a photo whose thumbnail averages brighter than this (0..1 luma) is read as a daytime photo and gets an
     /// <c>inconclusive</c> hint — a dark lamp by day is normal, not a fault. Part of the hint's <c>artifact_version</c>.
@@ -49,6 +52,7 @@ public sealed record CitizenOptions
         if (MaxPhotos is < 0 or > 3 || PhotoMaxBytes <= 0 || PhotoMaxPixels <= 0 || PhotoMaxLongEdge is < 320 or > 8192
             || PhotosPerCodePerNight < 0
             || PhotoBudgetBytesPerNight < 0 || !double.IsFinite(FarFromPoleMeters) || FarFromPoleMeters <= 0
+            || !double.IsFinite(PhotoFarThresholdMeters) || PhotoFarThresholdMeters <= 0
             || !double.IsFinite(DaylightMeanLuma) || DaylightMeanLuma is <= 0 or > 1 || HintsPerRequest is < 1 or > 50
             || HintJobPhotosPerRun is < 1 or > 50 || HintJobBudgetSeconds is < 1 or > 300)
         {

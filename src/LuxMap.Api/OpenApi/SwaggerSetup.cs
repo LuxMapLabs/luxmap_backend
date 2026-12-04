@@ -43,6 +43,7 @@ public static class SwaggerSetup
             options.OperationFilter<CsvExportOperationFilter>();
             options.OperationFilter<ClientSurfaceOperationFilter>();
             options.OperationFilter<AiDetectOperationFilter>();
+            options.OperationFilter<CitizenPhotoMetadataOperationFilter>();
             options.OperationFilter<IotTelemetryHistoryOperationFilter>();
             options.OperationFilter<SchedulingSuggestionOperationFilter>();
             options.SchemaFilter<IotConnectivitySchemaFilter>();

@@ -46,6 +46,9 @@ public sealed record CitizenReportDetail : CitizenReportItem
 {
     public required CitizenReportPole Pole { get; init; }
 
+    /// <summary>A photo farther than this many metres from the pole can be flagged in review.</summary>
+    public required double PhotoFarThresholdM { get; init; }
+
     /// <summary>Open faults on the pole (detected, confirmed, in_progress) — the candidates for <c>merge</c>.</summary>
     public required IReadOnlyList<CitizenReportOpenFault> OpenFaults { get; init; }
 
@@ -118,6 +121,12 @@ public sealed record CitizenPhotoItem
     public required int Position { get; init; }
     public required string ThumbnailUrl { get; init; }
     public required string OriginalUrl { get; init; }
+
+    /// <summary>Metres from the client-supplied photo position to the pole at submission. Null when GPS was absent.</summary>
+    public required double? DistanceM { get; init; }
+
+    /// <summary>Client-supplied capture time in UTC. Null when the capture time was absent.</summary>
+    public required DateTime? TakenAt { get; init; }
 
     /// <summary>The model's hint (D-9); null until it ran, or when the model is unavailable.</summary>
     public required CitizenPhotoAiHint? AiHint { get; init; }

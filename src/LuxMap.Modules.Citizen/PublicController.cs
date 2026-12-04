@@ -53,6 +53,9 @@ public sealed class PublicController(PublicReportService service) : ControllerBa
     /// same code and content answers the first receipt; under different content it is 409 <c>IDEMPOTENCY_CONFLICT</c>. Photos over
     /// the night's allowance are dropped and the text kept (<c>photos_kept</c> says how many stayed). Too many photos being cleaned
     /// at once → 503 <c>SERVER_BUSY</c>.
+    /// Optional capture metadata: repeat each supplied key <c>photo_lat</c>, <c>photo_lng</c>, or <c>photo_taken_at</c> once per
+    /// photo in upload order. Use an empty part at positions where a value is missing. GPS requires both WGS 84 coordinates
+    /// with decimal dots. Capture time is independent of GPS and requires ISO 8601 with Z or an explicit offset.
     /// </remarks>
     [HttpPost("reports")]
     [AllowAnonymous]
@@ -80,7 +83,13 @@ public sealed class PublicController(PublicReportService service) : ControllerBa
     {
         // The form reader has already buffered the files (to disk past 64 KB); each is opened, hashed and cleaned as a stream.
         var uploads = (photos ?? new FormFileCollection()).Select(file => new PhotoUpload(file.Length, file.OpenReadStream)).ToArray();
-        var receipt = await service.SubmitAsync(new PublicReportInput(code, kind, description, lat, lng, clientOpId, uploads), ct);
+        var form = await Request.ReadFormAsync(ct);
+        var receipt = await service.SubmitAsync(new PublicReportInput(code, kind, description, lat, lng, clientOpId, uploads)
+        {
+            PhotoLatitudes = form[PublicReportInput.PhotoLatField],
+            PhotoLongitudes = form[PublicReportInput.PhotoLngField],
+            PhotoTakenAt = form[PublicReportInput.PhotoTakenAtField],
+        }, ct);
         return StatusCode(StatusCodes.Status202Accepted, receipt);
     }
 }

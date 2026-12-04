@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using LuxMap.Api.Http;
 using LuxMap.Modules.Assets.Entities;
 using LuxMap.Modules.Citizen.Entities;
 using LuxMap.Modules.Notifications.Entities;
@@ -13,6 +16,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
 using Point = NetTopologySuite.Geometries.Point;
 using SixLabors.ImageSharp;
@@ -176,7 +180,8 @@ public sealed class CitizenReportTests(AssetImportFixture factory) : IAsyncLifet
     {
         var (pole, code) = await PoleWithCodeAsync();
 
-        Assert.Equal(HttpStatusCode.Accepted, (await Submit(host.CreateClient(), code, "lamp_out", photos: [Exif()])).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await Submit(host.CreateClient(), code, "lamp_out", photos: [Exif()],
+            metadata: [("photo_lat", "11.405"), ("photo_lng", "107.5055")])).StatusCode);
 
         var photoId = await factory.QueryAsync(db => db.Set<CitizenPhoto>().AsNoTracking()
             .Join(db.Set<CitizenSubmission>().IgnoreQueryFilters(), p => p.SubmissionId, s => s.SubmissionId, (p, s) => new { p.PhotoId, s.PoleId })
@@ -187,6 +192,176 @@ public sealed class CitizenReportTests(AssetImportFixture factory) : IAsyncLifet
             using var image = Image.Load(bytes);
             Assert.Null(image.Metadata.ExifProfile);
         }
+    }
+
+    [Fact]
+    public async Task Capture_metadata_stays_with_its_photo_and_is_visible_only_to_the_reviewing_commune()
+    {
+        await using var configured = Host(("Citizen:PhotoFarThresholdMeters", "65"));
+        var (pole, code) = await PoleWithCodeAsync();
+        var sent = await Submit(configured.CreateClient(), code, "lamp_out", lat: 11.405, lng: 107.505,
+            photos: [PhotoStore.Jpeg(10), PhotoStore.Jpeg(20), PhotoStore.Jpeg(30)],
+            metadata:
+            [
+                ("photo_lat", "11.405"), ("photo_lat", ""), ("photo_lat", "11.405"),
+                ("photo_lng", "107.505"), ("photo_lng", ""), ("photo_lng", "107.5055"),
+                ("photo_taken_at", ""), ("photo_taken_at", "2026-12-02T19:32:00+07:00"), ("photo_taken_at", ""),
+            ]);
+        Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
+        Assert.Equal(3, (await Read(sent)).GetProperty("photos_kept").GetInt32());
+
+        var reportId = await factory.QueryAsync(db => db.Set<CitizenReport>().IgnoreQueryFilters()
+            .Where(r => r.PoleId == pole).Select(r => r.ReportId).SingleAsync());
+        var route = $"/api/v1/citizen-reports/{reportId}";
+        using var manager = configured.CreateClient();
+        using var signedIn = await factory.ManagerClientAsync();
+        manager.DefaultRequestHeaders.Authorization = signedIn.DefaultRequestHeaders.Authorization;
+
+        var response = await manager.GetAsync(route);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var detail = await Read(response);
+        Assert.Equal(65, detail.GetProperty("photo_far_threshold_m").GetDouble());
+        Assert.False(detail.GetProperty("far_from_pole").GetBoolean());
+        var items = detail.GetProperty("submissions")[0].GetProperty("photos").EnumerateArray().ToArray();
+        Assert.Equal([1, 2, 3], items.Select(p => p.GetProperty("position").GetInt32()));
+        Assert.Equal(0, items[0].GetProperty("distance_m").GetDouble());
+        Assert.Equal(JsonValueKind.Null, items[0].GetProperty("taken_at").ValueKind);
+        Assert.Equal(JsonValueKind.Null, items[1].GetProperty("distance_m").ValueKind);
+        Assert.Equal("2026-12-02T12:32:00Z", items[1].GetProperty("taken_at").GetString());
+        Assert.InRange(items[2].GetProperty("distance_m").GetDouble(), 54, 55);
+        Assert.Equal(JsonValueKind.Null, items[2].GetProperty("taken_at").ValueKind);
+        Assert.DoesNotContain("107.5055", detail.GetRawText(), StringComparison.Ordinal);
+
+        using var admin = await factory.SeededClientAsync("admin", "SEED_ADMIN_PASSWORD");
+        var readOnly = await Read(await admin.GetAsync(route));
+        Assert.Empty(readOnly.GetProperty("submissions")[0].GetProperty("photos").EnumerateArray());
+        using var foreign = await factory.ForeignCommuneClientAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await foreign.GetAsync(route)).StatusCode);
+
+        var afterState = await factory.QueryAsync(db => db.Set<AuditEvent>().IgnoreQueryFilters()
+            .Where(e => e.EntityType == AuditEntityType.CitizenReport && e.EntityId == reportId && e.Action == AuditAction.Submitted)
+            .Select(e => e.AfterState).SingleAsync());
+        Assert.DoesNotContain("107.5055", afterState!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Empty_metadata_replays_the_legacy_hash_and_cannot_be_added_under_the_same_key()
+    {
+        var (_, code) = await PoleWithCodeAsync();
+        using var client = host.CreateClient();
+        var key = Guid.NewGuid();
+        var photo = PhotoStore.Jpeg();
+        var first = await Submit(client, code, "lamp_out", key: key, photos: [photo]);
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        var receipt = await Read(first);
+        var preUpgradeHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"{code}\nLampOut\n\n\n{Convert.ToHexStringLower(SHA256.HashData(photo))}\n")));
+        var stored = await factory.QueryAsync(db => db.Set<CitizenSubmission>().IgnoreQueryFilters()
+            .Where(s => s.ClientOpId == key).Select(s => new { s.SubmissionId, s.RequestHash }).SingleAsync());
+        Assert.Equal(preUpgradeHash, stored.RequestHash);
+        var withoutMetadata = await factory.QueryAsync(db => db.Set<CitizenPhoto>().SingleAsync(p => p.SubmissionId == stored.SubmissionId));
+        Assert.Null(withoutMetadata.DistanceM);
+        Assert.Null(withoutMetadata.TakenAt);
+
+        var replay = await Submit(client, code, "lamp_out", key: key, photos: [photo],
+            metadata: [("photo_lat", ""), ("photo_lng", ""), ("photo_taken_at", "")]);
+        Assert.Equal(HttpStatusCode.Accepted, replay.StatusCode);
+        Assert.Equal(receipt.GetRawText(), (await Read(replay)).GetRawText());
+
+        var changed = await Submit(client, code, "lamp_out", key: key, photos: [photo],
+            metadata: [("photo_taken_at", "2026-12-02T12:32:00Z")]);
+        Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+        Assert.Equal(ErrorCodes.IdempotencyConflict, (await Read(changed)).GetProperty("error").GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task A_retry_compares_the_normalized_metadata_for_each_photo_even_when_photos_were_dropped()
+    {
+        await using var overQuota = Host(("Citizen:PhotosPerCodePerNight", "0"));
+        var (_, code) = await PoleWithCodeAsync();
+        using var client = overQuota.CreateClient();
+        var key = Guid.NewGuid();
+        var photo = PhotoStore.Jpeg();
+
+        var first = await Submit(client, code, "lamp_out", key: key, photos: [photo, photo],
+            metadata: [("photo_taken_at", "2026-12-02T19:32:00+07:00"), ("photo_taken_at", "")]);
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        var receipt = await Read(first);
+        Assert.Equal(0, receipt.GetProperty("photos_kept").GetInt32());
+        Assert.Empty(photos.Objects);
+
+        var replay = await Submit(client, code, "lamp_out", key: key, photos: [photo, photo],
+            metadata: [("photo_taken_at", "2026-12-02T12:32:00Z"), ("photo_taken_at", "")]);
+        Assert.Equal(HttpStatusCode.Accepted, replay.StatusCode);
+        Assert.Equal(receipt.GetRawText(), (await Read(replay)).GetRawText());
+
+        var moved = await Submit(client, code, "lamp_out", key: key, photos: [photo, photo],
+            metadata: [("photo_taken_at", ""), ("photo_taken_at", "2026-12-02T12:32:00Z")]);
+        Assert.Equal(HttpStatusCode.Conflict, moved.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("photo_lat", "91.123456789")]
+    [InlineData("photo_lat", "NaN")]
+    [InlineData("photo_lat", "11,405")]
+    [InlineData("photo_lng", "181.123456789")]
+    [InlineData("photo_taken_at", "2026-12-02T19:32:00")]
+    public async Task Invalid_capture_inputs_are_rejected_without_echoing_the_input(string field, string invalidValue)
+    {
+        var logger = new RejectionLogger();
+        await using var logged = Host(services => services.AddSingleton<ILogger<ExceptionHandlingMiddleware>>(logger));
+        var (_, code) = await PoleWithCodeAsync();
+        var result = await Submit(logged.CreateClient(), code, "lamp_out", photos: [PhotoStore.Jpeg()], metadata: [(field, invalidValue)]);
+
+        Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
+        var error = (await Read(result)).GetProperty("error");
+        Assert.Equal(ErrorCodes.ValidationFailed, error.GetProperty("code").GetString());
+        Assert.Equal(field, error.GetProperty("details").GetProperty("field").GetString());
+        Assert.DoesNotContain(invalidValue, error.GetRawText(), StringComparison.Ordinal);
+        var warning = Assert.Single(logger.Messages);
+        Assert.Contains(ErrorCodes.ValidationFailed, warning, StringComparison.Ordinal);
+        Assert.DoesNotContain(invalidValue, warning, StringComparison.Ordinal);
+        Assert.Empty(photos.Objects);
+    }
+
+    [Fact]
+    public async Task Capture_keys_require_a_matching_part_count_and_a_pair_of_coordinates()
+    {
+        var (_, code) = await PoleWithCodeAsync();
+        using var client = host.CreateClient();
+        var photo = PhotoStore.Jpeg();
+
+        var wrongCount = await Submit(client, code, "lamp_out", photos: [photo, photo], metadata: [("photo_lat", "11.405")]);
+        Assert.Equal(HttpStatusCode.BadRequest, wrongCount.StatusCode);
+        Assert.Equal("photo_lat", (await Read(wrongCount)).GetProperty("error").GetProperty("details").GetProperty("field").GetString());
+
+        var missingLongitude = await Submit(client, code, "lamp_out", photos: [photo], metadata: [("photo_lat", "11.405")]);
+        Assert.Equal(HttpStatusCode.BadRequest, missingLongitude.StatusCode);
+        Assert.Equal("photo_lng", (await Read(missingLongitude)).GetProperty("error").GetProperty("details").GetProperty("field").GetString());
+        Assert.Empty(photos.Objects);
+    }
+
+    [Fact]
+    public async Task A_capture_outside_the_projection_domain_returns_400_without_storing_any_photo()
+    {
+        var (pole, code) = await PoleWithCodeAsync();
+        using var client = host.CreateClient();
+        var result = await Submit(client, code, "lamp_out", photos: [PhotoStore.Jpeg(10), PhotoStore.Jpeg(20)],
+            metadata: [("photo_lat", "11.405"), ("photo_lat", "0"), ("photo_lng", "107.505"), ("photo_lng", "16")]);
+
+        Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
+        Assert.Equal(ErrorCodes.ValidationFailed, (await Read(result)).GetProperty("error").GetProperty("code").GetString());
+        Assert.Empty(photos.Objects);
+        Assert.False(await factory.QueryAsync(db => db.Set<CitizenReport>().IgnoreQueryFilters().AnyAsync(r => r.PoleId == pole)));
+    }
+
+    private sealed class RejectionLogger : ILogger<ExceptionHandlingMiddleware>
+    {
+        public List<string> Messages { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
     }
 
     [Fact]
@@ -509,7 +684,7 @@ public sealed class CitizenReportTests(AssetImportFixture factory) : IAsyncLifet
 
     private static async Task<HttpResponseMessage> Submit(
         HttpClient client, string code, string kind, Guid? key = null, string? description = null,
-        double? lat = null, double? lng = null, byte[][]? photos = null)
+        double? lat = null, double? lng = null, byte[][]? photos = null, (string Field, string Value)[]? metadata = null)
     {
         using var form = new MultipartFormDataContent
         {
@@ -520,6 +695,7 @@ public sealed class CitizenReportTests(AssetImportFixture factory) : IAsyncLifet
         if (description is not null) form.Add(new StringContent(description), "description");
         if (lat is { } la) form.Add(new StringContent(la.ToString(System.Globalization.CultureInfo.InvariantCulture)), "lat");
         if (lng is { } ln) form.Add(new StringContent(ln.ToString(System.Globalization.CultureInfo.InvariantCulture)), "lng");
+        foreach (var (field, value) in metadata ?? []) form.Add(new StringContent(value), field);
         foreach (var (photo, index) in (photos ?? []).Select((p, i) => (p, i)))
         {
             form.Add(new ByteArrayContent(photo), "photos", $"photo{index}.jpg");
