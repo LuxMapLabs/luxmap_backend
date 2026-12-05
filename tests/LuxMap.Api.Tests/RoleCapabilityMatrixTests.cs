@@ -66,6 +66,7 @@ public class RoleCapabilityMatrixTests(ScopeTestFixture factory, ITestOutputHelp
         ["ExecuteWorkOrders"] = ("POST", "/api/v1/work-orders/WO-0/complete", ["field_engineer"]),
         ["SyncOffline"] = ("POST", "/api/v1/sync/push", ["field_engineer"]),
         ["ReadStatistics"] = ("GET", "/api/v1/statistics/fixture-status", ["system_admin", "superior", "manager"]),
+        ["SendStatisticsReport"] = ("POST", "/api/v1/statistics/report-email", ["manager"]),
         ["ManageQrCodes"] = ("GET", "/api/v1/qr-codes", ["manager"]),
         ["ReadCitizenReports"] = ("GET", "/api/v1/citizen-reports", ["system_admin", "superior", "manager"]),
         ["ReviewCitizenReports"] = ("POST", "/api/v1/citizen-reports/CRP-0/reject", ["manager"]),
@@ -101,7 +102,8 @@ public class RoleCapabilityMatrixTests(ScopeTestFixture factory, ITestOutputHelp
         if (method is "POST" or "PATCH" or "PUT")
         {
             request.Content = capability == "ControlLighting" ? JsonContent.Create(new { mode = "MANUAL", command = "OFF" })
-                : capability is "ManageOwnProfile" or "UploadAssetPhotos" ? new MultipartFormDataContent() : JsonContent.Create(new { });
+                : capability is "ManageOwnProfile" or "UploadAssetPhotos" or "SendStatisticsReport"
+                    ? new MultipartFormDataContent() : JsonContent.Create(new { });
         }
 
         var response = await client.SendAsync(request);

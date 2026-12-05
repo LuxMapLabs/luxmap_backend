@@ -96,7 +96,7 @@ public static class CorsSetup
             .AllowCredentials()
             .AllowAnyHeader()
             .AllowAnyMethod()
-            .WithExposedHeaders(ApiHeaders.CorrelationId)));
+            .WithExposedHeaders(ApiHeaders.CorrelationId, "Retry-After")));
 
         return services;
     }

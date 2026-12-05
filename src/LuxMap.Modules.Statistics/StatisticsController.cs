@@ -9,6 +9,7 @@ using LuxMap.Shared.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LuxMap.Modules.Statistics;
 
@@ -18,6 +19,36 @@ namespace LuxMap.Modules.Statistics;
 [Route("api/v{version:apiVersion}/statistics")]
 public sealed class StatisticsController(StatisticsService service, ICommuneScopeAccessor scopeAccessor) : ControllerBase
 {
+    /// <summary>Send a dashboard PDF to the commune's active Superiors or to the signed-in Manager.</summary>
+    [HttpPost("report-email")]
+    [Authorize(Policy = LuxMapPolicies.SendStatisticsReport)]
+    [EnableRateLimiting(LuxMapRateLimits.ReportMail)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(ReportEmailService.MaxRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = ReportEmailService.MaxRequestBytes,
+        MemoryBufferThreshold = ReportEmailService.MaxRequestBytes)]
+    [UploadBodyLimit(ReportEmailService.MaxRequestBytes, ErrorCodes.ReportFileTooLarge)]
+    [ProducesResponseType<ReportEmailResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status415UnsupportedMediaType)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status502BadGateway)]
+    public Task<ReportEmailResult> SendReportEmailAsync(IFormFile? file, [FromForm] string? target,
+        [FromForm(Name = "segment_id")] string? segmentId, [FromForm] string? note,
+        [FromServices] ReportEmailService reports, CancellationToken ct)
+    {
+        if (Request.Form.ContainsKey("recipients") || Request.Form.Files.GetFiles("recipients").Count > 0)
+            throw ReportEmailService.Invalid("recipients", "Người nhận do LuxMap xác định.");
+        if (Request.Form.Files.GetFiles("file").Count > 1)
+            throw ReportEmailService.Invalid("file", "Chỉ được gửi một file PDF.");
+        return reports.SendAsync(file, target, segmentId, note, ct);
+    }
+
     /// <summary>Poles by fixture status, one row per group; <c>data_source</c> is always a group.</summary>
     /// <remarks>
     /// <c>group_by</c> adds <c>commune</c> and/or <c>segment</c>. <c>data_source</c> defaults to everything except

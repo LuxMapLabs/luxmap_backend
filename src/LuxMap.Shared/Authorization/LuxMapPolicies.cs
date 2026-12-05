@@ -106,6 +106,7 @@ public static class LuxMapPolicies
     /// so the same figure would come out different from everyone else's (drift ST-8).
     /// </summary>
     public const string ReadStatistics = "cap:read_statistics";
+    public const string SendStatisticsReport = "cap:send_statistics_report";
 
     /// <summary>CITIZEN-QR (D-11) — issue, revoke and list the QR codes on poles. The Manager, who also reviews what citizens send.</summary>
     public const string ManageQrCodes = "cap:manage_qr_codes";
@@ -158,6 +159,7 @@ public static class LuxMapPolicies
             [ExecuteWorkOrders] = [UserRole.FieldEngineer],
             [SyncOffline] = [UserRole.FieldEngineer],
             [ReadStatistics] = [UserRole.Superior, UserRole.Manager, UserRole.SystemAdmin],
+            [SendStatisticsReport] = [UserRole.Manager],
             [ManageQrCodes] = [UserRole.Manager],
             [ReadCitizenReports] = [UserRole.Superior, UserRole.Manager, UserRole.SystemAdmin],
             [ReviewCitizenReports] = [UserRole.Manager],
