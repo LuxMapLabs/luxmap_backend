@@ -6,12 +6,12 @@ using LuxMap.Shared.Serialization;
 namespace LuxMap.Shared.Tests;
 
 /// <summary>
-/// Pins the capability matrix of Contract v1.7 section 2 exactly, in the wire values the JWT
+/// Pins the capability matrix of Contract section 2 and approved contract drift, in the wire values the JWT
 /// carries. Runs without Docker, so a changed matrix is caught even where the HTTP suite cannot run.
 /// </summary>
 /// <remarks>
-/// The table below is a COPY on purpose. The matrix is the single source for the code; this is the
-/// Contract's statement of it, and the two may only change together.
+/// Keep the expected capabilities and roles independent of the runtime matrix.
+/// Update the expectations when the contract or approved drift changes.
 /// </remarks>
 public class CapabilityMatrixTests
 {
@@ -40,6 +40,7 @@ public class CapabilityMatrixTests
         ["cap:execute_work_orders"] = ["field_engineer"],
         ["cap:sync_offline"] = ["field_engineer"],
         ["cap:read_statistics"] = ["manager", "superior", "system_admin"],
+        ["cap:send_statistics_report"] = ["manager"], // DASHBOARD-REPORT-PDF
         ["cap:manage_qr_codes"] = ["manager"],
         ["cap:read_citizen_reports"] = ["manager", "superior", "system_admin"],
         ["cap:review_citizen_reports"] = ["manager"],
