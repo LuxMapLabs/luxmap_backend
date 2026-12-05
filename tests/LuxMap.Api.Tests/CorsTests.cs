@@ -50,7 +50,10 @@ public class CorsTests(NoDatabaseApiFactory factory) : IClassFixture<NoDatabaseA
 
         var response = await factory.CreateClient().SendAsync(request);
 
-        Assert.Contains("X-Correlation-Id", response.Headers.GetValues("Access-Control-Expose-Headers"));
+        var exposed = response.Headers.GetValues("Access-Control-Expose-Headers")
+            .SelectMany(value => value.Split(',', StringSplitOptions.TrimEntries));
+        Assert.Contains("X-Correlation-Id", exposed);
+        Assert.Contains("Retry-After", exposed);
     }
 
     /// <summary>T-OPTIONS for <c>Cors:AllowedOrigins</c>. <c>null</c> means nothing is configured.</summary>

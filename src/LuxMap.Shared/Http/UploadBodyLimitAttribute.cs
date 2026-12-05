@@ -6,12 +6,12 @@ namespace LuxMap.Shared.Http;
 
 /// <summary>Enforces the whole-body cap before form binding, including chunked requests.</summary>
 [AttributeUsage(AttributeTargets.Method)]
-public class UploadBodyLimitAttribute(long maxBytes) : Attribute, IAsyncResourceFilter
+public class UploadBodyLimitAttribute(long maxBytes, string errorCode = "UPLOAD_TOO_LARGE") : Attribute, IAsyncResourceFilter
 {
     public async Task OnResourceExecutionAsync(ResourceExecutingContext context, ResourceExecutionDelegate next)
     {
         var request = context.HttpContext.Request;
-        LuxMapException TooLarge() => new("UPLOAD_TOO_LARGE", HttpStatusCode.RequestEntityTooLarge, $"Request exceeds {maxBytes / (1024 * 1024)} MiB.");
+        LuxMapException TooLarge() => new(errorCode, HttpStatusCode.RequestEntityTooLarge, $"Request exceeds {maxBytes / (1024 * 1024)} MiB.");
         if (request.ContentLength > maxBytes) throw TooLarge();
         var original = request.Body;
         using var buffered = new MemoryStream();

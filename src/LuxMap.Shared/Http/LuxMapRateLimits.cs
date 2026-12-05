@@ -12,6 +12,8 @@ public static class LuxMapRateLimits
     /// </summary>
     public const string AccountMail = "account-mail";
 
+    public const string ReportMail = "report-mail";
+
     /// <summary>CITIZEN-QR P2b (D-8): the public QR lookup — 30 per 10 minutes per client address by default. Also slows code guessing.</summary>
     public const string PublicLookup = "public-lookup";
 

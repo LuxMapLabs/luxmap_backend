@@ -54,6 +54,11 @@ public static class ErrorCodes
     /// code for one meaning whether the rejection came from the framework or from a handler.
     /// </remarks>
     public const string UnsupportedMediaType = "UNSUPPORTED_MEDIA_TYPE";
+    public const string SegmentNotAccessible = "SEGMENT_NOT_ACCESSIBLE";
+    public const string SegmentNotFound = "SEGMENT_NOT_FOUND";
+    public const string NoReportRecipient = "NO_REPORT_RECIPIENT";
+    public const string ReportFileTooLarge = "REPORT_FILE_TOO_LARGE";
+    public const string MailSendFailed = "MAIL_SEND_FAILED";
 
     /// <summary>
     /// 404 — the asset does not exist, OR it lies outside the caller's commune scope (BE-12a).

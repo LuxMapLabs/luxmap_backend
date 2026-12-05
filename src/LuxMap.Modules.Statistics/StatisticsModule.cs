@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LuxMap.Modules.Statistics;
 
-/// <summary>BE-28 — dashboard statistics. Read-only: it owns no table.</summary>
+/// <summary>BE-28 — dashboard statistics and report email delivery.</summary>
 public sealed class StatisticsModule : ILuxMapModule
 {
     public string Name => "Statistics";
@@ -12,5 +12,6 @@ public sealed class StatisticsModule : ILuxMapModule
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<StatisticsService>();
+        services.AddScoped<ReportEmailService>();
     }
 }

@@ -1,5 +1,31 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## DASHBOARD-REPORT-PDF — gửi báo cáo dashboard qua email (05/12/2026)
+
+- **Quyết định WP5 và BE (05/12/2026).** `POST /api/v1/statistics/report-email` dùng capability
+  `cap:send_statistics_report` chỉ dành cho Manager. Xã lấy từ JWT và đối chiếu phân công hiện tại trong DB.
+  FE tạo PDF và gửi `multipart/form-data` với `file`, `target` và hai trường tùy chọn `segment_id`, `note`.
+- `target=superiors` gửi từng thư riêng cho Superior cùng xã, không khóa và đã đặt mật khẩu.
+  Nếu danh sách trống, trả 409 `NO_REPORT_RECIPIENT`. `target=self` gửi đến email tài khoản hiện tại.
+  Hỗ trợ hai giá trị target này. Trường `recipients` trong request trả 400 với `details.field=recipients`.
+  Chỉ đặt Reply-To bằng email Quản lý khi gửi cấp trên. From tiếp tục lấy từ cấu hình SMTP.
+- Tuyến có tồn tại nhưng thuộc xã khác trả 403 `SEGMENT_NOT_ACCESSIBLE`. Tuyến không tồn tại trả
+  404 `SEGMENT_NOT_FOUND`. Cả hai lỗi có `details.field=segment_id`. Lỗi 400 khi kiểm tra từng trường
+  có `details.field`. Lời nhắn tối đa 1.000 ký tự, dạng text và được HTML-encode khi dựng thư.
+- Nhận một file có MIME `application/pdf` và tiền tố `%PDF-`. File thiếu hoặc rỗng trả 400.
+  MIME hoặc tiền tố sai trả 415 `UNSUPPORTED_MEDIA_TYPE`. File trên 5 MiB hoặc request tới BE
+  vượt 6 MiB trả 413 JSON `REPORT_FILE_TOO_LARGE`. Giữ file trong bộ nhớ lúc gửi và đặt tên theo
+  `bao-cao-dashboard-{commune_id}-{yyyyMMdd-HHmm}.pdf`, giờ Việt Nam.
+- 200 khi có ít nhất một lượt gửi thành công, trả `file_name`, `sent_count`, `failed_count` và
+  `recipients: [{ display_name, status }]`. `display_name` là FullName, `status` là `sent` hoặc `failed`.
+  `sent` phản ánh kết quả SMTP. Gửi lỗi toàn bộ trả 502 `MAIL_SEND_FAILED`.
+- Mỗi request tính một lượt vào cửa sổ theo ID tài khoản. Mặc định 10 lượt/60 phút tại
+  `RateLimits:ReportMail`. 429 có `Retry-After` tính bằng giây, header được mở cho trình duyệt qua CORS.
+- Một audit `dashboard_report` lưu kết quả mỗi request đã bắt đầu gửi, gồm ID người gửi, xã, target, tuyến,
+  cỡ file, SHA-256 và ID Superior đã thử gửi. Audit phân biệt lượt chưa thử và lượt chưa biết kết quả khi người gọi ngắt kết nối.
+  Email người nhận, lời nhắn và nội dung PDF nằm ngoài audit và log. Cần áp migration mở rộng loại audit trước khi bật API.
+  Mỗi lần gửi lại là một lượt gửi mới.
+
 ## CITIZEN-PHOTO-GPS — đối chiếu vị trí lúc chụp ảnh phản ánh (03/12/2026)
 
 | | |

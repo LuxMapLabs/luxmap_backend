@@ -46,6 +46,7 @@ public static class SwaggerSetup
             options.OperationFilter<CitizenPhotoMetadataOperationFilter>();
             options.OperationFilter<IotTelemetryHistoryOperationFilter>();
             options.OperationFilter<SchedulingSuggestionOperationFilter>();
+            options.OperationFilter<ReportEmailOperationFilter>();
             options.SchemaFilter<IotConnectivitySchemaFilter>();
             options.SchemaFilter<UserPersonalDetailsSchemaFilter>();
 

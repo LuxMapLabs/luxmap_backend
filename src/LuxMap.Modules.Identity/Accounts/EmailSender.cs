@@ -6,7 +6,13 @@ namespace LuxMap.Modules.Identity.Accounts;
 
 /// <summary>One message to one recipient: plain text, plus an HTML version when there is one.</summary>
 /// <param name="Body">The plain-text version, always present: what a client without HTML shows.</param>
-public sealed record EmailMessage(string ToAddress, string ToName, string Subject, string Body, string? HtmlBody = null);
+public sealed record EmailMessage(string ToAddress, string ToName, string Subject, string Body, string? HtmlBody = null)
+{
+    public IReadOnlyList<EmailAttachment> Attachments { get; init; } = [];
+    public string? ReplyToAddress { get; init; }
+}
+
+public sealed record EmailAttachment(string FileName, string ContentType, byte[] Content);
 
 /// <summary>Sends account mail. Replaced by a recording fake in the tests; nothing else implements it.</summary>
 public interface IEmailSender
@@ -48,8 +54,13 @@ public sealed class SmtpEmailSender(EmailOptions options) : IEmailSender
         var mime = new MimeMessage();
         mime.From.Add(new MailboxAddress(options.FromName, options.FromAddress));
         mime.To.Add(new MailboxAddress(message.ToName, message.ToAddress));
+        if (message.ReplyToAddress is { } address)
+            mime.ReplyTo.Add(new MailboxAddress(string.Empty, address));
         mime.Subject = message.Subject;
-        mime.Body = new BodyBuilder { TextBody = message.Body, HtmlBody = message.HtmlBody }.ToMessageBody();
+        var body = new BodyBuilder { TextBody = message.Body, HtmlBody = message.HtmlBody };
+        foreach (var file in message.Attachments)
+            body.Attachments.Add(file.FileName, file.Content, ContentType.Parse(file.ContentType));
+        mime.Body = body.ToMessageBody();
         return mime;
     }
 }

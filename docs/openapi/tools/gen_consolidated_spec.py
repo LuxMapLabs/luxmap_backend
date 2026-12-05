@@ -431,6 +431,8 @@ for suffix, summary in [("thumbnail", "Thumbnail JPEG của ảnh phiếu — pr
 
 SUMMARY[("get", "/api/v1/statistics/citizen-feedback")] = (
     "[TẠM — STAT-CITIZEN ST-13] Hạng mục CitizenReport theo trạng thái và night_of; data_source luôn nhóm đầu, cột chưa tuyến vẫn đếm, resolution_rate gồm rejected; format=csv")
+SUMMARY[("post", "/api/v1/statistics/report-email")] = (
+    "[DASHBOARD-REPORT-PDF] Quản lý gửi PDF dashboard cho cấp trên cùng xã hoặc cho chính mình")
 SUMMARY[("get", "/api/v1/statistics/citizen-screening")] = (
     "[TẠM — STAT-CITIZEN-CV ST-14] CV ON/OFF sàng lọc báo cáo QR: kết luận CV từng báo cáo, nghi báo nhầm, mức khớp với Quản lý, theo đêm, cột bị báo nhiều; mỗi data_source một khối; chỉ JSON")
 SUMMARY[("get", "/api/v1/statistics/fixture-status")] = (
@@ -462,6 +464,7 @@ SUMMARY[("get", "/api/v1/statistics/warranty")] = (
     "[TẠM — BE-31] Cột kèm bảo hành của bóng đang dùng, hết hạn sớm nhất trước, unknown cuối; lọc status/xã/tuyến/data_source, within_days; format=csv")
 
 SECTION = {
+    "/api/v1/statistics/report-email": "drift DASHBOARD-REPORT-PDF (05/12/2026)",
     "/api/v1/work-orders/{id}/repair": "drift IOT-FEEDER-REPAIR-1 (27/11/2026, SELF-SIGNED)",
     "/api/v1/assets/feeders": "§5.3 + drift FEEDER-HEALTH-1 + IOT-FEEDER-COMMAND-HISTORY-1 (29/11/2026, SELF-SIGNED)",
     "/api/v1/iot/feeders/{feederId}/command/history": "drift IOT-FEEDER-COMMAND-HISTORY-1 (29/11/2026, SELF-SIGNED)",
