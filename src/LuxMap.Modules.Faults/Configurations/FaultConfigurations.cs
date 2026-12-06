@@ -27,7 +27,8 @@ public sealed class FaultClusterConfiguration : IEntityTypeConfiguration<FaultCl
 {
     public void Configure(EntityTypeBuilder<FaultCluster> builder)
     {
-        builder.ToTable("fault_cluster");
+        builder.ToTable("fault_cluster", table => table.HasCheckConstraint(
+            "ck_fault_cluster_min_members", "min_members IS NULL OR min_members >= 2"));
         builder.HasKey(cluster => cluster.ClusterId);
 
         builder.Property(cluster => cluster.ClusterId).HasPrefixedId(PrefixedIds.FaultCluster);

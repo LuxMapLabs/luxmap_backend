@@ -124,6 +124,7 @@ Kiểm điều kiện dữ liệu **trước rollback**; apply/down/reapply ch�
 | `AddLightingCommands` | audit actor `system`, entity/action `lighting_*` mới |
 | `AddScheduledJobs` | notification type `work_order_overdue` |
 | `AuditPoleRelocation` | audit entity `pole`, action `relocated` |
+| `AddSegmentOutageClustering` | `artifact_version` thành phần `clustering_algorithm`, `system_setting_change` của `segment_outage_min_poles`, `fault_cluster.min_members` khác null — `Down()` tự từ chối kèm lý do |
 
 **Thu hẹp enum:** chuyển dữ liệu sang giá trị còn hợp lệ **trước** khi siết CHECK (`DropSolarFixtures`).
 `Down()` khôi phục CHECK không khôi phục thông tin solar đã đổi sang grid.

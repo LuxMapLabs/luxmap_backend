@@ -796,6 +796,53 @@ Không migration, không capability mới, không đổi `POST /work-orders` và
 **WP6** — phiếu sửa theo tủ có thể có sự cố ở nhiều mạch: khi bắt đầu sửa mạch phải gửi `feeder_id`, nếu không → 409
 `WORK_ORDER_FEEDER_SELECTION_REQUIRED` (luật có sẵn, nay dễ gặp hơn). **Chưa báo.**
 
+### SEG-OUT-1 — sự cố cấp đoạn sinh khi duyệt sweep (10/11/2026, hiện thực SF-3)
+
+| Trường | Nội dung |
+|---|---|
+| **Decision** | Accept sweep sinh **một** `fault` loại `segment_outage` cho mỗi chuỗi ≥ N cột tối liền nhau dọc tuyến, kèm một `fault_cluster`; N sự cố bóng của cột thành viên **vẫn sinh** và mang cùng `cluster_id`. |
+| **Decision maker** | **Mỹ (Dylan), chốt 10/11/2026** — D-1…D-12 của `.ai/results/SURVEY-SEGMENT-OUTAGE-p1.md` theo đề xuất. **SELF-SIGNED** với phần chạm bề mặt API; nền tạm tới FW kế tiếp. |
+| **Date** | 10/11/2026 |
+| **Scope** | WP2; consumer WP5 (bản đồ, danh sách sự cố), WP6 (`open_faults`), WP4 (CV-15). Migration `AddSegmentOutageClustering`. Không field mới, không endpoint mới. **Chưa báo.** |
+
+- 🔴 **Lệch chữ SF-3 (D-1):** SF-3 ghi "`out` / `dim`"; chốt lại là chuỗi **phải có ít nhất một cột `out`**. `dim` vẫn tính vào độ dài chuỗi.
+  Lý do: `dim` là tỉ lệ so với baseline của chính từng cột, nên ba bóng già liền nhau không chung nguyên nhân mà vẫn tô cả tuyến.
+- **Chuỗi:** theo `segment_id` + `chainage_m` trong `gis_snapshot` của run (thứ tự lúc xử lý, không phải hình học hiện tại, không phải
+  `position` của phiếu); gộp hai bên đường. Thành viên là cột có trạng thái **đang công bố** `out` / `dim` sau khi accept này ghi phần của nó.
+  `normal`, `unknown`, không quan sát được, chưa có trạng thái đều **cắt** chuỗi. Chuỗi phải có ít nhất một cột do **chính accept này** công bố
+  (duyệt muộn một sweep cũ không dựng sự cố thuần từ số liệu của sweep mới hơn). Run cũ có snapshot thiếu `segment_id` / `chainage_m` → không gom.
+- **N** = `system_setting` `segment_outage_min_poles` (số nguyên 2–10, mặc định 3, sửa qua `PUT /admin/settings/{key}`). Giá trị dùng lúc sinh
+  lưu ở `fault_cluster.min_members`; luật gom cụm đăng ký ở `artifact_version` thành phần `clustering_algorithm` (hash assembly Survey),
+  ghi vào `fault_cluster.clustering_model_version`.
+- **Dòng cấp đoạn:** `pole_id = null`, `segment_id`, `cluster_id`, `source_channel = cv`, `data_source` của sweep, `fault_status = detected`,
+  `location` = trung điểm cột đầu và cuối chuỗi (toạ độ trong snapshot), `status_confidence = null`, `origin_observation_id = null`
+  (CHECK cấm khi không có cột), `detection_model_version = "{model}+{luật}"`, `severity` = `SurveyReview:SegmentOutageSeverity` (mặc định `high`),
+  `detected_at` = lần quan sát sớm nhất trong các thành viên accept này công bố. **Xã = xã của tuyến**, kể cả khi chuỗi vắt sang xã khác;
+  sự cố thành viên giữ xã của cột.
+- **Cụm đang mở:** chuỗi mới **chồng hoặc kề** cụm của một `segment_outage` đang mở cùng tuyến và cùng `data_source` → vào cụm đó, không sinh
+  dòng cấp đoạn mới. "Chồng hoặc kề" = một cột của chuỗi, hoặc một trong hai cột đứng sát hai đầu chuỗi, đang mang sự cố bóng thuộc cụm đó.
+  Ngoài ra → cụm mới (hai đoạn tối cách nhau bởi cột khác trên một tuyến là hai nguyên nhân).
+  Không bao giờ gộp khác `data_source`. Sự cố bóng **đang mở có từ trước** trên cột thành viên được gắn `cluster_id` khi đang null
+  (audit `details_changed`); sự cố đã thuộc cụm khác giữ nguyên.
+- **Ngữ nghĩa đếm — consumer phải biết:** một đoạn mất điện N cột là **N + 1 dòng** ở `GET /faults` và ở `open_faults` của `GET /sync/bundle`.
+  Dòng `segment_outage` là *nguyên nhân*, N dòng bóng là *bằng chứng theo cột*; không cộng chéo, không đưa `segment_outage` vào mẫu
+  precision / recall của lớp Normal / Dim / Out. `has_active_segment_fault` của `GET /map/segments` nay **thật sự bật**.
+- **Từ chối mới khi accept:** tuyến của chuỗi tồn tại nhưng ngoài phạm vi người duyệt (chỉ xảy ra khi tuyến đã bị gỡ khỏi phiếu sau khi xử lý —
+  tuyến còn trên phiếu mà ngoài phạm vi thì sweep vốn đã 404) → **403 `COMMUNE_FORBIDDEN`**, không công bố gì. Tuyến đã bị xoá → bỏ qua chuỗi đó.
+- **Không làm ở đây (D-11, D-12):** cắt chuỗi theo mạch điện (audit của dòng cấp đoạn ghi `verified_feeder_poles` để biết độ tin cậy);
+  tự đóng khi sweep sau thấy đèn sáng — `has_active_segment_fault` giữ tới khi Quản lý xử lý; hiện sự cố cấp đoạn ở chi tiết cột;
+  gom từ ảnh cột được xác nhận (`ReviewedPolePhotoPublisher` không có run / chainage).
+
+**Đưa lên `dev` sau WSR-4 / WSR-6 (06/12/2026):**
+
+- Dòng `segment_outage` **vẫn tạo ở `detected`**, không tự `confirmed` như sự cố bóng của WSR-4. Lý do: nó không có
+  `origin_observation_id` (CHECK cấm khi không có cột) nên WSR-6 không cho reject nếu đã `confirmed`; để `detected` thì Quản lý
+  còn xác nhận / từ chối được bằng `PATCH /faults/{id}`. Sự cố bóng của cột thành viên theo WSR-4 như mọi sweep.
+  **Lựa chọn khi rebase, chờ Mỹ duyệt.**
+- Migration dựng lại thành `20261206001434_AddSegmentOutageClustering` (bản `20261110091547` cũ hơn các migration đã vào `dev`
+  và chưa từng được push). Giữ nguyên nội dung: bốn CHECK của setting, CHECK thành phần `artifact_version`,
+  `fault_cluster.min_members`, seed `segment_outage_min_poles = 3`, `Down()` tự từ chối khi đã có dữ liệu gom cụm.
+
 ### ASSET-SEG-1 — tạo / sửa tuyến kèm tập cột (09/11/2026)
 
 | Trường | Nội dung |

@@ -322,7 +322,8 @@ Vi phạm thì hệ thống vẫn chạy, số liệu vẫn ra, nhưng kết qu�
 - **Precision / recall báo RIÊNG từng lớp** (ON/OFF của CV; Normal / Dim / Out so với field verification). Con số gộp giấu lớp khó.
 - **Báo tỉ lệ cột có mạch điện được xác nhận** (`feeder_source = verified`); cột không gán được mạch thì gom cụm theo hình học và ghi độ
   tin cậy giảm.
-- **Sự cố cấp đoạn là một nguyên nhân**, không phải N sự cố bóng (CV-15: `cluster_id`, `segment_outage`).
+- **Sự cố cấp đoạn là một nguyên nhân**, không phải N sự cố bóng (CV-15: `cluster_id`, `segment_outage`). Backend sinh nó khi duyệt sweep
+  (drift SEG-OUT-1): N dòng bóng là bằng chứng theo cột, dòng `segment_outage` là nguyên nhân — **không cộng chéo hai loại** ở bất kỳ số đếm nào.
 - **Telemetry ingest idempotent theo `(node_id, reading_time)`** — gửi trùng là bình thường.
 - **Phiên đêm cắt qua nửa đêm.** Không tính runtime theo ngày lịch.
 - **Thiết bị im lặng quá ngưỡng → sự cố `node_offline`.** Im lặng là tín hiệu.

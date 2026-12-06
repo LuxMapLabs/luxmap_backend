@@ -3,12 +3,15 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using LuxMap.Modules.Assets.Entities;
+using LuxMap.Modules.Faults;
 using LuxMap.Modules.Faults.Entities;
 using LuxMap.Modules.Notifications;
 using LuxMap.Modules.Survey.Entities;
+using LuxMap.Modules.Survey.Processing;
 using LuxMap.Modules.WorkOrders.Entities;
 using LuxMap.Persistence;
 using LuxMap.Persistence.Audit;
+using LuxMap.Persistence.Settings;
 using LuxMap.Persistence.Versions;
 using LuxMap.Shared.Authorization;
 using LuxMap.Shared.Contracts;
@@ -230,6 +233,10 @@ public sealed class SurveyReviewService(LuxMapDbContext db, ICurrentActorAccesso
         var poles = new Dictionary<string, Pole>();
         if (request.Decision == "accept")
         {
+            // SF-3: two accepts over one road would each raise the same outage. Segments before poles, the order a segment
+            // edit takes them in. NO KEY UPDATE: it serialises the accepts without blocking a pole insert's key-share.
+            foreach (var segmentId in SegmentOutageRules.Poles(run.GisSnapshot).Select(p => p.SegmentId).Distinct().Order(StringComparer.Ordinal))
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM road_segment WHERE segment_id = {segmentId} FOR NO KEY UPDATE", ct);
             // Lock the parent pole, including poles without a current-status row, in a global order.
             foreach (var poleId in targets.Select(c => c.PoleId).Order(StringComparer.Ordinal))
                 await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM pole WHERE pole_id = {poleId} FOR UPDATE", ct);
@@ -272,9 +279,9 @@ public sealed class SurveyReviewService(LuxMapDbContext db, ICurrentActorAccesso
         var settings = options.Value;
         var modelVersion = run.ModelVersionId is null ? null : await db.Set<ArtifactVersion>()
             .Where(v => v.VersionId == run.ModelVersionId).Select(v => v.Version).SingleAsync(ct);
+        var faults = new List<(PublicationChoice Choice, FaultType Type)>();
         foreach (var commune in targets.GroupBy(c => poles[c.PoleId].CommuneId).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            var faults = new List<(PublicationChoice Choice, FaultType Type)>();
             foreach (var target in commune)
             {
                 var choice = target.Choice;
@@ -291,27 +298,147 @@ public sealed class SurveyReviewService(LuxMapDbContext db, ICurrentActorAccesso
                 sweep.SweepId, AuditAction.Completed, null,
                 new { run.RunId, pole_ids = commune.Select(c => c.PoleId).ToArray(), settings.BaselineMinimumMembers }));
             await db.SaveChangesAsync(ct);
-            foreach (var (choice, type) in faults)
+        }
+        // Every commune's statuses are published before any fault: an outage is read off what is published along the whole
+        // segment, and a lamp fault must be born carrying the cluster it belongs to.
+        var clusters = await RaiseSegmentOutages(sweep, run, poles, modelVersion, now, ct);
+        foreach (var (choice, type) in faults)
+        {
+            var o = choice.Observation;
+            if (await LampFaults.HasOpenAsync(db, o.PoleId, type, ct)) continue;
+            if (modelVersion is null) throw Error("SURVEY_MODEL_MISSING", HttpStatusCode.Conflict);
+            var faultId = await LampFaults.NextIdAsync(db, ct);
+            var pole = poles[o.PoleId];
+            // WSR-4: the Manager accepting the sweep is the confirmation, so a survey finding goes straight to repair.
+            var fault = new Fault { FaultId = faultId, PoleId = o.PoleId, CommuneId = o.CommuneId, SegmentId = pole.SegmentId,
+                FaultType = type, FaultStatus = FaultStatus.Confirmed, SourceChannel = SourceChannel.Cv,
+                DataSource = sweep.DataSource, OriginObservationId = o.ObservationId, DetectionModelVersion = modelVersion,
+                Severity = SurveyPublicationRules.SeverityFor(type, pole.NearSensitivePoi, settings),
+                StatusConfidence = choice.Confidence, ClusterId = clusters.GetValueOrDefault(o.PoleId),
+                DetectedAt = o.ObservedAt, CreatedAt = now, UpdatedAt = now,
+                ConfirmedBy = ActorId, ConfirmedAt = now };
+            db.Add(fault);
+            audit.Record(new(now, AuditActorKind.Cv, null, null, o.CommuneId, AuditEntityType.Fault, faultId,
+                AuditAction.Created, null, new { fault.FaultId, fault.PoleId, fault.FaultType, fault.FaultStatus,
+                    fault.Severity, fault.DataSource, fault.OriginObservationId, fault.DetectionModelVersion, fault.ClusterId, run.RunId,
+                    fault.ConfirmedBy, fault.ConfirmedAt }));
+            await db.SaveChangesAsync(ct);
+        }
+        await JoinOpenLampFaults(clusters, sweep.DataSource, run.RunId, now, ct);
+    }
+
+    // SQL is constructed exclusively from the server's immutable prefixed-ID specification.
+    private Task<string> NewId(PrefixedIdSpec spec, CancellationToken ct)
+    {
+        var sql = $"SELECT {spec.DefaultValueSql} AS \"Value\"";
+        return db.Database.SqlQueryRaw<string>(sql).SingleAsync(ct);
+    }
+
+    /// <summary>
+    /// SF-3: one <c>segment_outage</c> per run of dark poles along a segment. Returns the cluster of every member pole.
+    /// </summary>
+    /// <remarks>
+    /// Read off the statuses just published, in the order the RUN froze (its GIS snapshot) — never today's geometry, and never
+    /// the list of lamp faults, which leaves out a pole whose newer status was kept. A chain that overlaps or touches an open
+    /// outage of the same segment and <c>data_source</c> (one of its poles, or of the two poles next to it, already carries
+    /// that cluster) joins it; any other chain is a new cause. The cluster
+    /// keeps the rule's version and the N in force, so the grouping can be derived again after the setting changes.
+    /// </remarks>
+    private async Task<Dictionary<string, string>> RaiseSegmentOutages(SurveySweep sweep, SurveyProcessingRun run,
+        Dictionary<string, Pole> poles, string? modelVersion, DateTime now, CancellationToken ct)
+    {
+        var clusters = new Dictionary<string, string>();
+        var snapshot = SegmentOutageRules.Poles(run.GisSnapshot);
+        if (snapshot.Length == 0) return clusters;
+        var ids = snapshot.Select(p => p.PoleId).ToArray();
+        var statuses = await db.Set<PoleCurrentStatus>().AsNoTracking().Where(s => ids.Contains(s.PoleId))
+            .Select(s => new { s.PoleId, s.FixtureStatus, s.LastSweepId, s.LastRunId, s.LastEvaluatedAt }).ToArrayAsync(ct);
+        var publishedNow = statuses.Where(s => s.LastSweepId == sweep.SweepId && s.LastRunId == run.RunId)
+            .ToDictionary(s => s.PoleId, s => s.LastEvaluatedAt);
+        var minPoles = (await SystemSettingValues.ReadAsync(db, ct)).SegmentOutageMinPoles;
+        var chains = SegmentOutageRules.Chains(snapshot, statuses.ToDictionary(s => s.PoleId, s => s.FixtureStatus),
+            publishedNow.Keys.ToHashSet(), minPoles);
+        if (chains.Length == 0) return clusters;
+        if (modelVersion is null) throw Error("SURVEY_MODEL_MISSING", HttpStatusCode.Conflict);
+        var ruleVersion = await SurveyProcessor.AssemblyHash(ct);
+        var (_, registered) = await ArtifactRegistry.EnsureAsync(db, ArtifactComponents.ClusteringAlgorithm, ruleVersion, ruleVersion, "{}", ct);
+        if (registered != ruleVersion) throw Error("ARTIFACT_VERSION_CONFLICT", HttpStatusCode.Conflict);
+        var open = FaultStatusSets.Open.ToArray();
+        // One ordered lock over every open fault this can read or change — the outages of these segments and the faults on
+        // the member poles — so a review closing one of them waits, and no later lock is taken out of fault_id order.
+        var segmentIds = chains.Select(c => c.SegmentId).Distinct().ToArray();
+        var memberIds = chains.SelectMany(c => c.Members).Select(m => m.PoleId).ToArray();
+        await FaultLocks.LockAsync(db, await db.Set<Fault>().Where(f => f.DataSource == sweep.DataSource && open.Contains(f.FaultStatus)
+            && (f.FaultType == FaultType.SegmentOutage && segmentIds.Contains(f.SegmentId)
+                || f.PoleId != null && memberIds.Contains(f.PoleId))).Select(f => f.FaultId).ToArrayAsync(ct), ct);
+        foreach (var chain in chains)
+        {
+            var segment = await db.Set<RoadSegment>().AsNoTracking().SingleOrDefaultAsync(s => s.SegmentId == chain.SegmentId, ct);
+            if (segment is null)
             {
-                var o = choice.Observation;
-                if (await LampFaults.HasOpenAsync(db, o.PoleId, type, ct)) continue;
-                if (modelVersion is null) throw Error("SURVEY_MODEL_MISSING", HttpStatusCode.Conflict);
-                var faultId = await LampFaults.NextIdAsync(db, ct);
-                var pole = poles[o.PoleId];
-                // WSR-4: the Manager accepting the sweep is the confirmation, so a survey finding goes straight to repair.
-                var fault = new Fault { FaultId = faultId, PoleId = o.PoleId, CommuneId = o.CommuneId, SegmentId = pole.SegmentId,
-                    FaultType = type, FaultStatus = FaultStatus.Confirmed, SourceChannel = SourceChannel.Cv,
-                    DataSource = sweep.DataSource, OriginObservationId = o.ObservationId, DetectionModelVersion = modelVersion,
-                    Severity = SurveyPublicationRules.SeverityFor(type, pole.NearSensitivePoi, settings),
-                    StatusConfidence = choice.Confidence, DetectedAt = o.ObservedAt, CreatedAt = now, UpdatedAt = now,
-                    ConfirmedBy = ActorId, ConfirmedAt = now };
+                // The sweep is visible only with every segment still ON its work order in scope, and CoversWholeRun looks at
+                // the poles' communes. A snapshot segment since taken off the order can therefore be out of scope here. The
+                // outage belongs to the segment's commune: refuse, rather than publish the lamp faults and lose their cause.
+                if (await db.Set<RoadSegment>().IgnoreQueryFilters().AnyAsync(s => s.SegmentId == chain.SegmentId, ct))
+                    throw Error("COMMUNE_FORBIDDEN", HttpStatusCode.Forbidden);
+                continue; // Deleted since the run: nowhere to hang an outage.
+            }
+            var members = chain.Members.Select(m => m.PoleId).ToArray();
+            var near = members.Concat(chain.Neighbours).ToArray();
+            var clusterId = await db.Set<Fault>().Where(f => f.SegmentId == chain.SegmentId && f.FaultType == FaultType.SegmentOutage
+                    && f.DataSource == sweep.DataSource && f.ClusterId != null && open.Contains(f.FaultStatus)
+                    && db.Set<Fault>().Any(m => m.ClusterId == f.ClusterId && m.PoleId != null && near.Contains(m.PoleId)))
+                .OrderBy(f => f.CreatedAt).ThenBy(f => f.FaultId.Length).ThenBy(f => f.FaultId)
+                .Select(f => f.ClusterId).FirstOrDefaultAsync(ct);
+            if (clusterId is null)
+            {
+                clusterId = await NewId(PrefixedIds.FaultCluster, ct);
+                var faultId = await NewId(PrefixedIds.Fault, ct);
+                var (lat, lng) = chain.Location;
+                db.Add(new FaultCluster { ClusterId = clusterId, SegmentId = segment.SegmentId, CommuneId = segment.CommuneId,
+                    ClusteredAt = now, ClusteringModelVersion = ruleVersion, MinMembers = minPoles, CreatedAt = now });
+                // No pole, so no origin observation (ck_fault_observation_source) and no single CV confidence: the
+                // evidence is the member lamp faults that carry this cluster, and the audit record below.
+                var fault = new Fault { FaultId = faultId, CommuneId = segment.CommuneId, SegmentId = segment.SegmentId, Lat = lat, Lng = lng,
+                    FaultType = FaultType.SegmentOutage, FaultStatus = FaultStatus.Detected, SourceChannel = SourceChannel.Cv,
+                    DataSource = sweep.DataSource, DetectionModelVersion = $"{modelVersion}+{ruleVersion}", ClusterId = clusterId,
+                    Severity = options.Value.SegmentOutageSeverity,
+                    DetectedAt = members.Where(publishedNow.ContainsKey).Min(id => publishedNow[id]) ?? now, CreatedAt = now, UpdatedAt = now };
                 db.Add(fault);
-                audit.Record(new(now, AuditActorKind.Cv, null, null, o.CommuneId, AuditEntityType.Fault, faultId,
-                    AuditAction.Created, null, new { fault.FaultId, fault.PoleId, fault.FaultType, fault.FaultStatus,
-                        fault.Severity, fault.DataSource, fault.OriginObservationId, fault.DetectionModelVersion, run.RunId,
-                        fault.ConfirmedBy, fault.ConfirmedAt }));
+                audit.Record(new(now, AuditActorKind.Cv, null, null, segment.CommuneId, AuditEntityType.Fault, faultId,
+                    AuditAction.Created, null, new { fault.FaultId, fault.SegmentId, fault.FaultType, fault.FaultStatus, fault.Severity,
+                        fault.DataSource, fault.DetectionModelVersion, fault.ClusterId, run.RunId, min_poles = minPoles, pole_ids = members,
+                        chainage_from_m = chain.Members[0].ChainageM, chainage_to_m = chain.Members[^1].ChainageM,
+                        // Grouped along the road, not the circuit: how many members have a confirmed feeder says how far to trust it.
+                        verified_feeder_poles = members.Count(id => poles[id].FeederSource == TopologySource.Verified) }));
                 await db.SaveChangesAsync(ct);
             }
+            foreach (var member in members) clusters[member] = clusterId;
+        }
+        return clusters;
+    }
+
+    /// <summary>An open lamp fault that predates the outage on a member pole joins its cluster; one already in a cluster stays there.</summary>
+    private async Task JoinOpenLampFaults(Dictionary<string, string> clusters, DataSource source, long runId, DateTime now, CancellationToken ct)
+    {
+        if (clusters.Count == 0) return;
+        var members = clusters.Keys.ToArray();
+        var open = FaultStatusSets.Open.ToArray();
+        FaultType[] lamp = [FaultType.LampOut, FaultType.LampDim];
+        var ids = await db.Set<Fault>().Where(f => f.PoleId != null && members.Contains(f.PoleId) && f.ClusterId == null
+            && f.DataSource == source && open.Contains(f.FaultStatus) && lamp.Contains(f.FaultType)).Select(f => f.FaultId).ToArrayAsync(ct);
+        await FaultLocks.LockAsync(db, ids, ct);
+        foreach (var id in ids)
+        {
+            // Read after the lock: a review may have closed or clustered it while this accept waited.
+            var fault = await db.Set<Fault>().SingleAsync(f => f.FaultId == id, ct);
+            await db.Entry(fault).ReloadAsync(ct);
+            if (fault.ClusterId is not null || !FaultStatusSets.IsOpen(fault.FaultStatus)) continue;
+            fault.ClusterId = clusters[fault.PoleId!];
+            fault.UpdatedAt = now;
+            audit.Record(new(now, AuditActorKind.Cv, null, null, fault.CommuneId, AuditEntityType.Fault, fault.FaultId,
+                AuditAction.DetailsChanged, new { cluster_id = (string?)null }, new { fault.ClusterId, run_id = runId }));
+            await db.SaveChangesAsync(ct);
         }
     }
 

@@ -193,10 +193,13 @@ public sealed class SurveyProcessor(NpgsqlDataSource dataSource, ModuleAssemblyC
         if (!user.HasSystemWideScope && communes.Except(assigned).Any()) throw new ProcessingFailure("JOB_SCOPE_INVALID", "scope");
     }
 
+    /// <summary>The version of every rule this assembly runs: the hash of its bytes, not a mutable path or a placeholder label.</summary>
+    internal static async Task<string> AssemblyHash(CancellationToken ct)
+        => Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(typeof(SurveyAlgorithms).Assembly.Location, ct)));
+
     private static async Task<long> Artifact(LuxMapDbContext db, string component, CancellationToken ct)
     {
-        // Hash the actual assembly bytes, not a mutable model path or a placeholder label.
-        var hash = Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(typeof(SurveyAlgorithms).Assembly.Location, ct)));
+        var hash = await AssemblyHash(ct);
         // Idempotent registry bootstrap, no global administration API until BE-33/34.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO artifact_version (component, version, artifact_hash, metadata, created_at)

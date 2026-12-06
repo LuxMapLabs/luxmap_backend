@@ -40,6 +40,16 @@
 <body>
 <div class="wrap">
 
+  <div class="card" id="capstone-reports-0612">
+    <strong>REPORT-1 / REPORT-7 — sửa chỗ lệch với đăng ký và repo · 06/12/2026</strong>
+    <p><span class="tag t-next">Đã sửa trên Google Docs, chờ nhóm đọc lại</span>
+    Baseline lux, ảnh đo lux là tùy chọn, offline, quyền Quản trị, bảng Deliverables (thêm phần cứng / firmware) và ba chỗ khác phiếu đăng ký
+    (kỹ sư báo sự cố từ app, mức quan trọng đoạn đường, xem log hệ thống). Report 7 đọc kỹ tới đầu Phụ lục C; phụ lục còn lại chỉ dò từ khoá.</p>
+    <p><strong>Còn treo:</strong> bốn repo chưa có tag <code>v1.0</code> (mới có <code>review-2</code>; CD mobile chỉ nhận tag dạng <code>v1.0.0</code> trên <code>main</code>);
+    model train lại 01/12 chưa vào repo trong khi Report 7 ghi OBJ-02 đạt; cột "Reason" của các hàng mới cần nhóm xác nhận;
+    danh sách VII.4 đánh số từ 2; mục lục cần cập nhật.</p>
+  </div>
+
   <div class="card" id="wo-survey-repair">
     <strong>WO-SURVEY-REPAIR — sửa sau khảo sát, kiểm tra trước với báo cáo QR · 03/12/2026</strong>
     <p><span class="tag t-next">Backend đã kiểm trên PostGIS</span>
@@ -673,6 +683,28 @@
     hook DuringWrite có timeout để không chờ writer đang bị khoá. Codex rà lại và thêm: đọc lại LINQ sau khoá (luật Khoá hàng) và
     test <code>Upload_holds_account_lock_while_writing_objects</code> (NOWAIT trên connection riêng — phá thử chắc chắn, không phụ thuộc thời điểm).
     Kiểm (Claude): <code>AvatarTests</code> 20/20 xanh (trước sửa đỏ 1/5); bỏ dòng <code>FOR UPDATE</code> → test khoá đỏ; toàn bộ 1686 + 424 + 45 + 83 xanh, mã thoát 0.</p>
+  </div>
+  <div class="card" id="survey-segment-outage">
+    <strong>SURVEY-SEGMENT-OUTAGE (SF-3) — phase 2, 10/11/2026</strong>
+    <span class="tag t-done">Xong · chờ PR</span>
+    <p>Accept sweep sinh <strong>một</strong> <code>segment_outage</code> + <code>fault_cluster</code> cho mỗi chuỗi ≥ N cột tối liền nhau dọc tuyến
+    (N = setting <code>segment_outage_min_poles</code>, mặc định 3); N sự cố bóng vẫn sinh và mang <code>cluster_id</code>. D-1…D-12 Mỹ chốt 10/11.
+    Drift SEG-OUT-1 (<strong>lệch chữ SF-3</strong>: chuỗi phải có ít nhất một cột <code>out</code>). <code>GET /faults</code> và
+    <code>open_faults</code> đếm N + 1. Migration <code>AddSegmentOutageClustering</code> — <strong>chưa áp lên luxmap_dev / VPS</strong>;
+    <strong>chưa báo WP5 / WP6 / WP4</strong>.</p>
+    <p>Claude viết, Codex (<code>-p river</code>) khảo sát + phản biện Phase 1 (~330k + ~213k token) và review Phase 2 (~1,07M token): 2 P1 + 2 P2 nhận và sửa,
+    2 P2 bác có lý do. 26 test của tính năng xanh, 12 phá thử đều đỏ, build 0 cảnh báo, OpenAPI không đổi. Toàn bộ suite: 1607 xanh, 7 skip,
+    <strong>1 đỏ không thuộc ticket</strong> — <code>AvatarTests.Both_concurrent_uploads…</code> chập chờn (xanh khi chạy riêng).</p>
+    <p>Tồn đọng: chưa test cuộc đua accept ↔ duyệt sự cố và hai accept đồng thời; không tự đóng khi sweep sau thấy sáng; không cắt theo mạch;
+    chi tiết cột chưa hiện sự cố cấp đoạn; test avatar chập chờn cần ticket riêng.</p>
+    <p>Files: SegmentOutageRules.cs, SurveyReviewService.cs, SurveyPublicationRules.cs, SurveyProcessor.cs, FaultCluster.cs, FaultConfigurations.cs,
+    SystemSetting.cs, ArtifactVersion.cs, migration + snapshot, SegmentOutageRulesTests.cs, SegmentOutagePublicationTests.cs, SystemSettingsTests.cs,
+    contract-drift.md, traps/survey.md, traps/migrations.md, CLAUDE.md, .ai/tasks|results|reviews, tracking.html.
+    Commit: <code>feat(survey): raise one segment outage per run of dark poles on accept</code>.</p>
+    <p><strong>Rebase lên <code>dev</code> 06/12/2026</strong> (nhánh <code>feat/SURVEY-segment-outage-v2</code>): ghép với WSR-4 —
+    sự cố bóng vẫn <code>confirmed</code> và mang <code>cluster_id</code>, dòng <code>segment_outage</code> giữ <code>detected</code> (drift SEG-OUT-1,
+    <strong>chờ Mỹ duyệt</strong>). Migration dựng lại <code>20261206001434_AddSegmentOutageClustering</code>.
+    <strong>Chưa push, chưa PR</strong>; push vào <code>dev</code> sẽ tự deploy VPS.</p>
   </div>
   <div class="card" id="asset-segment-poles">
     <strong>ASSET-SEGMENT-POLES — phase 2, 09/11/2026</strong>

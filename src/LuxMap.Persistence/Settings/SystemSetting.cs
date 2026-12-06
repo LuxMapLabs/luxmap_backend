@@ -60,10 +60,14 @@ public static class SystemSettingKeys
     /// <summary>A device silent for longer than this is <c>offline</c> and raises <c>node_offline</c> (I-3, D-6).</summary>
     public const string IotOfflineAfterMinutes = "iot_offline_after_minutes";
 
+    /// <summary>SF-3: how many dark poles in a row along a segment make one <c>segment_outage</c> when a sweep is accepted.</summary>
+    public const string SegmentOutageMinPoles = "segment_outage_min_poles";
+
     public static readonly IReadOnlyList<SystemSettingDefinition> All =
     [
         new(DimThresholdRatio, 0.80, 0.50, 0.95, "ratio", WholeNumber: false),
         new(IotOfflineAfterMinutes, 60, 5, 1440, "minutes", WholeNumber: true),
+        new(SegmentOutageMinPoles, 3, 2, 10, "poles", WholeNumber: true),
     ];
 
     public static SystemSettingDefinition? Find(string key) => All.SingleOrDefault(d => d.Key == key);
@@ -73,14 +77,15 @@ public static class SystemSettingKeys
 /// The values in force, read straight from the table — no cache (D-5), so the map and the <c>node_offline</c> job never use two
 /// different thresholds in the same minute (I-3).
 /// </summary>
-public sealed record SystemSettingValues(double DimThresholdRatio, TimeSpan IotOfflineAfter)
+public sealed record SystemSettingValues(double DimThresholdRatio, TimeSpan IotOfflineAfter, int SegmentOutageMinPoles)
 {
     public static async Task<SystemSettingValues> ReadAsync(LuxMapDbContext db, CancellationToken ct)
     {
         var rows = await db.Set<SystemSetting>().AsNoTracking().ToDictionaryAsync(s => s.Key, s => s.Value, ct);
         double Value(string key) => rows.TryGetValue(key, out var value) ? value
             : throw new InvalidOperationException($"system_setting has no row '{key}'; the AddSystemSettings migration seeds it.");
-        return new(Value(SystemSettingKeys.DimThresholdRatio), TimeSpan.FromMinutes(Value(SystemSettingKeys.IotOfflineAfterMinutes)));
+        return new(Value(SystemSettingKeys.DimThresholdRatio), TimeSpan.FromMinutes(Value(SystemSettingKeys.IotOfflineAfterMinutes)),
+            (int)Value(SystemSettingKeys.SegmentOutageMinPoles));
     }
 }
 
