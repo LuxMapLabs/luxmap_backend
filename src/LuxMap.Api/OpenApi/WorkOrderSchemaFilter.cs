@@ -66,7 +66,7 @@ public sealed class WorkOrderSchemaFilter : ISchemaFilter
                 MinItems = 1,
                 Items = context.SchemaGenerator.GenerateSchema(typeof(PoleLocationReport), context.SchemaRepository),
                 Description = "WO-POLE-GPS PG-10: required for pole_gps_update (each a pole of the order, once); forbidden for other kinds. Kept on the order until verify. "
-                    + "observed_lamp_state (PG-17) is optional, and only for the order's lamp_state_pole_ids.",
+                    + "observed_lamp_state (PG-17) is optional, on any pole of the order (PG-23).",
             };
         }
     }

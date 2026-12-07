@@ -72,8 +72,8 @@ public sealed record WorkOrderDetail : WorkOrderItem
     public WorkOrderPoleLocation[] PoleLocations { get; init; } = [];
 
     /// <summary>
-    /// The poles of a pole_gps_update order that had no position when it was created, in <c>pole_ids</c> order: only these may report an
-    /// <c>observed_lamp_state</c> (PG-18). Empty for other kinds.
+    /// The poles of a pole_gps_update order that may report an <c>observed_lamp_state</c>, in <c>pole_ids</c> order: every pole of the
+    /// order since PG-23 (PG-18 limited it to poles without a position). Kept so clients that read it need no change. Empty for other kinds.
     /// </summary>
     public string[] LampStatePoleIds { get; init; } = [];
 

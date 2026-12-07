@@ -3718,3 +3718,20 @@ cách xử lý trước khi quay lại.
 Trạng thái và sự cố đã công bố không tự thu hồi.
 
 **Phải báo:** WP6 (PG-17…PG-19, PG-22), WP5 (PG-19…PG-22). Chưa báo.
+
+## WO-POLE-GPS (tiếp) — nhãn Sáng/Tắt cho mọi cột của phiếu (07/12/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Kịch bản demo: import 1 tủ điện và 3 cột (2 cột có GPS, 1 cột không). Cột vừa import **không có trạng thái** dù có toạ độ hay không, nên phiếu `pole_gps_update` là lúc ghi trạng thái ban đầu cho cả 3 |
+| **Decision maker** | **Mỹ (Dylan), 07/12/2026** trong chat: phiếu cập nhật vị trí nhận trạng thái đèn cho mọi cột, không chỉ cột chưa có toạ độ |
+| **Chạm API** | **Có**, dạng **nới ngữ nghĩa**: không đổi hình dạng request / response. Request trước đây bị 400 nay được nhận; `lamp_state_pole_ids` liệt kê mọi cột. Web và mobile đọc trường này nên tự hiện thẻ Sáng/Tắt cho mọi cột, không phải sửa code |
+| **Nền** | **SELF-SIGNED**, sửa PG-18, nền tạm tới FW kế tiếp. Im lặng 3 ngày làm việc = **ESCALATE**. Migration `AllowLampStateOnEveryGpsPole` |
+
+| Mã | Quyết định |
+|---|---|
+| PG-23 | **Thay PG-18.** `observed_lamp_state` nhận cho **mọi cột của phiếu** `pole_gps_update`. `WorkOrderDetail.lamp_state_pole_ids` = toàn bộ `pole_ids` (giữ trường để client cũ chạy đúng; `[]` ở loại khác). Nhãn vẫn đi kèm một báo cáo toạ độ (PG-10, PG-17): cột đã có toạ độ cũng phải gửi `lat` / `lng` / `captured_at`, và `verify` ghi toạ độ đó theo luật hành lang PG-12 — đo lệch hành lang thì cả phiếu 409 `POLE_OFF_SEGMENT`. Giá trị lạ vẫn 400. Luật công bố PG-20 / PG-21 / PG-22 không đổi: chỉ áp khi mới hơn quan sát đã công bố, `on` không đè `dim`, `off` tạo `lamp_out` `confirmed`. DB: CHECK `ck_work_order_pole_target_lamp_state_allowed` còn `reported_lamp_state IS NULL OR reported_lat IS NOT NULL`. `was_unlocated` giữ lại, nay chỉ cho biết phiếu đặt cột mới hay dời cột cũ. Tên loại phiếu trong thông báo: "cập nhật vị trí và trạng thái đèn"; giá trị enum `pole_gps_update` **không đổi** |
+
+**Rollback:** `Down()` từ chối khi đã có nhãn trên cột vốn có toạ độ lúc tạo phiếu — đó là dữ liệu hiện trường.
+
+**Phải báo:** WP6 và WP5 — thẻ Sáng/Tắt sẽ hiện cho mọi cột; đổi chữ tên loại phiếu nếu muốn khớp thông báo. Phiếu tải về trước khi deploy mang danh sách cũ tới lần đồng bộ sau. Chưa báo.

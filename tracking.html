@@ -40,6 +40,16 @@
 <body>
 <div class="wrap">
 
+  <div class="card" id="wo-pole-gps-lamp-all">
+    <strong>WO-POLE-GPS PG-23 — trạng thái đèn cho mọi cột của phiếu cập nhật vị trí · 07/12/2026</strong>
+    <p><span class="tag t-next">Backend đã kiểm trên PostGIS, chờ PR vào <code>dev</code></span>
+    Cột vừa import không có trạng thái dù có GPS hay không, nên phiếu <code>pole_gps_update</code> nay nhận Sáng/Tắt cho mọi cột
+    (trước đây chỉ cột chưa có toạ độ). <code>lamp_state_pole_ids</code> trả mọi cột, nên web và mobile tự hiện thẻ, không sửa code.
+    Migration <code>AllowLampStateOnEveryGpsPole</code> chỉ nới một CHECK.</p>
+    <p><strong>Còn treo:</strong> cột đã có GPS vẫn phải gửi kèm toạ độ đo lại; muốn "cột có GPS chỉ ghi trạng thái" thì phải sửa thêm
+    cả BE, mobile và web (toạ độ thành tuỳ chọn), mobile phát hành trước. Chưa báo WP5 / WP6.</p>
+  </div>
+
   <div class="card" id="capstone-reports-0612">
     <strong>REPORT-1 / REPORT-7 — sửa chỗ lệch với đăng ký và repo · 06/12/2026</strong>
     <p><span class="tag t-next">Đã sửa trên Google Docs, chờ nhóm đọc lại</span>

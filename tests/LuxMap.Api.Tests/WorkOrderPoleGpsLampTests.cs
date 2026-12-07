@@ -18,7 +18,7 @@ using Testcontainers.PostgreSql;
 
 namespace LuxMap.Api.Tests;
 
-/// <summary>Drift PG-17…PG-22 — the ON/OFF an engineer saw at a pole that had no position, published when a manager verifies the order.</summary>
+/// <summary>Drift PG-17…PG-23 — the ON/OFF an engineer saw at a pole of the order, published when a manager verifies the order.</summary>
 public partial class WorkOrderTests
 {
     private const string LampNote = "Đã lấy toạ độ và ghi trạng thái đèn.";
@@ -64,45 +64,52 @@ public partial class WorkOrderTests
     });
 
     [Fact]
-    public async Task A_lamp_state_is_taken_only_for_poles_without_a_position_when_the_order_was_created()
+    public async Task A_lamp_state_is_taken_for_every_pole_of_the_order_with_or_without_a_position()
     {
         var located = await PlantPole(.2);
         var unlocated = await UnlocatedPole();
-        var placedMeanwhile = await UnlocatedPole();
-        var id = await StartedGps(placedMeanwhile, located, unlocated);
+        var id = await StartedGps(unlocated, located);
 
-        // Someone places the pole while the engineer is away: what the order said when they left still holds.
-        await Db(async db =>
-        {
-            using var system = db.EnterUnscopedSystemWriteBackdoor();
-            (await db.Set<Pole>().IgnoreQueryFilters().SingleAsync(x => x.PoleId == placedMeanwhile)).Geom = new Point(108.005, 16.005) { SRID = 4326 };
-            return await db.SaveChangesAsync();
-        });
+        // PG-23: a pole fresh from import has no state whether or not it has a position, so every pole of the order takes one.
         foreach (var who in new[] { "manager", "a" })
-            Assert.Equal([placedMeanwhile, unlocated], Strings(await Send(who, "GET", $"/{id}", null, 200), "lamp_state_pole_ids"));
+            Assert.Equal([unlocated, located], Strings(await Send(who, "GET", $"/{id}", null, 200), "lamp_state_pole_ids"));
 
-        foreach (var state in new[] { "on", "off" })
-        {
-            var body = new { report_note = LampNote, pole_locations = new[] { Seen(unlocated, .6, "off"), Seen(located, .2, state) } };
-            var details = (await Send("a", "POST", $"/{id}/complete", body, 400, "VALIDATION_FAILED")).GetProperty("error").GetProperty("details");
-            Assert.Equal("pole_locations", details.GetProperty("field").GetString());
-            Assert.Equal(located, details.GetProperty("pole_id").GetString());
-        }
         foreach (var bad in new[] { "unknown", "dim", "1" })
             await Send("a", "POST", $"/{id}/complete",
-                new { report_note = LampNote, pole_locations = new[] { Seen(unlocated, .6, bad) } }, 400, "VALIDATION_FAILED");
+                new { report_note = LampNote, pole_locations = new[] { Seen(unlocated, .6, "off"), Seen(located, .2, bad) } }, 400, "VALIDATION_FAILED");
         // Nothing of a refused report is kept — not even the valid state beside the bad one.
         Assert.Empty(LampStates(await Send("a", "GET", $"/{id}", null, 200)));
 
-        // An explicit null on a located pole is "not observed", not a value.
-        var done = await CompleteGps(id, Seen(located, .2, null), Seen(placedMeanwhile, .5, "on"), Seen(unlocated, .6, "off"));
-        Assert.Equal(["on", "null", "off"], LampStates(done));
+        Assert.Equal(["off", "on"], LampStates(await CompleteGps(id, Seen(unlocated, .6, "off"), Seen(located, .2, "on"))));
+        await Send("manager", "POST", $"/{id}/return", new { note = "Ghi lại trạng thái đèn." }, 200);
+        // An explicit null is "not observed", not a value.
+        Assert.Equal(["null", "off"], LampStates(await CompleteGps(id, Seen(unlocated, .6, null), Seen(located, .2, "off"))));
         // Reported, not published: only verify reaches the map.
-        Assert.Null(await StatusOf(unlocated));
-        Assert.Empty(await FaultsOf(unlocated));
+        Assert.Null(await StatusOf(located));
+        Assert.Empty(await FaultsOf(located));
 
         var inspection = await Plant(WorkOrderStatus.Assigned);
         Assert.Empty(Strings(await Send("manager", "GET", $"/{inspection}", null, 200), "lamp_state_pole_ids"));
+    }
+
+    [Fact]
+    public async Task Verify_publishes_the_lamp_state_of_a_pole_that_already_had_a_position()
+    {
+        var off = await PlantPole(.2);
+        var on = await PlantPole(.4);
+        var id = await StartedGps(off, on);
+        // Measured where the import put them, so neither pole moves: no relocation audit.
+        await CompleteGps(id, Seen(off, .2, "off"), Seen(on, .4, "on"));
+
+        // One fault and the verified order.
+        await Send("manager", "POST", $"/{id}/verify", new { }, 200, auditExpected: 2);
+
+        Assert.Equal(FixtureStatus.Out, (await StatusOf(off))!.FixtureStatus);
+        Assert.Equal(FixtureStatus.Normal, (await StatusOf(on))!.FixtureStatus);
+        var fault = Assert.Single(await FaultsOf(off));
+        Assert.Equal((FaultType.LampOut, FaultStatus.Confirmed, SourceChannel.FieldReport),
+            (fault.FaultType, fault.FaultStatus, fault.SourceChannel));
+        Assert.Empty(await FaultsOf(on));
     }
 
     [Fact]
@@ -129,7 +136,7 @@ public partial class WorkOrderTests
     }
 
     [Fact]
-    public async Task Sync_push_carries_the_lamp_state_and_refuses_it_for_a_located_pole()
+    public async Task Sync_push_carries_the_lamp_state_of_a_located_pole_and_refuses_an_unknown_value()
     {
         var located = await PlantPole(.2);
         var unlocated = await UnlocatedPole();
@@ -152,11 +159,11 @@ public partial class WorkOrderTests
             return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
         }
 
-        var refused = Assert.Single((await Push(Seen(located, .2, "off"))).GetProperty("rejected").EnumerateArray());
+        var refused = Assert.Single((await Push(Seen(located, .2, "dim"))).GetProperty("rejected").EnumerateArray());
         Assert.Contains("VALIDATION_FAILED", refused.GetRawText(), StringComparison.Ordinal);
         Assert.Equal("in_progress", (await Send("a", "GET", $"/{id}", null, 200)).GetProperty("wo_status").GetString());
 
-        var applied = await Push(Seen(unlocated, .6, "off"));
+        var applied = await Push(Seen(located, .2, "off"));
         Assert.Empty(applied.GetProperty("rejected").EnumerateArray());
         Assert.Empty(applied.GetProperty("conflicts").EnumerateArray());
         Assert.Equal(["off"], LampStates(await Send("a", "GET", $"/{id}", null, 200)));
@@ -359,6 +366,69 @@ public partial class WorkOrderTests
             WHERE table_name = 'work_order_pole_target' AND column_name IN ('was_unlocated', 'reported_lamp_state')
             """).SingleAsync());
         Assert.Equal(3, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM work_order_pole_target").SingleAsync());
+        await migrator.MigrateAsync(current);
+    }
+
+    [Fact]
+    public async Task Every_pole_migration_lets_a_located_pole_carry_a_lamp_state_and_refuses_to_lose_one()
+    {
+        const string previous = "20261206001434_AddSegmentOutageClustering";
+        const string current = "20261207123224_AllowLampStateOnEveryGpsPole";
+        await using var container = new PostgreSqlBuilder(TestDatabase.Image)
+            .WithDatabase("lamp_every_pole_migration_test").WithUsername("migration_test")
+            .WithPassword(System.Security.Cryptography.RandomNumberGenerator.GetHexString(32)).Build();
+        await container.StartAsync();
+        await using var source = PersistenceServiceCollectionExtensions.BuildDataSource(container.GetConnectionString());
+        var options = new DbContextOptionsBuilder<LuxMapDbContext>();
+        PersistenceServiceCollectionExtensions.Configure(options, source);
+        await using var db = new LuxMapDbContext(options.Options, factory.Services.GetRequiredService<ModuleAssemblyCatalog>(),
+            factory.Services.GetRequiredService<ICommuneScopeAccessor>());
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(previous);
+        var commune = await OldSchemaCommune.InsertAsync(db, "Lamp every pole");
+        var user = new AppUser { Username = "woevery" + Guid.NewGuid().ToString("N"), FullName = "Every pole actor", Email = "woevery@example.invalid",
+            Role = UserRole.FieldEngineer, PasswordHash = "unused", PasswordAlgorithm = "pbkdf2-aspnetcore-v3", PasswordSetAt = DateTime.UtcNow };
+        await OldSchemaUser.InsertAsync(db, user);
+        var road = Assert.Single(await db.Database.SqlQuery<string>($"""
+            INSERT INTO road_segment (commune_id,segment_name,road_class,data_source,geom,length_m)
+            VALUES ({commune},'Lamp road','inter_village','simulated',ST_GeomFromText('LINESTRING(108 16,108.01 16.01)',4326),100)
+            RETURNING segment_id AS "Value"
+            """).ToListAsync());
+        var order = Assert.Single(await db.Database.SqlQuery<string>($"""
+            INSERT INTO work_order (commune_id,title,created_by,task_kind,wo_status,segment_id,assigned_to,assigned_at,started_at)
+            VALUES ({commune},'Lamp every pole',{user.UserId},'pole_gps_update','in_progress',{road},{user.UserId},now(),now())
+            RETURNING work_order_id AS "Value"
+            """).ToListAsync());
+        var pole = Assert.Single(await db.Database.SqlQuery<string>($"""
+            INSERT INTO pole (commune_id,segment_id,data_source,geom)
+            VALUES ({commune},{road},'simulated',ST_SetSRID(ST_MakePoint(108.002,16.002),4326)) RETURNING pole_id AS "Value"
+            """).ToListAsync());
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO work_order_pole_target (work_order_id,position,pole_id,commune_id,was_unlocated)
+            VALUES ({order},0,{pole},{commune},false)
+            """);
+        Task<int> Report(string state, bool located) => db.Database.ExecuteSqlAsync($"""
+            UPDATE work_order_pole_target SET reported_lamp_state = {state},
+                reported_lat = CASE WHEN {located} THEN 16.002 END, reported_lng = CASE WHEN {located} THEN 108.002 END,
+                reported_captured_at = CASE WHEN {located} THEN now() END
+            """);
+        const string allowed = "ck_work_order_pole_target_lamp_state_allowed";
+        Assert.Equal(allowed, (await Assert.ThrowsAsync<PostgresException>(() => Report("off", located: true))).ConstraintName);
+
+        await migrator.MigrateAsync(current);
+
+        Assert.False(db.Database.HasPendingModelChanges());
+        // A state still rides on a report, but no longer only on a pole that had no position.
+        Assert.Equal(allowed, (await Assert.ThrowsAsync<PostgresException>(() => Report("off", located: false))).ConstraintName);
+        Assert.Equal(1, await Report("off", located: true));
+
+        var refused = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(previous));
+        Assert.Contains("AllowLampStateOnEveryGpsPole cannot be rolled back", refused.MessageText);
+        Assert.Equal("off", await db.Database.SqlQuery<string>($"SELECT reported_lamp_state AS \"Value\" FROM work_order_pole_target").SingleAsync());
+
+        await db.Database.ExecuteSqlAsync($"UPDATE work_order_pole_target SET reported_lamp_state = NULL");
+        await migrator.MigrateAsync(previous);
+        Assert.Equal(allowed, (await Assert.ThrowsAsync<PostgresException>(() => Report("off", located: true))).ConstraintName);
         await migrator.MigrateAsync(current);
     }
 }

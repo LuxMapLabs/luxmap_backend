@@ -101,8 +101,8 @@ public class WorkOrderPoleTarget : ICommuneScoped, IAudited
     public required string CommuneId { get; set; }
 
     /// <summary>
-    /// The pole had no position when the order was created — the only poles a lamp state may be reported for (drift PG-18). Kept here
-    /// because the pole may gain one while the engineer is offline, and a report must not become invalid behind their back.
+    /// The pole had no position when the order was created: the order places it rather than moves it. Until PG-23 this also limited the
+    /// lamp state to such poles (PG-18); every pole of the order now takes one.
     /// </summary>
     public bool WasUnlocated { get; set; }
 

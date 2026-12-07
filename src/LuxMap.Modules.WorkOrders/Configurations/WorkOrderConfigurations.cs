@@ -126,8 +126,9 @@ public sealed class WorkOrderPoleTargetConfiguration : IEntityTypeConfiguration<
             table.HasCheckConstraint("ck_work_order_pole_target_lat", "reported_lat IS NULL OR (reported_lat >= -90 AND reported_lat <= 90 AND reported_lat <> 'NaN'::float8)");
             table.HasCheckConstraint("ck_work_order_pole_target_lng", "reported_lng IS NULL OR (reported_lng >= -180 AND reported_lng <= 180 AND reported_lng <> 'NaN'::float8)");
             table.HasCheckConstraint("ck_work_order_pole_target_accuracy", "reported_accuracy_m IS NULL OR (reported_accuracy_m >= 0 AND reported_accuracy_m <> 'NaN'::float8 AND reported_accuracy_m <> 'Infinity'::float8)");
+            // A lamp state rides on a report (PG-17); any pole of the order may carry one (PG-23).
             table.HasCheckConstraint("ck_work_order_pole_target_lamp_state_allowed",
-                "reported_lamp_state IS NULL OR (reported_lat IS NOT NULL AND was_unlocated)");
+                "reported_lamp_state IS NULL OR reported_lat IS NOT NULL");
         });
         builder.HasContractEnum(x => x.ReportedLampState);
         builder.HasKey(x => new { x.WorkOrderId, x.Position });

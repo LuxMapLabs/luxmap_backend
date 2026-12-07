@@ -137,7 +137,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             FaultIds = members.Select(x => x.Fault.FaultId).ToArray(),
             PoleIds = targets.Select(x => x.PoleId).ToArray(),
             PoleLocations = Reported(targets),
-            LampStatePoleIds = targets.Where(x => x.WasUnlocated).Select(x => x.PoleId).ToArray(),
+            LampStatePoleIds = targets.Select(x => x.PoleId).ToArray(),
             Attachments = await WorkOrderAttachmentService.ItemsAsync(db, id, ct),
             PriorityScore = members.Select(x => x.Fault.PriorityScore).DefaultIfEmpty().Max(),
             Note = wo.Note, ReviewNote = wo.ReviewNote, ReportNote = wo.ReportNote,
@@ -774,7 +774,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     /// PG-10/PG-11: what the engineer measured, kept on the order — NOT the GIS. At least one pole (a pole not found is left out, never
     /// invented), each a target of this order, once. Replaces the previous report as a whole. <c>accuracy_m</c> may be absent (PG-14): a
     /// position read from a gallery photo's EXIF has none, and a made-up number would pass for a measured one. So may the lamp state
-    /// (PG-17), which only a pole without a position at creation takes: one sent for another pole is refused, not dropped (PG-18).
+    /// (PG-17), which every pole of the order takes (PG-23): a pole fresh from import has no state, whether or not it has a position.
     /// </summary>
     private static void Report(List<WorkOrderPoleTarget> targets, JsonElement body)
     {
@@ -790,7 +790,6 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         foreach (var report in reports)
         {
             if (report.PoleId is null || targets.Find(x => x.PoleId == report.PoleId) is not { } named
-                || (report.ObservedLampState is not null && !named.WasUnlocated)
                 || report.Lat is not { } lat || !double.IsFinite(lat) || Math.Abs(lat) > 90
                 || report.Lng is not { } lng || !double.IsFinite(lng) || Math.Abs(lng) > 180
                 || (report.AccuracyM is { } accuracy && (!double.IsFinite(accuracy) || accuracy < 0))
