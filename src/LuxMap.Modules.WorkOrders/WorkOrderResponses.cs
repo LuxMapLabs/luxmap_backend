@@ -72,10 +72,22 @@ public sealed record WorkOrderDetail : WorkOrderItem
     public WorkOrderPoleLocation[] PoleLocations { get; init; } = [];
 
     /// <summary>
-    /// The poles of a pole_gps_update order that had no position when it was created, in <c>pole_ids</c> order: only these may report an
-    /// <c>observed_lamp_state</c> (PG-18). Empty for other kinds.
+    /// The poles of a pole_gps_update order that may report an <c>observed_lamp_state</c>, in <c>pole_ids</c> order: every pole of the
+    /// order since PG-23 (PG-18 limited it to poles without a position). Kept so clients that read it need no change. Empty for other kinds.
     /// </summary>
     public string[] LampStatePoleIds { get; init; } = [];
+
+    /// <summary>
+    /// The poles of a pole_gps_update order that had a position when it was created, in <c>pole_ids</c> order: these may be reported with
+    /// their lamp state only, no position (PG-24). Empty for other kinds.
+    /// </summary>
+    public string[] GpsOptionalPoleIds { get; init; } = [];
+
+    /// <summary>
+    /// The lamp-only reports of the last <c>complete</c> (PG-24), in <c>pole_ids</c> order. Apart from <see cref="PoleLocations"/>, whose
+    /// position stays required, so a client that predates PG-24 still reads the order.
+    /// </summary>
+    public WorkOrderPoleLampReport[] PoleLampReports { get; init; } = [];
 
     /// <summary>The PDFs handed to the engineer, oldest first (PG-9).</summary>
     public WorkOrderAttachmentItem[] Attachments { get; init; } = [];
@@ -85,6 +97,9 @@ public sealed record WorkOrderDetail : WorkOrderItem
 /// <param name="ObservedLampState">Null when the engineer did not observe the lamp (PG-17) — "not recorded", not OFF.</param>
 public sealed record WorkOrderPoleLocation(string PoleId, double Lat, double Lng, double? AccuracyM, DateTime CapturedAt,
     ObservedLampState? ObservedLampState);
+
+/// <summary>PG-24: a pole reported with its lamp state only; its position is the one it already had.</summary>
+public sealed record WorkOrderPoleLampReport(string PoleId, DateTime CapturedAt, ObservedLampState ObservedLampState);
 
 /// <param name="DownloadUrl">Relative path through the API, never presigned (BE-11 rule 1).</param>
 public sealed record WorkOrderAttachmentItem(string AttachmentId, string FileName, long ByteCount, DateTime UploadedAt, string DownloadUrl);

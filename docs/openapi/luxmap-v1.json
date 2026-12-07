@@ -22715,7 +22715,7 @@
             "items": {
               "$ref": "#/components/schemas/PoleLocationReport"
             },
-            "description": "WO-POLE-GPS PG-10: required for pole_gps_update (each a pole of the order, once); forbidden for other kinds. Kept on the order until verify. observed_lamp_state (PG-17) is optional, and only for the order's lamp_state_pole_ids."
+            "description": "WO-POLE-GPS PG-10: required for pole_gps_update (each a pole of the order, once); forbidden for other kinds. Kept on the order until verify. observed_lamp_state (PG-17) is optional, on any pole of the order (PG-23). A pole in gps_optional_pole_ids may omit lat, lng and accuracy_m when it sends observed_lamp_state (PG-24); it is then not moved."
           },
           "performed_at": {
             "type": "string",
@@ -31183,6 +31183,18 @@
               "type": "string"
             }
           },
+          "gps_optional_pole_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pole_lamp_reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderPoleLampReport"
+            }
+          },
           "attachments": {
             "type": "array",
             "items": {
@@ -31512,6 +31524,23 @@
           "note": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkOrderPoleLampReport": {
+        "type": "object",
+        "properties": {
+          "pole_id": {
+            "type": "string"
+          },
+          "captured_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time"
+          },
+          "observed_lamp_state": {
+            "$ref": "#/components/schemas/ObservedLampState"
           }
         },
         "additionalProperties": false

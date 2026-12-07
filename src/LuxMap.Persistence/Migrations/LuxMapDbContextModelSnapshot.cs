@@ -5668,7 +5668,7 @@ namespace LuxMap.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_work_order_pole_target_accuracy", "reported_accuracy_m IS NULL OR (reported_accuracy_m >= 0 AND reported_accuracy_m <> 'NaN'::float8 AND reported_accuracy_m <> 'Infinity'::float8)");
 
-                            t.HasCheckConstraint("ck_work_order_pole_target_lamp_state_allowed", "reported_lamp_state IS NULL OR (reported_lat IS NOT NULL AND was_unlocated)");
+                            t.HasCheckConstraint("ck_work_order_pole_target_lamp_state_allowed", "reported_lamp_state IS NULL OR reported_captured_at IS NOT NULL");
 
                             t.HasCheckConstraint("ck_work_order_pole_target_lat", "reported_lat IS NULL OR (reported_lat >= -90 AND reported_lat <= 90 AND reported_lat <> 'NaN'::float8)");
 
@@ -5676,7 +5676,7 @@ namespace LuxMap.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_work_order_pole_target_position", "position >= 0");
 
-                            t.HasCheckConstraint("ck_work_order_pole_target_report_complete", "(reported_lat IS NULL AND reported_lng IS NULL AND reported_accuracy_m IS NULL AND reported_captured_at IS NULL)\nOR (reported_lat IS NOT NULL AND reported_lng IS NOT NULL AND reported_captured_at IS NOT NULL)");
+                            t.HasCheckConstraint("ck_work_order_pole_target_report_complete", "(reported_lat IS NULL AND reported_lng IS NULL AND reported_accuracy_m IS NULL AND reported_captured_at IS NULL)\nOR (reported_lat IS NOT NULL AND reported_lng IS NOT NULL AND reported_captured_at IS NOT NULL)\nOR (reported_lat IS NULL AND reported_lng IS NULL AND reported_accuracy_m IS NULL AND reported_captured_at IS NOT NULL\n    AND reported_lamp_state IS NOT NULL AND NOT was_unlocated)");
 
                             t.HasCheckConstraint("ck_work_order_pole_target_reported_lamp_state", "\"reported_lamp_state\" IS NULL OR \"reported_lamp_state\" IN ('on', 'off')");
                         });
