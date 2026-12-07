@@ -137,7 +137,9 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             FaultIds = members.Select(x => x.Fault.FaultId).ToArray(),
             PoleIds = targets.Select(x => x.PoleId).ToArray(),
             PoleLocations = Reported(targets),
+            PoleLampReports = LampOnly(targets),
             LampStatePoleIds = targets.Select(x => x.PoleId).ToArray(),
+            GpsOptionalPoleIds = targets.Where(x => !x.WasUnlocated).Select(x => x.PoleId).ToArray(),
             Attachments = await WorkOrderAttachmentService.ItemsAsync(db, id, ct),
             PriorityScore = members.Select(x => x.Fault.PriorityScore).DefaultIfEmpty().Max(),
             Note = wo.Note, ReviewNote = wo.ReviewNote, ReportNote = wo.ReportNote,
@@ -762,9 +764,15 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         return await Detail(id, ct);
     }
 
+    /// <summary>The reports that carry a position (PG-11); a lamp-only report (PG-24) is in <see cref="LampOnly"/>.</summary>
     private static WorkOrderPoleLocation[] Reported(IEnumerable<WorkOrderPoleTarget> targets)
         => targets.Where(x => x.ReportedLat is not null).Select(x => new WorkOrderPoleLocation(x.PoleId,
             x.ReportedLat!.Value, x.ReportedLng!.Value, x.ReportedAccuracyM, x.ReportedCapturedAt!.Value, x.ReportedLampState)).ToArray();
+
+    /// <summary>PG-24: a pole that already had a position, reported with its lamp state only.</summary>
+    private static WorkOrderPoleLampReport[] LampOnly(IEnumerable<WorkOrderPoleTarget> targets)
+        => targets.Where(x => x.ReportedCapturedAt is not null && x.ReportedLat is null)
+            .Select(x => new WorkOrderPoleLampReport(x.PoleId, x.ReportedCapturedAt!.Value, x.ReportedLampState!.Value)).ToArray();
 
     private static LampStateReport[] LampReports(IEnumerable<WorkOrderPoleTarget> targets)
         => targets.Where(x => x.ReportedLampState is not null)
@@ -775,6 +783,8 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     /// invented), each a target of this order, once. Replaces the previous report as a whole. <c>accuracy_m</c> may be absent (PG-14): a
     /// position read from a gallery photo's EXIF has none, and a made-up number would pass for a measured one. So may the lamp state
     /// (PG-17), which every pole of the order takes (PG-23): a pole fresh from import has no state, whether or not it has a position.
+    /// A pole that had a position when the order was created may be reported with its lamp state only, no position (PG-24): it is not
+    /// moved, and the report must then carry a state and no accuracy.
     /// </summary>
     private static void Report(List<WorkOrderPoleTarget> targets, JsonElement body)
     {
@@ -786,20 +796,23 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             || reports.Select(x => x.PoleId).Distinct(StringComparer.Ordinal).Count() != reports.Length)
             throw OptionalJson.Invalid("pole_locations");
         var latest = UtcMicrosecondClock.UtcNow() + FaultReportService.FutureTolerance;
-        var accepted = new Dictionary<string, (double Lat, double Lng, double? Accuracy, DateTime At, ObservedLampState? Lamp)>(StringComparer.Ordinal);
+        var accepted = new Dictionary<string, (double? Lat, double? Lng, double? Accuracy, DateTime At, ObservedLampState? Lamp)>(StringComparer.Ordinal);
         foreach (var report in reports)
         {
-            if (report.PoleId is null || targets.Find(x => x.PoleId == report.PoleId) is not { } named
-                || report.Lat is not { } lat || !double.IsFinite(lat) || Math.Abs(lat) > 90
-                || report.Lng is not { } lng || !double.IsFinite(lng) || Math.Abs(lng) > 180
-                || (report.AccuracyM is { } accuracy && (!double.IsFinite(accuracy) || accuracy < 0))
-                || report.CapturedAt is not { } captured)
+            var named = report.PoleId is null ? null : targets.Find(x => x.PoleId == report.PoleId);
+            var lampOnly = report.Lat is null && report.Lng is null;
+            if (named is null || report.CapturedAt is not { } captured
+                || (lampOnly
+                    ? named.WasUnlocated || report.ObservedLampState is null || report.AccuracyM is not null
+                    : report.Lat is not { } lat || !double.IsFinite(lat) || Math.Abs(lat) > 90
+                        || report.Lng is not { } lng || !double.IsFinite(lng) || Math.Abs(lng) > 180
+                        || (report.AccuracyM is { } accuracy && (!double.IsFinite(accuracy) || accuracy < 0))))
                 throw Error("VALIDATION_FAILED", HttpStatusCode.BadRequest, ("field", "pole_locations"), ("pole_id", report.PoleId));
             var utc = UtcNormalization.ToUtc(captured);
             // timestamptz keeps microseconds; trim so the response equals what is stored.
             var at = new DateTime(utc.Ticks / 10 * 10, DateTimeKind.Utc);
             if (at > latest) throw Error("VALIDATION_FAILED", HttpStatusCode.BadRequest, ("field", "pole_locations"), ("pole_id", report.PoleId));
-            accepted[report.PoleId] = (lat, lng, report.AccuracyM, at, report.ObservedLampState);
+            accepted[report.PoleId!] = (report.Lat, report.Lng, report.AccuracyM, at, report.ObservedLampState);
         }
         foreach (var target in targets)
         {
@@ -813,13 +826,13 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     }
 
     /// <summary>
-    /// PGP-2: every pole with a reported position needs at least one <c>observation</c> photo of THIS order tied to it — photos of an
+    /// PGP-2: every reported pole — with a position, or with its lamp state only (PG-24) — needs at least one <c>observation</c> photo of THIS order tied to it — photos of an
     /// earlier round before a <c>return</c> count, photos tied to no pole do not. Evidence has no delete path, so a photo seen here
     /// cannot vanish before the save; a photo still uploading only costs the engineer a retry.
     /// </summary>
     private async Task RequirePolePhotosAsync(string id, List<WorkOrderPoleTarget> targets, CancellationToken ct)
     {
-        var reported = targets.Where(x => x.ReportedLat is not null).Select(x => x.PoleId).ToArray();
+        var reported = targets.Where(x => x.ReportedCapturedAt is not null).Select(x => x.PoleId).ToArray();
         var photographed = await db.Set<RepairEvidence>()
             .Where(x => x.WorkOrderId == id && x.Kind == EvidenceKind.Observation && x.PoleId != null && reported.Contains(x.PoleId))
             .Select(x => x.PoleId!).Distinct().ToListAsync(ct);
@@ -829,7 +842,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     }
 
     /// <summary>
-    /// PG-12: write each reported position into <c>pole.geom</c> by the same rule as <c>PUT /assets/poles/{id}/location</c> — inside the
+    /// PG-12: write each reported position into <c>pole.geom</c> — a lamp-only report (PG-24) moves nothing — by the same rule as <c>PUT /assets/poles/{id}/location</c> — inside the
     /// caller's transaction, all or nothing. The poles are locked in one fixed order and saved with their own <c>relocated</c> audit events
     /// BEFORE the order changes: one save may carry only one audit event once an audited row is in it.
     /// </summary>

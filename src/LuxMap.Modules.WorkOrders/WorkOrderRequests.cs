@@ -118,6 +118,7 @@ public sealed record FaultOutcomeRequest(string FaultId, InspectionOutcome? Outc
 /// <summary>One position an engineer took at a pole (WO-POLE-GPS PG-10). Nullable members so an omitted value is missing, not 0.</summary>
 /// <param name="ObservedLampState">
 /// The lamp at <paramref name="CapturedAt"/> (PG-17): absent or null = not observed. Any pole of the order may carry one (PG-23).
+/// A pole in <c>gps_optional_pole_ids</c> may leave out <c>lat</c>, <c>lng</c> and <c>accuracy_m</c> when it carries a state (PG-24).
 /// </param>
 public sealed record PoleLocationReport(string? PoleId, double? Lat, double? Lng, double? AccuracyM, DateTime? CapturedAt,
     ObservedLampState? ObservedLampState = null);

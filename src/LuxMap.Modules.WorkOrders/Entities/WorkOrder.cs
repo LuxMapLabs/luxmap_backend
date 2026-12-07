@@ -88,7 +88,8 @@ public class WorkOrderSegment : ICommuneScoped, IAudited
 /// </summary>
 /// <remarks>
 /// The reported position stays HERE until a manager verifies the order (PG-10…PG-12): only then does it reach <c>pole.geom</c>.
-/// A report is latitude, longitude and time together; its accuracy and lamp state may be null. A later <c>complete</c> replaces all of it.
+/// A report is latitude, longitude and time together; its accuracy and lamp state may be null. A pole that had a position may instead be
+/// reported with time and lamp state only (PG-24). A later <c>complete</c> replaces all of it.
 /// </remarks>
 public class WorkOrderPoleTarget : ICommuneScoped, IAudited
 {
@@ -101,15 +102,15 @@ public class WorkOrderPoleTarget : ICommuneScoped, IAudited
     public required string CommuneId { get; set; }
 
     /// <summary>
-    /// The pole had no position when the order was created: the order places it rather than moves it. Until PG-23 this also limited the
-    /// lamp state to such poles (PG-18); every pole of the order now takes one.
+    /// The pole had no position when the order was created: the order places it rather than moves it, so its report needs a position. A
+    /// pole that had one may be reported with its lamp state only (PG-24). Until PG-23 this flag also limited the lamp state (PG-18).
     /// </summary>
     public bool WasUnlocated { get; set; }
 
     public double? ReportedLat { get; set; }
     public double? ReportedLng { get; set; }
 
-    /// <summary>NULL inside a report means the source gave no accuracy (PG-14); the report itself is marked by <c>ReportedLat</c>.</summary>
+    /// <summary>NULL inside a report means the source gave no accuracy (PG-14); the report itself is marked by <c>ReportedCapturedAt</c>.</summary>
     public double? ReportedAccuracyM { get; set; }
 
     /// <summary>When the phone took the fix, as the client says (UTC, microseconds).</summary>

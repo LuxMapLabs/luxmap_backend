@@ -3735,3 +3735,22 @@ Trạng thái và sự cố đã công bố không tự thu hồi.
 **Rollback:** `Down()` từ chối khi đã có nhãn trên cột vốn có toạ độ lúc tạo phiếu — đó là dữ liệu hiện trường.
 
 **Phải báo:** WP6 và WP5 — thẻ Sáng/Tắt sẽ hiện cho mọi cột; đổi chữ tên loại phiếu nếu muốn khớp thông báo. Phiếu tải về trước khi deploy mang danh sách cũ tới lần đồng bộ sau. Chưa báo.
+
+## WO-POLE-GPS (tiếp) — cột đã có toạ độ chỉ ghi trạng thái đèn (07/12/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Tiếp PG-23: bắt kỹ sư đo lại toạ độ cột đã có GPS là thừa, và số đo lệch có thể làm hỏng toạ độ từ file import hoặc làm cả phiếu 409 |
+| **Decision maker** | **Mỹ (Dylan), 07/12/2026** trong chat: cột đã có GPS chỉ cập nhật trạng thái, cột chưa có gì thì cập nhật cả hai; làm BE và mobile |
+| **Chạm API** | **Có**, dạng **thêm**: request nới (một phần tử `pole_locations[]` được thiếu `lat` / `lng`), response thêm hai khoá. `pole_locations[]` của response **giữ hình dạng** (`lat` / `lng` không bao giờ `null`), nên client trước PG-24 vẫn đọc được phiếu |
+| **Nền** | **SELF-SIGNED**, xây trên PG-10…PG-23, nền tạm tới FW kế tiếp. Im lặng 3 ngày làm việc = **ESCALATE**. Migration `AllowLampOnlyGpsPoleReport` |
+
+| Mã | Quyết định |
+|---|---|
+| PG-24 | Cột **đã có toạ độ lúc tạo phiếu** (`WorkOrderDetail.gps_optional_pole_ids`, thứ tự `pole_ids`, `[]` ở loại khác, có trong `/sync/bundle`) được báo **chỉ trạng thái đèn**: phần tử `pole_locations[]` của `complete` / `work_order_complete` bỏ cả `lat` lẫn `lng`, **bắt buộc** `observed_lamp_state` (`on` \| `off`) và `captured_at`, **không** có `accuracy_m`. Thiếu một trong hai toạ độ, cột chưa có toạ độ, thiếu nhãn hoặc có `accuracy_m` → 400 `VALIDATION_FAILED` `details {field: "pole_locations", pole_id}`, từ chối cả báo cáo. Cột đó vẫn cần **ít nhất một ảnh `observation`** của phiếu (PGP-2), và `verify` **không dời** nó — chỉ công bố trạng thái theo PG-20 / PG-21. Response: báo cáo chỉ-trạng-thái nằm ở **`WorkOrderDetail.pole_lamp_reports[]`** `{pole_id, captured_at, observed_lamp_state}` (thứ tự `pole_ids`), **không** ở `pole_locations[]`. `return` giữ, `complete` sau thay toàn bộ như PG-19. Gửi kèm toạ độ cho cột đã có toạ độ vẫn hợp lệ (dời cột như PG-12). Ảnh của báo cáo chỉ-trạng-thái **không** chép sang ảnh tài sản (PGP-3 chỉ chép ảnh cột có toạ độ báo). DB: CHECK `ck_work_order_pole_target_report_complete` thêm nhánh `lat`/`lng`/`accuracy` null + `captured_at`, nhãn có mặt + `NOT was_unlocated`; `ck_work_order_pole_target_lamp_state_allowed` còn `reported_lamp_state IS NULL OR reported_captured_at IS NOT NULL` |
+
+**Thứ tự triển khai:** BE → mobile bắt đầu gửi báo cáo chỉ-trạng-thái. **Web (WP5) phải hiện `pole_lamp_reports[]` trên màn duyệt trước khi mobile phát hành**: web chưa đọc khoá này thì Quản lý duyệt mà không thấy nhãn, trong khi `off` vẫn tạo sự cố.
+
+**Rollback:** `Down()` từ chối khi còn báo cáo chỉ-trạng-thái.
+
+**Phải báo:** WP6 (gửi báo cáo chỉ-trạng-thái theo `gps_optional_pole_ids`), WP5 (hiện `pole_lamp_reports[]` trên màn duyệt). Chưa báo.

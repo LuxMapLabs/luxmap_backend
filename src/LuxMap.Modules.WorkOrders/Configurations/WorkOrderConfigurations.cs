@@ -116,19 +116,21 @@ public sealed class WorkOrderPoleTargetConfiguration : IEntityTypeConfiguration<
         builder.ToTable("work_order_pole_target", table =>
         {
             table.HasCheckConstraint("ck_work_order_pole_target_position", "position >= 0");
-            // A report is position + time together or none — each named, so a NULL operand cannot let a half report through.
-            // Accuracy may be NULL inside a report (PG-14), but never without one.
+            // A report is position + time together, or (PG-24) time + lamp state on a pole that had a position, or none — each named, so a
+            // NULL operand cannot let a half report through. Accuracy may be NULL inside a report (PG-14), but never without a position.
             table.HasCheckConstraint("ck_work_order_pole_target_report_complete", """
                 (reported_lat IS NULL AND reported_lng IS NULL AND reported_accuracy_m IS NULL AND reported_captured_at IS NULL)
                 OR (reported_lat IS NOT NULL AND reported_lng IS NOT NULL AND reported_captured_at IS NOT NULL)
+                OR (reported_lat IS NULL AND reported_lng IS NULL AND reported_accuracy_m IS NULL AND reported_captured_at IS NOT NULL
+                    AND reported_lamp_state IS NOT NULL AND NOT was_unlocated)
                 """);
             // Measured floats: NaN sorts above every number in Postgres, so each bound is spelled out (migrations.md).
             table.HasCheckConstraint("ck_work_order_pole_target_lat", "reported_lat IS NULL OR (reported_lat >= -90 AND reported_lat <= 90 AND reported_lat <> 'NaN'::float8)");
             table.HasCheckConstraint("ck_work_order_pole_target_lng", "reported_lng IS NULL OR (reported_lng >= -180 AND reported_lng <= 180 AND reported_lng <> 'NaN'::float8)");
             table.HasCheckConstraint("ck_work_order_pole_target_accuracy", "reported_accuracy_m IS NULL OR (reported_accuracy_m >= 0 AND reported_accuracy_m <> 'NaN'::float8 AND reported_accuracy_m <> 'Infinity'::float8)");
-            // A lamp state rides on a report (PG-17); any pole of the order may carry one (PG-23).
+            // A lamp state rides on a report (PG-17); any pole of the order may carry one (PG-23), with or without a position (PG-24).
             table.HasCheckConstraint("ck_work_order_pole_target_lamp_state_allowed",
-                "reported_lamp_state IS NULL OR reported_lat IS NOT NULL");
+                "reported_lamp_state IS NULL OR reported_captured_at IS NOT NULL");
         });
         builder.HasContractEnum(x => x.ReportedLampState);
         builder.HasKey(x => new { x.WorkOrderId, x.Position });
