@@ -149,6 +149,12 @@ public partial class WorkOrderTests
         var lampOnly = Assert.Single(done.GetProperty("pole_lamp_reports").EnumerateArray());
         Assert.Equal((located, "off"), (lampOnly.GetProperty("pole_id").GetString(), lampOnly.GetProperty("observed_lamp_state").GetString()));
 
+        // The completion audit keeps the lamp-only report too: a later resubmission replaces it on the order.
+        var completed = await Db(db => db.Set<AuditEvent>().IgnoreQueryFilters().AsNoTracking()
+            .SingleAsync(x => x.EntityType == AuditEntityType.WorkOrder && x.EntityId == id && x.Action == AuditAction.Completed));
+        var audited = Assert.Single(JsonDocument.Parse(completed.AfterState!).RootElement.GetProperty("pole_lamp_reports").EnumerateArray());
+        Assert.Equal((located, "off"), (audited.GetProperty("pole_id").GetString(), audited.GetProperty("observed_lamp_state").GetString()));
+
         var before = (await GeomOf(located))!;
         // The new pole is placed, the located one is not moved; one fault and the verified order.
         await Send("manager", "POST", $"/{id}/verify", new { }, 200, auditExpected: 3);
@@ -158,6 +164,28 @@ public partial class WorkOrderTests
         Assert.Equal(FixtureStatus.Out, (await StatusOf(located))!.FixtureStatus);
         Assert.Equal(FixtureStatus.Normal, (await StatusOf(unlocated))!.FixtureStatus);
         Assert.Equal(FaultType.LampOut, Assert.Single(await FaultsOf(located)).FaultType);
+    }
+
+    [Fact]
+    public async Task Verify_publishes_a_lamp_only_report_under_the_pole_lock()
+    {
+        var located = await PlantPole(.2);
+        var id = await StartedGps(located);
+        await CompleteGps(id, LampOnly(located, "off"));
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LuxMapDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        // NO KEY UPDATE: a child's FK KEY SHARE does not mask a missing explicit lock. A pole photo decision takes this lock.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM pole WHERE pole_id = {located} FOR NO KEY UPDATE");
+        var verify = Send("manager", "POST", $"/{id}/verify", new { }, 200, auditExpected: 2);
+        try
+        {
+            await Task.Delay(600);
+            Assert.False(verify.IsCompleted, "Verify published a lamp-only state without the pole lock");
+        }
+        finally { await tx.RollbackAsync(); }
+        await verify;
+        Assert.Equal(FixtureStatus.Out, (await StatusOf(located))!.FixtureStatus);
     }
 
     [Fact]

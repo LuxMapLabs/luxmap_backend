@@ -744,7 +744,8 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         };
         var after = Snapshot(wo, ids, changes.ToArray(), skipped.ToArray(), links);
         if (wo.TaskKind == TaskKind.PoleGpsUpdate && action == "complete")
-            Record(wo, auditAction, before, new { work_order = after, pole_locations = Reported(targets) }, now, note);
+            Record(wo, auditAction, before,
+                new { work_order = after, pole_locations = Reported(targets), pole_lamp_reports = LampOnly(targets) }, now, note);
         else if (repairVerify)
             Record(wo, auditAction, before, new { work_order = after, pole_status = statusOutcomes }, now, note);
         else if (lampOutcomes.Count > 0)
@@ -842,13 +843,14 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     }
 
     /// <summary>
-    /// PG-12: write each reported position into <c>pole.geom</c> — a lamp-only report (PG-24) moves nothing — by the same rule as <c>PUT /assets/poles/{id}/location</c> — inside the
-    /// caller's transaction, all or nothing. The poles are locked in one fixed order and saved with their own <c>relocated</c> audit events
-    /// BEFORE the order changes: one save may carry only one audit event once an audited row is in it.
+    /// PG-12: write each reported position into <c>pole.geom</c> by the same rule as <c>PUT /assets/poles/{id}/location</c> — inside the
+    /// caller's transaction, all or nothing. Every reported pole is locked in one fixed order, a lamp-only one (PG-24) too: it is not
+    /// moved, but its lamp state is published under the same lock (PG-20). The moves are saved with their own <c>relocated</c> audit
+    /// events BEFORE the order changes: one save may carry only one audit event once an audited row is in it.
     /// </summary>
     private async Task MovePolesAsync(WorkOrder wo, List<WorkOrderPoleTarget> targets, CancellationToken ct)
     {
-        var reported = targets.Where(x => x.ReportedLat is not null).ToList();
+        var reported = targets.Where(x => x.ReportedCapturedAt is not null).ToList();
         var poleIds = reported.Select(x => x.PoleId).OrderBy(x => x.Length).ThenBy(x => x, StringComparer.Ordinal).ToArray();
         // Order first, then poles — the order every pole-photo path takes them in, so the two cannot deadlock. A change to the
         // order since it was read still surfaces as CONCURRENT_MODIFICATION at the save (xmin): FOR UPDATE leaves xmin alone.
@@ -857,7 +859,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM pole WHERE pole_id = {poleId} FOR UPDATE", ct);
         var poles = await db.Set<Pole>().Where(x => poleIds.Contains(x.PoleId)).ToDictionaryAsync(x => x.PoleId, StringComparer.Ordinal, ct);
         var moves = new List<PoleRelocation.Measured>(reported.Count);
-        foreach (var target in reported)
+        foreach (var target in reported.Where(x => x.ReportedLat is not null))
             moves.Add(await relocation.MeasureAsync(poles[target.PoleId], target.ReportedLat!.Value, target.ReportedLng!.Value, ct));
         var off = moves.Where(relocation.IsOffSegment).ToArray();
         if (off.Length != 0)
