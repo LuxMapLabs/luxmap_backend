@@ -1,0 +1,196 @@
+# BE-02 — local development infrastructure. No pgvector (the project dropped RAG), no pgAdmin.
+# BE-11 added the object store: minio, plus the one-shot minio-mc sidecar that creates its buckets.
+
+# The local API runs on the host and reads GOOGLE_CLIENT_IDS from the root .env.
+# Leave it empty to disable Google login; CSV maps to Google__ClientIds__N (docs/deploy/google-login.md).
+name: luxmap
+
+services:
+  postgres:
+    # Multi-arch amd64 + arm64: Windows/x86 and Apple Silicon Macs both run natively, nobody needs a
+    # `platform:` line and nobody runs under emulation.
+    # The official postgis/postgis publishes NO arm64 build for any PostgreSQL 17 tag.
+    # imresamu is the primary maintainer of docker-postgis, same Dockerfile lineage.
+    image: imresamu/postgis:17-3.5
+    container_name: luxmap_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-luxmap_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-luxmap}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set, run `cp .env.example .env`}"
+      # Contract sections 0 and 5.2: every TIMESTAMPTZ is read and written as DateTimeKind.Utc.
+      # A container on the wrong timezone causes very hard-to-find bugs, so UTC is forced at both the
+      # OS and the client level.
+      TZ: UTC
+      PGTZ: UTC
+    # `-c timezone=UTC` sets the GUC directly rather than relying on initdb inferring it from the OS TZ.
+    command: ["postgres", "-c", "timezone=UTC", "-c", "log_timezone=UTC"]
+    ports:
+      # Bound to 127.0.0.1: the database is never exposed to the LAN.
+      # The host port comes from an environment variable, defaulting to 5433 because 5432 is often
+      # already taken by a natively installed PostgreSQL.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -U/-d are explicit: pg_isready otherwise defaults to the container's `root` user and always fails.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-luxmap} -d ${POSTGRES_DB:-luxmap_dev} -q"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  redis:
+    image: redis:8.10.1-alpine
+    container_name: luxmap_redis
+    restart: unless-stopped
+    environment:
+      TZ: UTC
+    # Pure cache, no persistence: without a named volume the data is lost on recreate anyway.
+    # RDB/AOF are switched off entirely to avoid pointless disk writes and to make the intent obvious.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  # BE-33a — fake SMTP server for development: it accepts every mail and keeps it, so invitation and
+  # reset links can be opened from its web UI (http://localhost:8025) without a real mailbox. The API
+  # sends to 127.0.0.1:${SMTP_PORT}. Pinned to the MANIFEST LIST digest (all platforms), same rule as MinIO.
+  # Nothing persists: mails vanish when the container is recreated, which is what a dev inbox wants.
+  mailpit:
+    image: axllent/mailpit:v1.31.4@sha256:b68349e3a014b90c5610bfb26b2ae36f3892d7b8cf25ee140c6c71c98d2fcf48
+    container_name: luxmap_mailpit
+    restart: unless-stopped
+    environment:
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+
+  # LIGHT-CTRL LC-12 — MQTT broker of the device channel. Profile `mqtt`: `docker compose --profile mqtt up -d emqx`; the
+  # default `docker compose up` does not start it. One node: EMQX >= 5.9 is BSL 1.1, free for a single node in production and
+  # for education. Pinned to the MANIFEST LIST digest (amd64 + arm64), same rule as MinIO.
+  #
+  # Authentication calls BACK the API (the database is the only source of device secrets, M-2) at
+  # host.docker.internal:${MQTT_CALLBACK_PORT}; the API answers with each client's ACL (M-3). No ACL file: `sources = []` and
+  # `no_match = deny`, so a client may do exactly what its answer lists. `$${...}` keeps compose from expanding EMQX's own
+  # placeholders. The dashboard (18083) and MQTT (1883, no TLS — development only, M-11) are bound to 127.0.0.1.
+  emqx:
+    image: emqx/emqx:5.10.5@sha256:9f6d5d45591f2b9fe892833e87c8a589a23ac2518cd1e9b22fee5023e0560bad
+    container_name: luxmap_emqx
+    profiles: ["mqtt"]
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      TZ: UTC
+      # `:-` defaults, never `:?`: compose interpolates EVERY service, so a required variable here would break the default
+      # `docker compose up` of anyone whose .env predates LC-12. A missing callback key sends `Broker ` — the API refuses it, so
+      # the broker then admits NOBODY (fails closed).
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: "${EMQX_DASHBOARD_PASSWORD:-luxmap_local_dev_emqx}"
+      EMQX_MQTT__MAX_PACKET_SIZE: "8KB"
+      EMQX_AUTHORIZATION__SOURCES: "[]"
+      EMQX_AUTHORIZATION__NO_MATCH: "deny"
+      EMQX_AUTHORIZATION__DENY_ACTION: "disconnect"
+      EMQX_AUTHORIZATION__CACHE__ENABLE: "false"
+      EMQX_AUTHENTICATION: >-
+        [{mechanism = password_based, backend = http, enable = true, method = post,
+        url = "http://host.docker.internal:${MQTT_CALLBACK_PORT:-5141}/api/v1/internal/mqtt/auth",
+        headers {"content-type" = "application/json", "authorization" = "Broker ${Mqtt__CallbackKey:-}"},
+        body {clientid = "$${clientid}", username = "$${username}", password = "$${password}"},
+        request_timeout = "5s"}]
+    ports:
+      - "127.0.0.1:${MQTT_PORT:-1883}:1883"
+      - "127.0.0.1:${EMQX_DASHBOARD_PORT:-18083}:18083"
+    volumes:
+      - emqx_data:/opt/emqx/data
+    healthcheck:
+      # `emqx ctl status` answers once the node is started — what `docker compose up --wait` (CI) waits on.
+      test: ["CMD", "emqx", "ctl", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  # BE-11 — object store for survey frames and repair evidence.
+  #
+  # Bound to 127.0.0.1 like the other two, and that is load-bearing rather than habitual: BE-11 serves
+  # every image THROUGH the API so that Contract section 7 commune scoping applies to bytes exactly as
+  # it applies to rows. A presigned URL would be validated by MinIO, which knows nothing about
+  # commune_id. Reachable from outside, this container would become a way around the whole check.
+  minio:
+    # Pinned to a dated release, same discipline as postgis:17-3.5 and redis:8.10.1-alpine. MinIO does
+    # not publish semver tags, so the date IS the version. Multi-arch: amd64 and arm64 both native.
+    # Docker Hub removed minio/*; this is MinIO's own quay.io registry, pinned to the index digest.
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
+    container_name: luxmap_minio
+    restart: unless-stopped
+    environment:
+      # One credential pair serves both the server and the application. Two would drift.
+      MINIO_ROOT_USER: "${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY is not set, run `cp .env.example .env`}"
+      MINIO_ROOT_PASSWORD: "${MINIO_SECRET_KEY:?MINIO_SECRET_KEY is not set, run `cp .env.example .env`}"
+      TZ: UTC
+    command: ["server", "/data", "--console-address", ":9001"]
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      # `mc ready` reports the SERVER ready to take requests, which is what the sidecar waits on. A
+      # plain TCP check would pass while MinIO was still initialising and the first mb would fail.
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # BE-11 — creates the two buckets, then exits. It is EXPECTED to show as Exited in
+  # `docker compose ps`; that is success, not a crash.
+  #
+  # Buckets are made here rather than by the application because the repository has no precedent for
+  # touching an external service at startup — not even PostgreSQL is pinged. The app fails fast on
+  # missing CONFIGURATION and nothing else.
+  minio-mc:
+    # Docker Hub removed minio/*; this is MinIO's own quay.io registry, pinned to the index digest.
+    image: quay.io/minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+    container_name: luxmap_minio_mc
+    environment:
+      MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY is not set, run `cp .env.example .env`}"
+      MINIO_SECRET_KEY: "${MINIO_SECRET_KEY:?MINIO_SECRET_KEY is not set, run `cp .env.example .env`}"
+      TZ: UTC
+    depends_on:
+      minio:
+        condition: service_healthy
+    # `restart: no` is required: with the compose default this container would be restarted forever
+    # after each successful run.
+    restart: "no"
+    # Container-to-container, so the service name and the INTERNAL port 9000 — never the host port,
+    # which the developer may have remapped.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mc alias set luxmap http://minio:9000 "$$MINIO_ACCESS_KEY" "$$MINIO_SECRET_KEY"
+        mc mb --ignore-existing luxmap/luxmap-survey
+        mc mb --ignore-existing luxmap/luxmap-evidence
+        mc mb --ignore-existing luxmap/luxmap-video
+        mc mb --ignore-existing luxmap/luxmap-citizen
+        mc mb --ignore-existing luxmap/luxmap-avatar
+        echo "luxmap-survey, luxmap-evidence, luxmap-video, luxmap-citizen and luxmap-avatar are ready"
+
+volumes:
+  postgres_data:
+    name: luxmap_postgres_data
+
+  minio_data:
+    name: luxmap_minio_data
+  emqx_data:
+    name: luxmap_emqx_data

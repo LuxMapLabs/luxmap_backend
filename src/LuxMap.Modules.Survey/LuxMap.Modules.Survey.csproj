@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../LuxMap.Modules.WorkOrders/LuxMap.Modules.WorkOrders.csproj" />
+    <ProjectReference Include="..\LuxMap.Shared\LuxMap.Shared.csproj" />
+    <ProjectReference Include="..\LuxMap.Persistence\LuxMap.Persistence.csproj" />
+    <!-- A lux reading is measured AT a pole, so Survey depends on Assets for a real foreign key.
+         The relationship is declared WITHOUT a navigation property, the same convention as
+         HasCommuneReference: full integrity in the database, coupling in the object model kept at
+         the level of an id string. -->
+    <ProjectReference Include="..\LuxMap.Modules.Assets\LuxMap.Modules.Assets.csproj" />
+    <!-- measured_by is a real foreign key to app_user, for the same reason: a name in free text is
+         not traceability. Also declared without a navigation property. -->
+    <ProjectReference Include="..\LuxMap.Modules.Identity\LuxMap.Modules.Identity.csproj" />
+    <!-- BE-27: stages notices in its own saves through Notifier. -->
+    <ProjectReference Include="..\LuxMap.Modules.Notifications\LuxMap.Modules.Notifications.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+</Project>

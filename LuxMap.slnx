@@ -1,0 +1,29 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LuxMap.Api/LuxMap.Api.csproj" />
+    <Project Path="src/LuxMap.Infrastructure.Storage/LuxMap.Infrastructure.Storage.csproj" />
+    <Project Path="src/LuxMap.IotBridge/LuxMap.IotBridge.csproj" />
+    <Project Path="src/LuxMap.Modules.Admin/LuxMap.Modules.Admin.csproj" />
+    <Project Path="src/LuxMap.Modules.AI/LuxMap.Modules.AI.csproj" />
+    <Project Path="src/LuxMap.Modules.Assets/LuxMap.Modules.Assets.csproj" />
+    <Project Path="src/LuxMap.Modules.Citizen/LuxMap.Modules.Citizen.csproj" />
+    <Project Path="src/LuxMap.Modules.Faults/LuxMap.Modules.Faults.csproj" />
+    <Project Path="src/LuxMap.Modules.Identity/LuxMap.Modules.Identity.csproj" />
+    <Project Path="src/LuxMap.Modules.Map/LuxMap.Modules.Map.csproj" />
+    <Project Path="src/LuxMap.Modules.Survey/LuxMap.Modules.Survey.csproj" />
+    <Project Path="src/LuxMap.Modules.IOT/LuxMap.Modules.IOT.csproj" />
+    <Project Path="src/LuxMap.Modules.Notifications/LuxMap.Modules.Notifications.csproj" />
+    <Project Path="src/LuxMap.Modules.Statistics/LuxMap.Modules.Statistics.csproj" />
+    <Project Path="src/LuxMap.Modules.Sync/LuxMap.Modules.Sync.csproj" />
+    <Project Path="src/LuxMap.Modules.WorkOrders/LuxMap.Modules.WorkOrders.csproj" />
+    <Project Path="src/LuxMap.Persistence/LuxMap.Persistence.csproj" />
+    <Project Path="src/LuxMap.Shared/LuxMap.Shared.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LuxMap.IotBridge.Tests/LuxMap.IotBridge.Tests.csproj" />
+    <Project Path="tests/LuxMap.Api.Tests/LuxMap.Api.Tests.csproj" />
+    <Project Path="tests/LuxMap.Infrastructure.Storage.Tests/LuxMap.Infrastructure.Storage.Tests.csproj" />
+    <Project Path="tests/LuxMap.Persistence.Tests/LuxMap.Persistence.Tests.csproj" />
+    <Project Path="tests/LuxMap.Shared.Tests/LuxMap.Shared.Tests.csproj" />
+  </Folder>
+</Solution>
