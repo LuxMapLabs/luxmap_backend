@@ -41,7 +41,7 @@ namespace LuxMap.Modules.Assets.Import;
 /// </remarks>
 public sealed partial class AssetImportService(
     LuxMapDbContext dbContext, ICommuneScopeAccessor scopeAccessor, ICurrentActorAccessor actor, ICabinetDeviceLookup devices,
-    IInitialPoleStatus initialStatuses)
+    IInitialPoleStatus initialStatuses, AssetCrudService crud)
 {
     public Task<ImportResult> ImportCsvAsync(ImportKind kind, string text, CancellationToken cancellationToken)
     {

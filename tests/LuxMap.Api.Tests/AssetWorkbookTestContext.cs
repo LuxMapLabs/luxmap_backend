@@ -60,11 +60,12 @@ public abstract class AssetWorkbookTestContext(AssetImportFixture fixture) : IAs
         return client;
     }
     protected async Task<HttpResponseMessage> Upload(byte[] bytes, string? source = "public_imagery", string? commune = null,
-        string[]? scope = null, string name = "inventory.xlsx")
+        string[]? scope = null, string name = "inventory.xlsx", bool dryRun = false)
     {
         using var client = Client(communes: scope);
         using var content = new MultipartFormDataContent();
         content.Add(new ByteArrayContent(bytes), "file", name);
+        if (dryRun) content.Add(new StringContent("true"), "dry_run");
         if (source is not null) content.Add(new StringContent(source), "data_source");
         if (commune is not null) content.Add(new StringContent(commune), "commune_id");
         return await client.PostAsync("/api/v1/assets/import/workbook", content);

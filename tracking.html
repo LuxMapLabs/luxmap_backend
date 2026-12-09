@@ -274,6 +274,16 @@
     chặn sự cố đèn mở khác) đều đỏ rồi khôi phục xanh. Còn: báo WP5, FW xác nhận RS.</p>
   </div>
 
+  <div class="card" id="asset-import-sync">
+    <strong>ASSET-IMPORT-SYNC · 09/12/2026</strong>
+    <p><span class="tag t-next">Đã hiện thực · chờ owner chạy integration tests</span>
+    Workbook thêm preview dry_run (giữ số đếm thật, rollback), action xoá qua CRUD theo thứ tự ngược,
+    và cảnh báo cột gần nhau ≤ 3 m theo lô. Template/script, README và drift WB-22…WB-25 cập nhật.</p>
+    <p>Files: Import/WorkbookSync.cs, AssetImportWorkbook.cs, controller/contracts/layout/parser/service,
+    Crud/AssetCrudService.cs, Export/AssetExportWorkbook.cs, AssetImportWorkbookSyncTests.cs, AssetWorkbookTestContext.cs, template generator.
+    Build API + tests xanh (0 warning/error); SQL query và template parser đã kiểm không DB. Chưa commit/stage theo yêu cầu. Còn: owner chạy PostGIS tests + phá thử, sinh OpenAPI và báo WP5.</p>
+  </div>
+
   <div class="card">
     <strong>WB-21 — bỏ <code>geom_wkt</code> khỏi sheet Mạch điện · 19/11/2026</strong>
     <p><span class="tag t-next">Xong · chờ PR vào dev</span>

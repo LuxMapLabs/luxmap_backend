@@ -721,7 +721,9 @@ public sealed class AssetCrudService(
     public async Task DeletePoleAsync(string poleId, CancellationToken ct)
     {
         const string refusal = "That pole still has records pointing at it, so it cannot be deleted.";
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        // Workbook imports own the encompassing transaction, including QR/photo cleanup.
+        await using var transaction = dbContext.Database.CurrentTransaction is null
+            ? await dbContext.Database.BeginTransactionAsync(ct) : null;
         var scoped = await dbContext.Set<Pole>().AsNoTracking()
             .Where(candidate => candidate.PoleId == poleId).Select(candidate => new { candidate.PoleId, candidate.CommuneId })
             .FirstOrDefaultAsync(ct);
@@ -744,7 +746,7 @@ public sealed class AssetCrudService(
             throw InUse(failure, refusal);
         }
 
-        await transaction.CommitAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
     }
 
     /// <summary>
