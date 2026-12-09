@@ -30858,6 +30858,16 @@
         ],
         "type": "object",
         "properties": {
+          "last_maintained_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "last_maintenance_work_order_id": {
+            "type": "string",
+            "nullable": true
+          },
           "photo_count": {
             "type": "integer",
             "format": "int32"
@@ -31081,6 +31091,16 @@
         ],
         "type": "object",
         "properties": {
+          "last_maintained_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "last_maintenance_work_order_id": {
+            "type": "string",
+            "nullable": true
+          },
           "power_state": {
             "$ref": "#/components/schemas/FeederPowerState"
           },
