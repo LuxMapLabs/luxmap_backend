@@ -77,7 +77,7 @@ public sealed partial class IotDiagnosticsService
         }
 
         var groups = bindings.GroupBy(ResolveOrigin).OrderBy(group => group.Key.AbsoluteUri, StringComparer.Ordinal)
-            .Select(group => new FeederBridgePage(group.Key, group.ToArray(), from, to)).ToArray();
+            .Select(group => new FeederBridgePage(group.Key, Contiguous(group), from, to)).ToArray();
         var offset = ((long)page.Page - 1) * page.PageSize;
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(TimeSpan.FromSeconds(5));
@@ -131,6 +131,25 @@ public sealed partial class IotDiagnosticsService
         {
             throw Unavailable("Không đọc được lịch sử điện của mạch từ IoT Bridge.");
         }
+    }
+
+    /// <summary>
+    /// Back-to-back windows of one node and device, sent to the Bridge as one: a feeder gets a window per profile edit, and the Bridge
+    /// reads each window as its own range. Only the request is merged; callers keep the per-edit windows (runtime stores
+    /// <c>window_from</c>).
+    /// </summary>
+    internal static FeederTelemetryBinding[] Contiguous(IEnumerable<FeederTelemetryBinding> bindings)
+    {
+        var merged = new List<FeederTelemetryBinding>();
+        foreach (var binding in bindings.OrderBy(b => b.NodeId, StringComparer.Ordinal).ThenBy(b => b.ServerId, StringComparer.Ordinal)
+                     .ThenBy(b => b.DeviceId, StringComparer.Ordinal).ThenBy(b => b.From))
+        {
+            if (merged.Count > 0 && merged[^1] is var last && last.NodeId == binding.NodeId && last.ServerId == binding.ServerId &&
+                last.DeviceId == binding.DeviceId && last.Until == binding.From)
+                merged[^1] = last with { Until = binding.Until };
+            else merged.Add(binding);
+        }
+        return [.. merged];
     }
 
     private async Task<FeederArchiveBatch> ReadFeederBatchAsync(

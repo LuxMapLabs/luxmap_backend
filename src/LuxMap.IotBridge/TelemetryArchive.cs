@@ -233,7 +233,13 @@ sealed partial class TelemetryArchive
         return new(total, items);
     }
 
-    private const string FeederReadingsSql = """
+    /// <summary>
+    /// Samples of every window. Each candidate branch is an index range on <c>telemetry_device_measured_at</c>: a feeder collects a
+    /// window per reassignment, and a join over all of a device's samples made the cost windows × samples (FDR-014: 17 × 23k, ~4 s on
+    /// the VPS). Closed and open windows are separate branches so both range ends reach the index. <c>readings</c> keeps the full
+    /// filter, so the result is the same as the unindexed join.
+    /// </summary>
+    internal const string FeederReadingsSql = """
             WITH bounds AS (
                 SELECT json_extract(value, '$.nodeId') AS node_id,
                        json_extract(value, '$.serverId') AS server_id,
@@ -248,7 +254,22 @@ sealed partial class TelemetryArchive
                 SELECT t.id, t.reading, b.*,
                        json_extract(t.reading, '$.data.timestamp') AS rtc,
                        json_extract(t.reading, '$.receivedAt') AS received
-                FROM bounds b JOIN telemetry t ON t.device_id = b.device_id
+                FROM bounds b CROSS JOIN telemetry t
+                WHERE b.until_rtc IS NOT NULL AND t.device_id = b.device_id
+                    AND json_extract(t.reading, '$.data.timestamp') >= b.from_rtc
+                    AND json_extract(t.reading, '$.data.timestamp') < b.until_rtc
+                UNION ALL
+                SELECT t.id, t.reading, b.*,
+                       json_extract(t.reading, '$.data.timestamp') AS rtc,
+                       json_extract(t.reading, '$.receivedAt') AS received
+                FROM bounds b CROSS JOIN telemetry t
+                WHERE b.until_rtc IS NULL AND t.device_id = b.device_id
+                    AND json_extract(t.reading, '$.data.timestamp') >= b.from_rtc
+                UNION ALL
+                SELECT t.id, t.reading, b.*, NULL AS rtc,
+                       json_extract(t.reading, '$.receivedAt') AS received
+                FROM bounds b CROSS JOIN telemetry t
+                WHERE t.device_id = b.device_id AND json_extract(t.reading, '$.data.timestamp') IS NULL
             ),
             normalized AS (
                 SELECT *, substr(received, 1, 19) || '.' ||

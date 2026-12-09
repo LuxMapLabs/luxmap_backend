@@ -167,3 +167,12 @@ bằng); đổi định dạng làm diff của WP5/WP6 thành vô nghĩa.
 - `IFeederSourceLookup` và implementation đều ở IOT (chuyển từ Telemetry trong phase 2-A). DbContext do caller truyền: MQTT có fixed commune context riêng. Singleton lookup chỉ giữ IOptions, không giữ DbContext hoặc principal HTTP.
 - UNIQUE expression `ux_iot_source_registration_feeder_id` chỉ có ở DB (PR #256), không hiện trong model/snapshot: giữ khi squash migration, không suy là thiếu backstop chỉ vì không có HasIndex.
 - `FeederPower.State()` là fallback unknown; PR #256 dùng `IFeederPowerLookup` đọc đầu ra được Bridge báo còn mới. Không suy power từ yêu cầu lệnh hoặc heartbeat online.
+
+## Lịch sử điện qua bridge — chi phí theo số cửa sổ (09/12/2026)
+
+- Mỗi lần gán lại node hoặc sửa profile sinh một cửa sổ `FeederTelemetryBinding`; FDR-014 trên VPS có 17 cửa sổ trên cùng thiết bị.
+  Truy vấn `telemetry.sqlite` của bridge phải đi theo khoảng index `telemetry_device_measured_at` cho **từng** cửa sổ; join cửa sổ với
+  toàn bộ mẫu của thiết bị tốn cửa sổ × mẫu và vượt ngân sách 5 s của API (503 `IOT_SOURCE_UNAVAILABLE`). Chốt bằng test
+  `EXPLAIN QUERY PLAN` (`Every_window_branch_is_an_index_range_on_the_device_samples`).
+- API chỉ gộp cửa sổ liền nhau **trong request gửi bridge** (`IotDiagnosticsService.Contiguous`); đừng gộp ở
+  `FeederTelemetryBindingsAsync` — job runtime lưu `window_from` của từng cửa sổ.
