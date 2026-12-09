@@ -1,5 +1,7 @@
 using System.Net;
 using LuxMap.Modules.Assets.Entities;
+using LuxMap.Modules.Assets.Crud;
+using LuxMap.Modules.Assets.Maintenance;
 using LuxMap.Modules.IOT.Entities;
 using LuxMap.Modules.IOT.Lighting;
 using LuxMap.Persistence;
@@ -34,7 +36,7 @@ namespace LuxMap.Modules.IOT.Registry;
 /// </para>
 /// </remarks>
 public sealed class IotNodeRegistryService(
-    LuxMapDbContext db, TimeProvider clock, LightingCommandService lighting, Mqtt.IMqttBrokerAdmin broker, IFeederSourceLookup sources)
+    LuxMapDbContext db, TimeProvider clock, LightingCommandService lighting, Mqtt.IMqttBrokerAdmin broker, IFeederSourceLookup sources, AssetMaintenanceService maintenance)
 {
     /// <summary>Relays a pilot device may number. The CHECK only asks <c>relay_no &gt; 0</c>; this keeps a typo off the table.</summary>
     public const int MaxRelayNo = 32;
@@ -54,12 +56,23 @@ public sealed class IotNodeRegistryService(
             .Select(Row)
             .ToListAsync(ct);
 
-        return PagedResult<IotNodeItem>.From(page, total, items);
+        var dates = await maintenance.DatesAsync(MaintenanceAssetKind.IotNode, items.Select(i => i.NodeId).ToArray(), ct);
+        return PagedResult<IotNodeItem>.From(page, total, items.Select(i => WithDates(i,
+            dates.GetValueOrDefault(i.NodeId) ?? new(null, null, MaintenanceStatus.Unknown))).ToArray());
     }
 
     public async Task<IotNodeItem> NodeAsync(string nodeId, CancellationToken ct)
-        => await db.Set<IotNode>().AsNoTracking().Where(node => node.NodeId == nodeId).Select(Row).FirstOrDefaultAsync(ct)
+    {
+        var item = await db.Set<IotNode>().AsNoTracking().Where(node => node.NodeId == nodeId).Select(Row).FirstOrDefaultAsync(ct)
             ?? throw NotFound("device");
+        return WithDates(item, (await maintenance.DatesAsync(MaintenanceAssetKind.IotNode, [nodeId], ct)).GetValueOrDefault(nodeId)
+            ?? new(null, null, MaintenanceStatus.Unknown));
+    }
+
+    private static IotNodeItem WithDates(IotNodeItem item, MaintenanceDates dates) => item with
+    {
+        LastMaintainedAt = dates.LastMaintainedAt, NextMaintenanceDue = dates.NextMaintenanceDue, MaintenanceStatus = dates.MaintenanceStatus,
+    };
 
     public async Task<string> CreateAsync(CreateIotNodeRequest request, CancellationToken ct)
     {
@@ -74,6 +87,8 @@ public sealed class IotNodeRegistryService(
             CabinetId = cabinet.CabinetId,
             CommuneId = cabinet.CommuneId,
             DataSource = source,
+            InstallDate = AssetRegisterInput.Date(request.InstallDate),
+            MaintenanceIntervalMonths = AssetRegisterInput.Interval(request.MaintenanceIntervalMonths),
             SupportsRemoteControl = request.SupportsRemoteControl,
         };
         db.Add(node);
@@ -89,6 +104,8 @@ public sealed class IotNodeRegistryService(
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var node = await lighting.LockDeviceAsync(nodeId, ct);
 
+        var installDate = AssetRegisterInput.Date(request.InstallDate, node.InstallDate);
+        var interval = AssetRegisterInput.Interval(request.MaintenanceIntervalMonths, node.MaintenanceIntervalMonths);
         if (node.SupportsRemoteControl && !request.SupportsRemoteControl)
         {
             // D-R7: no longer remote-controlled — nothing still open may reach it (Codex review P2).
@@ -97,9 +114,12 @@ public sealed class IotNodeRegistryService(
             await lighting.SupersedeRelayAsync(node.NodeId, null, AuditActorKind.User, now, ct);
         }
 
+        node.InstallDate = installDate;
+        node.MaintenanceIntervalMonths = interval;
+        var changed = db.Entry(node).State == EntityState.Modified || node.DataSource != source || node.SupportsRemoteControl != request.SupportsRemoteControl;
         node.DataSource = source;
         node.SupportsRemoteControl = request.SupportsRemoteControl;
-        Stamp(node);
+        if (changed) Stamp(node);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
@@ -262,6 +282,8 @@ public sealed class IotNodeRegistryService(
         node => new IotNodeItem
         {
             NodeId = node.NodeId,
+            InstallDate = node.InstallDate,
+            MaintenanceIntervalMonths = node.MaintenanceIntervalMonths,
             CabinetId = node.CabinetId,
             CommuneId = node.CommuneId,
             NodeRole = node.NodeRole,

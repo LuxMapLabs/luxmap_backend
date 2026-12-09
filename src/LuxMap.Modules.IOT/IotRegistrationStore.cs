@@ -248,7 +248,11 @@ public sealed class IotRegistrationStore(
         if (feeder.CabinetId is null)
             throw new LuxMapException(ErrorCodes.ValidationFailed, HttpStatusCode.BadRequest,
                 "Feeder chưa được gán vào tủ điện.");
-        request = request with { CabinetId = feeder.CabinetId };
+        request = new CreateIotNodeRequest
+        {
+            CabinetId = feeder.CabinetId, DataSource = request.DataSource, SupportsRemoteControl = request.SupportsRemoteControl,
+            InstallDate = request.InstallDate, MaintenanceIntervalMonths = request.MaintenanceIntervalMonths,
+        };
 
         var (settings, links) = await sources.LinksAsync(db, [profile.FeederId], ct);
         if (links.TryGetValue(profile.FeederId, out var existing))

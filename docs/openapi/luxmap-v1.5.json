@@ -2,7 +2,7 @@
   "openapi": "3.0.4",
   "info": {
     "title": "LuxMap API",
-    "description": "Contract v1.8 cộng các drift đã hiện thực (BE-23: WO-1…WO-11, FR-2, FR-2a, FR-3; BE-40: F-1…F-6; BE-19: R-1…R-9, P-2, P-3 — nền tạm tới FW). v1.8 (BE-33a): Quản trị hệ thống tạo tài khoản và mời qua email; POST /auth/register đã gỡ. v1.9 (POLE-NOTE): ghi chú của kỹ sư trên cột, PUT /assets/poles/{poleId}/note. v1.10 (BE-27): thông báo trong ứng dụng, đọc bằng polling — /notifications. v1.11 (N-6): GET /faults/{id} — một sự cố, cùng hình dạng item danh sách. v1.12 (POLE-NOTE N-4, BREAKING): note thành chuỗi; updated_by/updated_by_name trên tài sản kiểm kê; import nạp ghi chú, kết quả thêm unchanged + warnings[]. v1.13 (BE-43): GET /sync/bundle + POST /sync/push (offline cho Kỹ sư hiện trường, capability SyncOffline); performed_at? cho bắt đầu / báo xong phiếu. v1.14 (BE-25): GET /work-orders/agenda — việc đêm nay của một kỹ sư, gom theo tuyến, gần nhất trước khi có near. BE-28 (SELF-SIGNED, chưa lên Contract — drift ST-1…ST-10): GET /statistics/fixture-status và /statistics/repair-timeliness, capability ReadStatistics. BE-31 (SELF-SIGNED — drift W-1…W-8): warranty_status tính lúc đọc trên bản đồ và kiểm kê, GET /statistics/warranty, format=csv cho mọi báo cáo thống kê. CITIZEN-QR P2a (SELF-SIGNED — drift CITIZEN-QR): /qr-codes — Quản lý tạo / thu hồi / liệt kê mã QR trên cột, capability ManageQrCodes. CITIZEN-QR P2b (SELF-SIGNED): /public/qr/lookup và /public/reports — công dân KHÔNG tài khoản báo sự cố qua mã QR; vào hàng chờ, không thành fault. CITIZEN-QR P2c (SELF-SIGNED — drift PC-1…PC-10): /citizen-reports — hàng chờ, ảnh, gợi ý AI; accept / merge / reject (Quản lý). CITIZEN-PHOTO-GPS (SELF-SIGNED — drift CPG-1…CPG-4): metadata lúc chụp theo từng ảnh phản ánh, khoảng cách đến cột và giờ chụp cho Quản lý. BE-17 (SELF-SIGNED — drift BE-17 SC-1…SC-6): latest_run trên GET /sweeps/{id}, GET /sweeps/{id}/coverage; processing_status chốt 5 giá trị (O-4). COMMUNE-BBOX (SELF-SIGNED — drift CB-1…CB-6): /admin/communes — Quản trị tạo / sửa xã kèm khung bản đồ; GET /auth/me thêm communes[] và map_bounds. COMMUNE-BOUNDARY (SELF-SIGNED — drift CBD-1…CBD-6, COMMUNE-BOUNDARY-GUARD CBG-1…CBG-11): PUT /admin/communes/{id}/boundary đặt ranh giới xã; GET /map/communes trả ranh giới các xã trong phạm vi người gọi; has_boundary trên item xã. Từ COMMUNE-BOUNDARY-GUARD ranh giới là LUẬT GHI cho tài sản dạng điểm (pole, electrical_cabinet): ngoài ranh giới → 400 OUTSIDE_COMMUNE_BOUNDARY, xã chưa có ranh giới → 400 COMMUNE_BOUNDARY_MISSING; không lọc, không ẩn tài sản và không suy commune_id. POLE-LOCATION (SELF-SIGNED — drift PL-1…PL-5, D-3 của COMMUNE-BOUNDARY-GUARD): PUT /assets/poles/{poleId}/location — Kỹ sư hiện trường / Quản lý dời cột trong hành lang khảo sát 25 m của tuyến, capability EditPoleLocation, có audit; ngoài hành lang → 409 POLE_OFF_SEGMENT trước, rồi mới kiểm ranh giới xã → 400. v1.15 (BE-35, SELF-SIGNED — drift SM-1…SM-8): GET /admin/system/status — job nền, xử lý sweep, đĩa, database, dung lượng theo bucket, capability MonitorSystem (chỉ Quản trị). v1.16 (BE-33, SELF-SIGNED — drift SET-1…SET-7): GET /admin/settings, PUT /admin/settings/{key} — ngưỡng dim và ngưỡng offline do Quản trị sửa, capability ManageSettings; luminance_history[].dim_threshold_ratio trên chi tiết cột. v1.17 (ASSET-COMMUNE-NAME, SELF-SIGNED — drift ACN-1): commune_name trên dòng kiểm kê cột / tuyến / mạch / tủ điện của /assets. v1.18 (BE-34, SELF-SIGNED — drift VR-1…VR-9): /admin/artifact-versions — registry phiên bản (model, thuật toán, firmware), đăng ký firmware, đếm kết quả theo phiên bản; capability ManageSettings. v1.19 (WO-CANCEL-REQUEST, SELF-SIGNED — CR-1…CR-6): xin/bác hủy lịch assigned, năm trường trạng thái phụ, online-only; polling 30–60 s. v1.20 (WO-REASSIGN-DATE, SELF-SIGNED — CR-7): giao lại kèm ngày khác. v1.21 (ASSET-PHOTOS A+B, SELF-SIGNED — FPS-1 / APH-1): control/power_state trên feeders, feeders[] trên map cabinets giữ feeder_ids[]; power luôn unknown. Phần A: gallery cột/tủ PAP/CAP, 10 endpoint, summary/bìa, ẩn giữ bytes; online-only. v1.22 (ACCOUNT-ONE-COMMUNE — ACCT-1): mỗi tài khoản thường đúng một xã; admin không gán xã, claim [*]; giữ commune_ids dạng mảng. v1.24 (LUX-BASELINE, SELF-SIGNED — LUX-BASELINE-1…6): protocol tuỳ chọn trên số đo lux (đo đứng yên dưới đèn), evaluation do backend chấm khi Quản lý xác nhận ảnh cột, lux_classified_as/lux_baseline_ratio/lux_reason_codes trên PolePhotoItem, stationary_luminance_* ở chi tiết cột; lux vào ảnh đã quyết → 409. v1.23 (LUX-PHOTO, SELF-SIGNED — LUX-PHOTO-1…5): photo_id tuỳ chọn trên số đo lux (mỗi ảnh tối đa một số đo); lux_id/lux_value/lux_measured_at trên PolePhotoItem; lux từ điện thoại hoặc máy đo cầm tay, chỉ so cùng meter_model. v1.25 (WO-POLE-REF, SELF-SIGNED — WPR-1…WPR-4): external_ref / segment_external_ref / segment_name trên GET /work-orders/{id}/poles; mã chỉ duy nhất trong một xã. WO-POLE-GPS (SELF-SIGNED — drift PG-1…PG-13, D-3 của COMMUNE-BOUNDARY-GUARD): task_kind pole_gps_update (lệnh đơn lẻ) với segment_id + pole_ids; PDF đính kèm /work-orders/{id}/attachments; complete nhận pole_locations, chỉ verify mới ghi vào pole.geom (tất cả hoặc không); verify kiểm hành lang trước (409 POLE_OFF_SEGMENT), ranh giới xã sau (400). Sinh bằng docs/openapi/tools/gen_consolidated_spec.py từ docs/openapi/luxmap-v1.json (spec xuất từ code, 215 operation implemented) cộng các endpoint Contract chưa có code (x-luxmap-status = not_implemented). Quy ước: JSON snake_case, enum chuỗi thường, ISO 8601 UTC hậu tố Z, EPSG:4326, base path /api/v1. Endpoint không ghi [Mobile]/[Web] là dùng chung, xác thực bằng Bearer access token.",
+    "description": "Contract v1.8 cộng các drift đã hiện thực (BE-23: WO-1…WO-11, FR-2, FR-2a, FR-3; BE-40: F-1…F-6; BE-19: R-1…R-9, P-2, P-3 — nền tạm tới FW). v1.8 (BE-33a): Quản trị hệ thống tạo tài khoản và mời qua email; POST /auth/register đã gỡ. v1.9 (POLE-NOTE): ghi chú của kỹ sư trên cột, PUT /assets/poles/{poleId}/note. v1.10 (BE-27): thông báo trong ứng dụng, đọc bằng polling — /notifications. v1.11 (N-6): GET /faults/{id} — một sự cố, cùng hình dạng item danh sách. v1.12 (POLE-NOTE N-4, BREAKING): note thành chuỗi; updated_by/updated_by_name trên tài sản kiểm kê; import nạp ghi chú, kết quả thêm unchanged + warnings[]. v1.13 (BE-43): GET /sync/bundle + POST /sync/push (offline cho Kỹ sư hiện trường, capability SyncOffline); performed_at? cho bắt đầu / báo xong phiếu. v1.14 (BE-25): GET /work-orders/agenda — việc đêm nay của một kỹ sư, gom theo tuyến, gần nhất trước khi có near. BE-28 (SELF-SIGNED, chưa lên Contract — drift ST-1…ST-10): GET /statistics/fixture-status và /statistics/repair-timeliness, capability ReadStatistics. BE-31 (SELF-SIGNED — drift W-1…W-8): warranty_status tính lúc đọc trên bản đồ và kiểm kê, GET /statistics/warranty, format=csv cho mọi báo cáo thống kê. CITIZEN-QR P2a (SELF-SIGNED — drift CITIZEN-QR): /qr-codes — Quản lý tạo / thu hồi / liệt kê mã QR trên cột, capability ManageQrCodes. CITIZEN-QR P2b (SELF-SIGNED): /public/qr/lookup và /public/reports — công dân KHÔNG tài khoản báo sự cố qua mã QR; vào hàng chờ, không thành fault. CITIZEN-QR P2c (SELF-SIGNED — drift PC-1…PC-10): /citizen-reports — hàng chờ, ảnh, gợi ý AI; accept / merge / reject (Quản lý). CITIZEN-PHOTO-GPS (SELF-SIGNED — drift CPG-1…CPG-4): metadata lúc chụp theo từng ảnh phản ánh, khoảng cách đến cột và giờ chụp cho Quản lý. BE-17 (SELF-SIGNED — drift BE-17 SC-1…SC-6): latest_run trên GET /sweeps/{id}, GET /sweeps/{id}/coverage; processing_status chốt 5 giá trị (O-4). COMMUNE-BBOX (SELF-SIGNED — drift CB-1…CB-6): /admin/communes — Quản trị tạo / sửa xã kèm khung bản đồ; GET /auth/me thêm communes[] và map_bounds. COMMUNE-BOUNDARY (SELF-SIGNED — drift CBD-1…CBD-6, COMMUNE-BOUNDARY-GUARD CBG-1…CBG-11): PUT /admin/communes/{id}/boundary đặt ranh giới xã; GET /map/communes trả ranh giới các xã trong phạm vi người gọi; has_boundary trên item xã. Từ COMMUNE-BOUNDARY-GUARD ranh giới là LUẬT GHI cho tài sản dạng điểm (pole, electrical_cabinet): ngoài ranh giới → 400 OUTSIDE_COMMUNE_BOUNDARY, xã chưa có ranh giới → 400 COMMUNE_BOUNDARY_MISSING; không lọc, không ẩn tài sản và không suy commune_id. POLE-LOCATION (SELF-SIGNED — drift PL-1…PL-5, D-3 của COMMUNE-BOUNDARY-GUARD): PUT /assets/poles/{poleId}/location — Kỹ sư hiện trường / Quản lý dời cột trong hành lang khảo sát 25 m của tuyến, capability EditPoleLocation, có audit; ngoài hành lang → 409 POLE_OFF_SEGMENT trước, rồi mới kiểm ranh giới xã → 400. v1.15 (BE-35, SELF-SIGNED — drift SM-1…SM-8): GET /admin/system/status — job nền, xử lý sweep, đĩa, database, dung lượng theo bucket, capability MonitorSystem (chỉ Quản trị). v1.16 (BE-33, SELF-SIGNED — drift SET-1…SET-7): GET /admin/settings, PUT /admin/settings/{key} — ngưỡng dim và ngưỡng offline do Quản trị sửa, capability ManageSettings; luminance_history[].dim_threshold_ratio trên chi tiết cột. v1.17 (ASSET-COMMUNE-NAME, SELF-SIGNED — drift ACN-1): commune_name trên dòng kiểm kê cột / tuyến / mạch / tủ điện của /assets. v1.18 (BE-34, SELF-SIGNED — drift VR-1…VR-9): /admin/artifact-versions — registry phiên bản (model, thuật toán, firmware), đăng ký firmware, đếm kết quả theo phiên bản; capability ManageSettings. v1.19 (WO-CANCEL-REQUEST, SELF-SIGNED — CR-1…CR-6): xin/bác hủy lịch assigned, năm trường trạng thái phụ, online-only; polling 30–60 s. v1.20 (WO-REASSIGN-DATE, SELF-SIGNED — CR-7): giao lại kèm ngày khác. v1.21 (ASSET-PHOTOS A+B, SELF-SIGNED — FPS-1 / APH-1): control/power_state trên feeders, feeders[] trên map cabinets giữ feeder_ids[]; power luôn unknown. Phần A: gallery cột/tủ PAP/CAP, 10 endpoint, summary/bìa, ẩn giữ bytes; online-only. v1.22 (ACCOUNT-ONE-COMMUNE — ACCT-1): mỗi tài khoản thường đúng một xã; admin không gán xã, claim [*]; giữ commune_ids dạng mảng. v1.24 (LUX-BASELINE, SELF-SIGNED — LUX-BASELINE-1…6): protocol tuỳ chọn trên số đo lux (đo đứng yên dưới đèn), evaluation do backend chấm khi Quản lý xác nhận ảnh cột, lux_classified_as/lux_baseline_ratio/lux_reason_codes trên PolePhotoItem, stationary_luminance_* ở chi tiết cột; lux vào ảnh đã quyết → 409. v1.23 (LUX-PHOTO, SELF-SIGNED — LUX-PHOTO-1…5): photo_id tuỳ chọn trên số đo lux (mỗi ảnh tối đa một số đo); lux_id/lux_value/lux_measured_at trên PolePhotoItem; lux từ điện thoại hoặc máy đo cầm tay, chỉ so cùng meter_model. v1.25 (WO-POLE-REF, SELF-SIGNED — WPR-1…WPR-4): external_ref / segment_external_ref / segment_name trên GET /work-orders/{id}/poles; mã chỉ duy nhất trong một xã. WO-POLE-GPS (SELF-SIGNED — drift PG-1…PG-13, D-3 của COMMUNE-BOUNDARY-GUARD): task_kind pole_gps_update (lệnh đơn lẻ) với segment_id + pole_ids; PDF đính kèm /work-orders/{id}/attachments; complete nhận pole_locations, chỉ verify mới ghi vào pole.geom (tất cả hoặc không); verify kiểm hành lang trước (409 POLE_OFF_SEGMENT), ranh giới xã sau (400). Sinh bằng docs/openapi/tools/gen_consolidated_spec.py từ docs/openapi/luxmap-v1.json (spec xuất từ code, 219 operation implemented) cộng các endpoint Contract chưa có code (x-luxmap-status = not_implemented). Quy ước: JSON snake_case, enum chuỗi thường, ISO 8601 UTC hậu tố Z, EPSG:4326, base path /api/v1. Endpoint không ghi [Mobile]/[Web] là dùng chung, xác thực bằng Bearer access token.",
     "version": "1.25"
   },
   "paths": {
@@ -2143,6 +2143,663 @@
         "x-luxmap-client": "shared",
         "summary": "Nạp MỘT loại file kiểm kê (segments|cabinets|feeders|poles|fixtures); 200 kèm kết quả theo dòng. Từ COMMUNE-BOUNDARY-GUARD: dòng pole/electrical_cabinet ngoài ranh giới xã là lỗi dòng geom_wkt, xã chưa có ranh giới là lỗi dòng commune_id (reason trong message); các dòng hợp lệ khác vẫn vào",
         "operationId": "postAssetsImportKind",
+        "x-luxmap-status": "implemented",
+        "x-luxmap-contract": "§5.3"
+      }
+    },
+    "/api/v1/assets/maintenance": {
+      "post": {
+        "tags": [
+          "AssetMaintenance"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssetMaintenanceRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssetMaintenanceRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssetMaintenanceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — thiếu / sai / hết hạn access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:manage_assets",
+        "x-luxmap-roles": [
+          "manager"
+        ],
+        "x-luxmap-client": "shared",
+        "summary": "[TẠM — ASSET-MAINTENANCE] Quản lý ghi tay một lần bảo dưỡng tủ / IoT node; client_op_id bắt buộc, 201 / replay 200; nguồn và xã lấy từ tài sản",
+        "operationId": "postAssetsMaintenance",
+        "x-luxmap-status": "implemented",
+        "x-luxmap-contract": "§5.3"
+      },
+      "get": {
+        "tags": [
+          "AssetMaintenance"
+        ],
+        "parameters": [
+          {
+            "name": "asset_kind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "cabinet",
+                "iot_node"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "query",
+            "description": "Requires asset_kind. A typed cabinet/node ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commune_id",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "data_source",
+            "in": "query",
+            "description": "CSV field,public_imagery,calibration_rig,simulated; filters before count/page. Nodes only use calibration_rig or simulated.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "work_order_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "performed_by",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "schema": {
+              "type": "string",
+              "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "schema": {
+              "type": "string",
+              "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "performed_at",
+                "-performed_at",
+                "created_at",
+                "-created_at"
+              ],
+              "type": "string",
+              "default": "-performed_at"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Pagination; out-of-range values are clamped.",
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "Pagination; out-of-range values are clamped.",
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItemPagedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItemPagedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItemPagedResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — thiếu / sai / hết hạn access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:read_network",
+        "x-luxmap-roles": [
+          "superior",
+          "manager",
+          "field_engineer",
+          "system_admin"
+        ],
+        "x-luxmap-client": "shared",
+        "summary": "[TẠM — ASSET-MAINTENANCE] Lịch sử bảo dưỡng phân trang; lọc tài sản, xã, nguồn, người làm, thời gian; không sửa / xoá",
+        "operationId": "getAssetsMaintenance",
+        "x-luxmap-status": "implemented",
+        "x-luxmap-contract": "§5.3"
+      }
+    },
+    "/api/v1/assets/maintenance/{maintenanceId}": {
+      "get": {
+        "tags": [
+          "AssetMaintenance"
+        ],
+        "parameters": [
+          {
+            "name": "maintenanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^AMT-[0-9]{6,}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — thiếu / sai / hết hạn access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ROLE_FORBIDDEN — vai trò không nằm trong x-luxmap-roles; COMMUNE_FORBIDDEN — commune_id ngoài phạm vi claim",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:read_network",
+        "x-luxmap-roles": [
+          "superior",
+          "manager",
+          "field_engineer",
+          "system_admin"
+        ],
+        "x-luxmap-client": "shared",
+        "summary": "[TẠM — ASSET-MAINTENANCE] Một lần bảo dưỡng; ngoài phạm vi xã → 404",
+        "operationId": "getAssetsMaintenanceMaintenanceid",
+        "x-luxmap-status": "implemented",
+        "x-luxmap-contract": "§5.3"
+      }
+    },
+    "/api/v1/assets/maintenance-due": {
+      "get": {
+        "tags": [
+          "AssetMaintenance"
+        ],
+        "parameters": [
+          {
+            "name": "asset_kind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "cabinet",
+                "iot_node"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "query",
+            "description": "Requires asset_kind. A typed cabinet/node ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commune_id",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "data_source",
+            "in": "query",
+            "description": "CSV field,public_imagery,calibration_rig,simulated; filters before count/page. Nodes only use calibration_rig or simulated.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cabinet_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "CSV unknown,upcoming,due,overdue; defaults to due,overdue. Missing history/interval is unknown.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "due_from",
+            "in": "query",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "schema": {
+              "type": "string",
+              "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+              "format": "date"
+            }
+          },
+          {
+            "name": "due_to",
+            "in": "query",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "schema": {
+              "type": "string",
+              "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+              "format": "date"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "next_maintenance_due",
+                "-next_maintenance_due",
+                "last_maintained_at",
+                "-last_maintained_at"
+              ],
+              "type": "string",
+              "default": "next_maintenance_due"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Pagination; out-of-range values are clamped.",
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "Pagination; out-of-range values are clamped.",
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceDueItemPagedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceDueItemPagedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceDueItemPagedResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED — thiếu / sai / hết hạn access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:manage_assets",
+        "x-luxmap-roles": [
+          "manager"
+        ],
+        "x-luxmap-client": "shared",
+        "summary": "[TẠM — ASSET-MAINTENANCE] Tủ / node theo hạn bảo dưỡng: last_maintained_at, next_maintenance_due, maintenance_status (Quản lý)",
+        "operationId": "getAssetsMaintenanceDue",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "§5.3"
       }
@@ -24987,6 +25644,84 @@
         },
         "additionalProperties": false
       },
+      "AssetMaintenanceItem": {
+        "required": [
+          "asset_id",
+          "commune_id",
+          "maintenance_id",
+          "note",
+          "performed_by",
+          "performed_by_name"
+        ],
+        "type": "object",
+        "properties": {
+          "maintenance_id": {
+            "pattern": "^AMT-[0-9]{6,}$",
+            "type": "string",
+            "description": "Contract §1.2 — số chữ số là SÀN (6), không phải trần. Chuỗi đục, không parse."
+          },
+          "asset_kind": {
+            "$ref": "#/components/schemas/MaintenanceAssetKind"
+          },
+          "asset_id": {
+            "type": "string"
+          },
+          "commune_id": {
+            "type": "string"
+          },
+          "performed_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time"
+          },
+          "performed_by": {
+            "type": "string"
+          },
+          "performed_by_name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "work_order_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "data_source": {
+            "$ref": "#/components/schemas/DataSource"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssetMaintenanceItemPagedResult": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetMaintenanceItem"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "AssetPhotoCover": {
         "type": "object",
         "properties": {
@@ -25362,6 +26097,46 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "managing_unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "rated_capacity_kva": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "last_maintained_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "next_maintenance_due": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_status": {
+            "$ref": "#/components/schemas/MaintenanceStatus"
+          },
+          "feeder_count": {
+            "type": "integer",
+            "format": "int32",
+            "readOnly": true
+          },
           "photo_count": {
             "type": "integer",
             "format": "int32"
@@ -26833,6 +27608,48 @@
         },
         "additionalProperties": false
       },
+      "CreateAssetMaintenanceRequest": {
+        "required": [
+          "asset_id",
+          "asset_kind",
+          "client_op_id",
+          "note",
+          "performed_at",
+          "performed_by"
+        ],
+        "type": "object",
+        "properties": {
+          "asset_kind": {
+            "$ref": "#/components/schemas/MaintenanceAssetKind"
+          },
+          "asset_id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          },
+          "performed_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time"
+          },
+          "performed_by": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string",
+            "description": "Trimmed nonblank maintenance note; immutable after recording."
+          },
+          "client_op_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateCabinetRequest": {
         "required": [
           "cabinet_name",
@@ -26842,6 +27659,34 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "date",
+            "nullable": true
+          },
+          "managing_unit": {
+            "maxLength": 256,
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Trimmed; blank clears.",
+            "nullable": true
+          },
+          "rated_capacity_kva": {
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "type": "number",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Finite and strictly positive.",
+            "format": "double",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "int32",
+            "nullable": true
+          },
           "external_ref": {
             "maxLength": 64,
             "type": "string",
@@ -26997,6 +27842,20 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "int32",
+            "nullable": true
+          },
           "cabinet_id": {
             "maxLength": 32,
             "minLength": 1,
@@ -27081,6 +27940,18 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "date",
+            "nullable": true
+          },
+          "managing_unit": {
+            "maxLength": 256,
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Trimmed; blank clears.",
+            "nullable": true
+          },
           "external_ref": {
             "maxLength": 64,
             "type": "string",
@@ -29620,6 +30491,32 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "last_maintained_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "next_maintenance_due": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_status": {
+            "$ref": "#/components/schemas/MaintenanceStatus"
+          },
           "node_id": {
             "type": "string"
           },
@@ -30467,6 +31364,107 @@
         },
         "additionalProperties": false
       },
+      "MaintenanceAssetKind": {
+        "enum": [
+          "cabinet",
+          "iot_node"
+        ],
+        "type": "string"
+      },
+      "MaintenanceDueItem": {
+        "required": [
+          "asset_id",
+          "commune_id"
+        ],
+        "type": "object",
+        "properties": {
+          "asset_kind": {
+            "$ref": "#/components/schemas/MaintenanceAssetKind"
+          },
+          "asset_id": {
+            "type": "string"
+          },
+          "cabinet_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "commune_id": {
+            "type": "string"
+          },
+          "data_source": {
+            "$ref": "#/components/schemas/DataSource"
+          },
+          "location": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetLocation"
+              }
+            ],
+            "nullable": true
+          },
+          "install_date": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "last_maintained_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "next_maintenance_due": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_status": {
+            "$ref": "#/components/schemas/MaintenanceStatus"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MaintenanceDueItemPagedResult": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceDueItem"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "MaintenanceStatus": {
+        "enum": [
+          "unknown",
+          "upcoming",
+          "due",
+          "overdue"
+        ],
+        "type": "string"
+      },
       "MapBounds": {
         "type": "object",
         "properties": {
@@ -30858,6 +31856,16 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "managing_unit": {
+            "type": "string",
+            "nullable": true
+          },
           "photo_count": {
             "type": "integer",
             "format": "int32"
@@ -34513,6 +35521,34 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "date",
+            "nullable": true
+          },
+          "managing_unit": {
+            "maxLength": 256,
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Trimmed; blank clears.",
+            "nullable": true
+          },
+          "rated_capacity_kva": {
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "type": "number",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Finite and strictly positive.",
+            "format": "double",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "int32",
+            "nullable": true
+          },
           "external_ref": {
             "maxLength": 64,
             "type": "string",
@@ -34651,6 +35687,20 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "int32",
+            "nullable": true
+          },
           "data_source": {
             "$ref": "#/components/schemas/DataSource"
           },
@@ -34712,6 +35762,18 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "date",
+            "nullable": true
+          },
+          "managing_unit": {
+            "maxLength": 256,
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Trimmed; blank clears.",
+            "nullable": true
+          },
           "external_ref": {
             "maxLength": 64,
             "type": "string",
@@ -36202,6 +37264,10 @@
     {
       "name": "WebAuth",
       "description": "WEB (trình duyệt) — refresh token chỉ trong cookie HttpOnly, kiểm Origin."
+    },
+    {
+      "name": "AssetMaintenance",
+      "description": "ASSET-MAINTENANCE C (SELF-SIGNED): immutable cabinet/node history; ReadNetwork reads, ManageAssets records and reads the due calendar."
     },
     {
       "name": "Assets",

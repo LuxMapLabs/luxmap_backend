@@ -1,5 +1,23 @@
 # Tài sản: cột, bóng, tuyến, feeder, tủ điện
 
+## ASSET-MAINTENANCE C — ranh giới sổ và lịch sử (09/12/2026)
+
+- Tám trường register mới dùng `AssetRegisterInput`: PUT bỏ khoá giữ, null xoá; đọc hết giá trị trước khi sửa entity track.
+  Không mở rộng ngoại lệ này sang trường cũ. Ngày lắp cột là cấu trúc, không thay ngày fixture/map; không tự đưa trường mới vào workbook/sync.
+- `AssetMaintenance` là `ICommuneScoped, IAudited, IImmutableRecord`; log và đúng một audit save chung. Actor là Manager nhập,
+  `performed_by` là người thực hiện, được khác nhau. Event của người không phải automatic result, không gắn version model giả.
+- Node metadata đi qua `IMaintenanceNodeLookup` với **cùng DbContext**; log mới khoá node active rồi đọc lại, history trỏ identity giữ lại.
+  Đổi source/xoá node dùng cùng khoá hàng. Không join active node vào GET history/replay, nếu không lịch sử biến mất sau xoá thiết bị.
+- `fk_asset_maintenance_work_order_same_commune` là FK ghép Restrict **chỉ trong DB**, migration
+  `20261209132943_AddAssetRegisterAndMaintenanceHistory`, để C không sửa source WorkOrders. Catalog test trong
+  `AssetMaintenanceMigrationTests` canh nó; snapshot không thấy. Lượt B nếu đưa quan hệ vào EF phải giữ đúng constraint đã tồn tại,
+  không tạo FK trùng hoặc bỏ chốt. FK node-history thì IOT mapping thật tới `iot_node_identity`.
+- Due list hợp tủ/node trước filter/count/page; không ghép hai trang. Trong UNION, enum **hằng** có thể ra integer dù enum cột
+  lịch sử lưu text; so trực tiếp hai expression đó sinh SQL `text = integer`. So typed XOR refs trong query ngày, kiểm SQL render
+  và test chạy PostGIS. `MAX(performed_at)` → múi giờ agenda → ngày → cộng tháng lịch; không cộng ngày cố định hay thay last bằng install.
+- Raw UPDATE/DELETE/TRUNCATE lịch sử bị trigger chặn; rollback từ chối dữ liệu/audit mới. Không bỏ trigger, audit hoặc dùng backdoor
+  để chữa lịch sử. Quyết định correction/supersession chưa có trong API.
+
 Tra cứu tách từ `CLAUDE.md` (20/10/2026). Đọc trước khi CRUD / import tài sản, topology, tủ điện, khung xã, dời cột, bảo hành, bộ mock. Luật chung cho mọi ticket nằm ở `CLAUDE.md`.
 
 ## Sáu quy tắc chốt ở BE-12a — nhập và sửa tài sản

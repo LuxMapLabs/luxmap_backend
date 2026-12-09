@@ -1,5 +1,28 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## ASSET-MAINTENANCE — sổ tài sản và lịch sử bảo trì C (09/12/2026)
+
+**Mỹ duyệt toàn bộ đề xuất Phase 1 ngày 09/12/2026; bề mặt API SELF-SIGNED, nền tạm tới FW.**
+Không tăng version Contract trong lượt này; im lặng với thay đổi API là ESCALATE, không phải approve.
+Đặc tả consumer đầy đủ: [asset-maintenance.md](asset-maintenance.md). Phần C độc lập với luồng phiếu.
+
+| Mã | Quyết định áp dụng cho C |
+|---|---|
+| AM-C1 | Thêm tám trường nullable, không backfill/default: tủ `install_date`, `managing_unit`, `rated_capacity_kva`, `maintenance_interval_months`; node `install_date`, `maintenance_interval_months`; cột `install_date`, `managing_unit`. Capacity hữu hạn >0; interval 1..120; đơn vị trim, blank→null, tối đa 256 ký tự. Ngày lắp là ngày cấu trúc/thiết bị tương ứng, không thay ngày lắp bóng trên bản đồ. |
+| AM-C2 | Chỉ inventory `/assets/*` nhận/trả các trường mới. POST thiếu/null→null; PUT thiếu **giữ**, null **xoá**, riêng tám trường này (D-3). Trường cũ giữ ngữ nghĩa thay toàn phần. Tủ/node thêm thời điểm bảo trì gần nhất, ngày đến hạn và `maintenance_status`; tủ thêm `feeder_count` suy từ mạch. Không thêm các trường này vào `/iot/nodes`, map hoặc bundle. |
+| AM-C3 | `POST /assets/maintenance` chỉ `ManageAssets` (Manager), bắt buộc `client_op_id`, đối tượng `cabinet|iot_node`, người thực hiện và ghi chú trim 1..2000. Giờ thực hiện UTC hữu hạn, ≤server now+5 phút, không giới hạn tuổi lịch sử; performer có tài khoản thuộc xã tài sản hoặc chính Manager nhập. Audit giữ người nhập, không lấy performer làm actor. Server suy xã/source, `work_order_id` không nhận từ body. 201 + Location; retry giống dữ kiện chuẩn hoá→200, khác→409 `IDEMPOTENCY_CONFLICT`, không thêm audit. |
+| AM-C4 | `asset_maintenance` ở Assets: AMT tối thiểu sáu chữ số, typed XOR cabinet/node, FKs Restrict cùng xã, append-only ở EF và trigger SQL; đúng một audit cùng SaveChanges/transaction. Node FK tới retained identity; log mới cần active node, chỉ `calibration_rig|simulated`. Source chụp từ chính tài sản dưới khoá; đổi source sau này không sửa lịch sử. FK optional WO có ở DB, không đổi nghiệp vụ phiếu. |
+| AM-C5 | `GET /assets/maintenance` và `/{maintenanceId}` dùng `ReadNetwork` (bốn vai trò), không cấp quyền xem phiếu được liên kết. Phân trang JSON và lọc/sort theo đặc tả; explicit xã ngoài scope→403, ID ngoài scope→404 `ASSET_NOT_FOUND`. Không có sửa/xoá lịch sử. |
+| AM-C6 | `GET /assets/maintenance-due` chỉ Manager. `last=MAX(performed_at)`; lấy ngày địa phương theo `WorkOrders:Agenda:TimeZone`, cộng tháng lịch có clamp. Thiếu last/interval→unknown/null, không lấy ngày lắp thay thế. `maintenance_status=unknown|upcoming|due|overdue`; hôm nay=due, trước hôm nay=overdue. Mặc định due+overdue; lọc/đếm/sort/page trên hợp tủ và active node trong SQL, null cuối cả hai chiều. Node đã xoá chỉ còn trong lịch sử. |
+| AM-C7 | Migration `AddAssetRegisterAndMaintenanceHistory`; rollback từ chối nếu còn trường đăng ký mới có giá trị, log hoặc audit bảo trì. Rollback app giữ schema cộng thêm. Copy PLAN giữ lịch sử node đã xoá qua identity; bỏ dòng có performer/cha không thuộc tập được chép, không đổi attribution. Không job tự tạo phiếu, không import/export Excel hay pole-last-maintenance trong C. |
+
+WP5 cần editor trường mới, history/due và UUID retry; WP6 có thể đọc trường cộng thêm ở inventory/history.
+Bridge/source POST/PUT `/iot/nodes` từ chối hai trường register node (kể cả null) bằng 400 + `details.field`,
+không nhận rồi bỏ qua; dùng `/assets/iot-nodes` để sửa.
+Chưa xác nhận hai consumer đã nhận thay đổi. **C giữ nguyên bốn giá trị `task_kind`, quyền và mọi luồng WorkOrders/Sync**;
+quyết định kind `maintenance`, log tại done, target/evidence/offline thuộc lượt B, không được coi là đã có trong API này.
+Chạy PostGIS/break-tests, xuất raw OpenAPI→generator→lint và kiểm client theo quy trình trước phát hành; trạng thái ở `tracking.html`.
+
 ## DASHBOARD-REPORT-PDF — gửi báo cáo dashboard qua email (05/12/2026)
 
 - **Quyết định WP5 và BE (05/12/2026).** `POST /api/v1/statistics/report-email` dùng capability

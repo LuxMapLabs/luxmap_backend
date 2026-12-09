@@ -173,6 +173,14 @@ public sealed class ElectricalCabinetConfiguration : IEntityTypeConfiguration<El
 
         builder.HasContractEnum(cabinet => cabinet.DataSource);
 
+        builder.Property(x => x.InstallDate).HasColumnType("date");
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("ck_cabinet_managing_unit", "managing_unit IS NULL OR char_length(btrim(managing_unit)) BETWEEN 1 AND 256");
+            t.HasCheckConstraint("ck_cabinet_rated_capacity", "rated_capacity_kva IS NULL OR (rated_capacity_kva > 0 AND rated_capacity_kva <> 'NaN'::float8 AND rated_capacity_kva <> 'Infinity'::float8 AND rated_capacity_kva <> '-Infinity'::float8)");
+            t.HasCheckConstraint("ck_cabinet_maintenance_interval", "maintenance_interval_months IS NULL OR maintenance_interval_months BETWEEN 1 AND 120");
+        });
+
         builder.HasCommuneScope();
 
         // GET /map/cabinets and GET /map/iot-nodes both answer a bbox from this column (CAB-3).
@@ -201,6 +209,9 @@ public sealed class PoleConfiguration : IEntityTypeConfiguration<Pole>
         builder.Property(pole => pole.Geom).HasColumnType(GeometryColumns.Point);
         builder.Property(pole => pole.NearSensitivePoi).HasDefaultValue(false);
         builder.Property(pole => pole.Note).HasColumnType("text");
+        builder.Property(x => x.InstallDate).HasColumnType("date");
+        builder.ToTable(t => t.HasCheckConstraint("ck_pole_managing_unit",
+            "managing_unit IS NULL OR char_length(btrim(managing_unit)) BETWEEN 1 AND 256"));
         builder.Property(pole => pole.CreatedAt).HasDefaultValueSql("now()");
         builder.Property(pole => pole.UpdatedAt).HasDefaultValueSql("now()");
         builder.HasUpdatedBy();

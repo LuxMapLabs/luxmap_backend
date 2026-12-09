@@ -47,6 +47,8 @@ public static class SwaggerSetup
             options.OperationFilter<IotTelemetryHistoryOperationFilter>();
             options.OperationFilter<SchedulingSuggestionOperationFilter>();
             options.OperationFilter<ReportEmailOperationFilter>();
+            options.OperationFilter<AssetMaintenanceOpenApiFilter>();
+            options.SchemaFilter<AssetMaintenanceOpenApiFilter>();
             options.SchemaFilter<IotConnectivitySchemaFilter>();
             options.SchemaFilter<UserPersonalDetailsSchemaFilter>();
 

@@ -65,6 +65,44 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
         => Spec.GetProperty("components").GetProperty("schemas").GetProperty(name);
 
     [Fact]
+    public void Asset_maintenance_C_publishes_typed_registers_history_and_due_without_a_new_work_order_kind()
+    {
+        foreach (var name in new[] { "CreateCabinetRequest", "UpdateCabinetRequest", "CreatePoleRequest", "UpdatePoleRequest", "CreateIotNodeRequest", "UpdateIotNodeRequest" })
+        {
+            var schema = Schema(name);
+            var date = schema.GetProperty("properties").GetProperty("install_date");
+            Assert.Equal("string", date.GetProperty("type").GetString());
+            Assert.Equal("date", date.GetProperty("format").GetString());
+            Assert.True(date.GetProperty("nullable").GetBoolean());
+            if (schema.TryGetProperty("required", out var required)) Assert.DoesNotContain(required.EnumerateArray(), v => v.GetString() == "install_date");
+            Assert.Contains("PUT omission preserves", date.GetProperty("description").GetString());
+        }
+        Assert.Equal("number", Schema("UpdateCabinetRequest").GetProperty("properties").GetProperty("rated_capacity_kva").GetProperty("type").GetString());
+        Assert.Equal("integer", Schema("UpdateIotNodeRequest").GetProperty("properties").GetProperty("maintenance_interval_months").GetProperty("type").GetString());
+        foreach (var name in new[] { "RegisterNodeRequest", "UpdateNodeRequest" })
+        {
+            Assert.False(Schema(name).GetProperty("properties").TryGetProperty("install_date", out _));
+            Assert.False(Schema(name).GetProperty("properties").TryGetProperty("maintenance_interval_months", out _));
+        }
+        Assert.Equal("^AMT-[0-9]{6,}$", Schema("AssetMaintenanceItem").GetProperty("properties").GetProperty("maintenance_id").GetProperty("pattern").GetString());
+        Assert.True(Schema("MaintenanceDueItem").GetProperty("properties").GetProperty("location").GetProperty("nullable").GetBoolean());
+        var request = Schema("CreateAssetMaintenanceRequest");
+        Assert.False(request.GetProperty("additionalProperties").GetBoolean());
+        foreach (var field in new[] { "commune_id", "data_source", "work_order_id", "created_at", "maintenance_id" }) Assert.False(request.GetProperty("properties").TryGetProperty(field, out _));
+        var paths = Spec.GetProperty("paths");
+        var post = paths.GetProperty("/api/v1/assets/maintenance").GetProperty("post");
+        Assert.Equal("cap:manage_assets", post.GetProperty("x-luxmap-capability").GetString());
+        Assert.Equal(new[] { "manager" }, post.GetProperty("x-luxmap-roles").EnumerateArray().Select(v => v.GetString()));
+        Assert.True(post.GetProperty("responses").TryGetProperty("200", out _));
+        Assert.True(post.GetProperty("responses").TryGetProperty("201", out _));
+        Assert.Equal("cap:read_network", paths.GetProperty("/api/v1/assets/maintenance/{maintenanceId}").GetProperty("get").GetProperty("x-luxmap-capability").GetString());
+        var due = paths.GetProperty("/api/v1/assets/maintenance-due").GetProperty("get");
+        Assert.Equal("cap:manage_assets", due.GetProperty("x-luxmap-capability").GetString());
+        Assert.Contains(due.GetProperty("parameters").EnumerateArray(), p => p.GetProperty("name").GetString() == "page_size");
+        Assert.Equal(new[] { "inspection", "repair", "survey", "pole_gps_update" }, Schema("TaskKind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+    }
+
+    [Fact]
     public void Iot_node_export_is_an_authorized_excel_download_with_commune_filter()
     {
         var operation = Spec.GetProperty("paths").GetProperty("/api/v1/iot/nodes/export").GetProperty("get");

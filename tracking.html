@@ -40,6 +40,21 @@
 <body>
 <div class="wrap">
 
+  <div class="card" id="asset-maintenance-c">
+    <strong>ASSET-MAINTENANCE · Phase 2 Run C (C1 + C2) · 09/12/2026</strong>
+    <p><span class="tag t-done">Đã hiện thực, đã kiểm trên PostGIS</span>
+    Tám trường sổ tài sản, lịch sử bảo trì bất biến AMT, manual POST có retry, history và due list dùng lịch địa phương;
+    không sửa task_kind, WorkOrders hay Sync. Mỹ ký Phase 1 ngày 09/12.</p>
+    <p><strong>Files:</strong> Assets CRUD/entities/maintenance; IOT registry và node port; Persistence migration/snapshot/audit;
+    Shared prefix; Swagger filters/generator; copy PLAN; tests; <a href="docs/asset-maintenance.md">API notes</a>, drift, ERD,
+    <a href=".ai/results/ASSET-MAINTENANCE-p2.md">Phase 2 evidence</a>.</p>
+    <p><strong>Kiểm tra:</strong> 45/45 test bảo trì trên PostGIS; full suite: 6 test cũ đỏ do khoá JSON mới và test migration lùi
+    ghi entity ở schema cũ — đã sửa, chạy lại xanh; lỗi ffmpeg VFR của Storage có sẵn trên dev (ffmpeg 9.1 local).
+    Phá thử 3 chốt (trigger bất biến, nguồn dữ liệu, PUT giữ trường vắng) → đúng test đỏ. OpenAPI sinh lại, lint hợp lệ, chỉ thêm.</p>
+    <p><strong>Còn lại:</strong> Run B (task_kind <code>maintenance</code>, đồng bộ offline); cột Excel cho trường mới;
+    WP5 / WP6 xác nhận (tin nhắn soạn 09/12). Chưa push.</p>
+  </div>
+
   <div class="card" id="wo-pole-gps-lamp-all">
     <strong>WO-POLE-GPS PG-23 / PG-24 — trạng thái đèn cho mọi cột của phiếu cập nhật vị trí · 07/12/2026</strong>
     <p><span class="tag t-next">Backend đã kiểm trên PostGIS, chờ PR vào <code>dev</code></span>

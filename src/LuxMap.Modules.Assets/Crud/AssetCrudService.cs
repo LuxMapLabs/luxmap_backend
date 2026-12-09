@@ -30,7 +30,7 @@ namespace LuxMap.Modules.Assets.Crud;
 public sealed class AssetCrudService(
     LuxMapDbContext dbContext, ICommuneScopeAccessor scopeAccessor, ICurrentActorAccessor actor, ICabinetDeviceLookup devices,
     WarrantyCalendar warranty, ISurveyCorridor corridor, IFeederControlLookup controls, PoleRelocation relocation, AssetPhotoReader photos,
-    IFeederHealthLookup feederHealth, IPoleQrCodes qrCodes, AssetPhotoService assetPhotos)
+    IFeederHealthLookup feederHealth, IPoleQrCodes qrCodes, AssetPhotoService assetPhotos, Maintenance.AssetMaintenanceService maintenance)
 {
     private static FeederHealthState InventoryHealth(FeederHealthSnapshot? snapshot, FeederControlSnapshot? control)
         => snapshot is { PowerState: not FeederHealthState.Unknown } ? snapshot.PowerState
@@ -108,6 +108,7 @@ public sealed class AssetCrudService(
         IReadOnlyList<string>? communes, PageRequest page, CancellationToken ct)
     {
         var result = await ListAsync(communes, page, (ElectricalCabinet cabinet) => cabinet.CabinetId, CabinetRow, null, ct);
+        var dates = await maintenance.DatesAsync(MaintenanceAssetKind.Cabinet, result.Items.Select(i => i.CabinetId).ToArray(), ct);
         var mounted = await devices.DevicesAsync([.. result.Items.Select(item => item.CabinetId)], ct);
         var galleries = await photos.CabinetsAsync([.. result.Items.Select(item => item.CabinetId)], ct);
 
@@ -116,7 +117,9 @@ public sealed class AssetCrudService(
             Items = [.. result.Items.Select(item =>
             {
                 var gallery = galleries.GetValueOrDefault(item.CabinetId) ?? [];
-                return item with { IotNodeIds = mounted.GetValueOrDefault(item.CabinetId) ?? [], PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) };
+                var date = dates.GetValueOrDefault(item.CabinetId) ?? new(null, null, MaintenanceStatus.Unknown);
+                return item with { LastMaintainedAt = date.LastMaintainedAt, NextMaintenanceDue = date.NextMaintenanceDue,
+                    MaintenanceStatus = date.MaintenanceStatus, IotNodeIds = mounted.GetValueOrDefault(item.CabinetId) ?? [], PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) };
             })],
         };
     }
@@ -227,12 +230,14 @@ public sealed class AssetCrudService(
             .Select(cabinet => new { cabinet.Geom, cabinet.CreatedAt })
             .FirstAsync(ct);
 
+        var date = (await maintenance.DatesAsync(MaintenanceAssetKind.Cabinet, [cabinetId], ct)).GetValueOrDefault(cabinetId)
+            ?? new(null, null, MaintenanceStatus.Unknown);
         var mounted = await devices.DevicesAsync([cabinetId], ct);
 
         var gallery = (await photos.CabinetsAsync([cabinetId], ct)).GetValueOrDefault(cabinetId) ?? [];
         return new CabinetDetail
         {
-            Cabinet = item with { IotNodeIds = mounted.GetValueOrDefault(cabinetId) ?? [], PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) },
+            Cabinet = item with { LastMaintainedAt = date.LastMaintainedAt, NextMaintenanceDue = date.NextMaintenanceDue, MaintenanceStatus = date.MaintenanceStatus, IotNodeIds = mounted.GetValueOrDefault(cabinetId) ?? [], PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) },
             AssetPhotos = gallery,
             GeomWkt = Wkt(extra.Geom),
             CreatedAt = extra.CreatedAt,
@@ -255,6 +260,10 @@ public sealed class AssetCrudService(
             CommuneId = communeId,
             Geom = geometry,
             DataSource = request.DataSource!.Value,
+            InstallDate = AssetRegisterInput.Date(request.InstallDate),
+            ManagingUnit = AssetRegisterInput.Unit(request.ManagingUnit),
+            RatedCapacityKva = AssetRegisterInput.Capacity(request.RatedCapacityKva),
+            MaintenanceIntervalMonths = AssetRegisterInput.Interval(request.MaintenanceIntervalMonths),
         };
 
         dbContext.Set<ElectricalCabinet>().Add(cabinet);
@@ -266,6 +275,9 @@ public sealed class AssetCrudService(
     /// <summary>Full replacement of a cabinet. <c>commune_id</c> is not writable.</summary>
     public async Task UpdateCabinetAsync(string cabinetId, UpdateCabinetRequest request, CancellationToken ct)
     {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        if (!await dbContext.Set<ElectricalCabinet>().AnyAsync(c => c.CabinetId == cabinetId, ct)) throw NotFound("cabinet");
+        await dbContext.Database.ExecuteSqlAsync($"SELECT 1 FROM electrical_cabinet WHERE cabinet_id = {cabinetId} FOR UPDATE", ct);
         var cabinet = await RequireAsync<ElectricalCabinet>(candidate => candidate.CabinetId == cabinetId, "cabinet", ct);
 
         await RejectDuplicateRefAsync<ElectricalCabinet>(cabinet.CommuneId, request.ExternalRef, ct, cabinet.ExternalRef);
@@ -278,6 +290,14 @@ public sealed class AssetCrudService(
             await RequireInsideBoundaryAsync(cabinet.CommuneId, geometry, "geom_wkt", ct);
         }
 
+        var installDate = AssetRegisterInput.Date(request.InstallDate, cabinet.InstallDate);
+        var unit = AssetRegisterInput.Unit(request.ManagingUnit, cabinet.ManagingUnit);
+        var capacity = AssetRegisterInput.Capacity(request.RatedCapacityKva, cabinet.RatedCapacityKva);
+        var interval = AssetRegisterInput.Interval(request.MaintenanceIntervalMonths, cabinet.MaintenanceIntervalMonths);
+        cabinet.InstallDate = installDate;
+        cabinet.ManagingUnit = unit;
+        cabinet.RatedCapacityKva = capacity;
+        cabinet.MaintenanceIntervalMonths = interval;
         cabinet.ExternalRef = request.ExternalRef;
         cabinet.CabinetName = request.CabinetName!;
         cabinet.Geom = geometry;
@@ -285,6 +305,7 @@ public sealed class AssetCrudService(
         Touch(cabinet);
 
         await dbContext.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>Deletes a cabinet. The foreign keys decide: a feeder or a device still holding it refuses.</summary>
@@ -292,7 +313,7 @@ public sealed class AssetCrudService(
         => DeleteAsync<ElectricalCabinet>(
             candidate => candidate.CabinetId == cabinetId,
             "cabinet",
-            "That cabinet still has feeders or a device pointing at it, so it cannot be deleted.",
+            "That cabinet still has feeders, a device or maintenance history pointing at it, so it cannot be deleted.",
             ct);
 
     public async Task<string> CreateSegmentAsync(CreateSegmentRequest request, CancellationToken ct)
@@ -390,6 +411,8 @@ public sealed class AssetCrudService(
             NearSensitivePoi = request.NearSensitivePoi,
             DataSource = request.DataSource!.Value,
             Note = PoleNoteInput.Normalize(request.Note),
+            InstallDate = AssetRegisterInput.Date(request.InstallDate),
+            ManagingUnit = AssetRegisterInput.Unit(request.ManagingUnit),
         };
 
         dbContext.Set<Pole>().Add(pole);
@@ -667,7 +690,11 @@ public sealed class AssetCrudService(
                 new Dictionary<string, object?> { ["field"] = "geom_wkt" });
         }
 
+        var installDate = AssetRegisterInput.Date(request.InstallDate, pole.InstallDate);
+        var managingUnit = AssetRegisterInput.Unit(request.ManagingUnit, pole.ManagingUnit);
         // Every check above could refuse: only now does the tracked pole change.
+        pole.InstallDate = installDate;
+        pole.ManagingUnit = managingUnit;
         pole.ExternalRef = request.ExternalRef;
         pole.SegmentId = segmentId;
         TopologyLink.ApplyPoleFeeder(dbContext, pole, request.FeederId, feederSource);
@@ -1305,6 +1332,8 @@ public sealed class AssetCrudService(
         pole => new PoleListItem
         {
             PoleId = pole.PoleId,
+            InstallDate = pole.InstallDate,
+            ManagingUnit = pole.ManagingUnit,
             ExternalRef = pole.ExternalRef,
             SegmentId = pole.SegmentId,
             FeederId = pole.FeederId,
@@ -1411,6 +1440,10 @@ public sealed class AssetCrudService(
         cabinet => new CabinetListItem
         {
             CabinetId = cabinet.CabinetId,
+            InstallDate = cabinet.InstallDate,
+            ManagingUnit = cabinet.ManagingUnit,
+            RatedCapacityKva = cabinet.RatedCapacityKva,
+            MaintenanceIntervalMonths = cabinet.MaintenanceIntervalMonths,
             ExternalRef = cabinet.ExternalRef,
             CabinetName = cabinet.CabinetName,
             CommuneId = cabinet.CommuneId,

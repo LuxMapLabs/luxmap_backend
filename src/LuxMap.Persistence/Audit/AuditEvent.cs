@@ -35,7 +35,7 @@ public enum AuditActorKind
     /// </summary>
     Public,
 }
-public enum AuditEntityType { PoleAssetPhoto, CabinetAssetPhoto, WorkOrder, Fault, SurveySweep, LightingRequest, LightingCommand, QrCode, CitizenReport, Pole, SurveyRecurringSchedule, DashboardReport }
+public enum AuditEntityType { PoleAssetPhoto, CabinetAssetPhoto, WorkOrder, Fault, SurveySweep, LightingRequest, LightingCommand, QrCode, CitizenReport, Pole, SurveyRecurringSchedule, DashboardReport, AssetMaintenance }
 public enum AuditAction
 {
     CancellationRequested, CancellationRejected,
