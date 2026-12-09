@@ -203,7 +203,7 @@ public sealed class IotDiagnosticFaultTests(AssetImportFixture fixture)
             new(now, "ON", 5, 85, 425), [new("current_drop", 85, 100, -15, 5)]) {
             MeasuredAt = now, MeasurementKey = "s/2", MeasurementSequence = 2,
             ElectricalStatus = "fresh", ConnectionStatus = "online", LastSeenAt = now,
-            ElectricalWindow = new("evaluated", 5, 5, 5, 85, 425) { CurrentEvaluationAvailable = true },
+            ElectricalWindow = new("insufficient_samples", 4, 5, null, 85, null) { CurrentEvaluationAvailable = true },
         };
         for (var attempt = 0; attempt < 2; attempt++) {
             await using var db = contexts.Open(fixture.CommuneId);

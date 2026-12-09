@@ -313,8 +313,8 @@ public static class IotDiagnosticRules
             result.MeasuredAt is not { } measured || measured > now || now - measured > TimeSpan.FromSeconds(profile.MaxSilenceSeconds) ||
             result.Measurement.ReceivedAt > now || now - result.Measurement.ReceivedAt > TimeSpan.FromSeconds(profile.MaxSilenceSeconds) ||
             result.Anomalies.Any(a => a.Code.StartsWith("ina226_") || a.Code.StartsWith("ds3231_"))) return false;
+        if (code == "current_drop") return result.ElectricalWindow?.CurrentEvaluationAvailable == true;
         return result.ElectricalWindow?.Status == "evaluated" &&
-            (code != "current_when_off" || result.ElectricalWindow.RequiredSamples == 1) &&
-            (code != "current_drop" || result.ElectricalWindow.CurrentEvaluationAvailable);
+            (code != "current_when_off" || result.ElectricalWindow.RequiredSamples == 1);
     }
 }

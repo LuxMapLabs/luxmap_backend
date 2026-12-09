@@ -1889,6 +1889,10 @@
                   },
                   "data_source": {
                     "type": "string"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false
                   }
                 }
               },
@@ -1900,6 +1904,9 @@
                   "style": "form"
                 },
                 "data_source": {
+                  "style": "form"
+                },
+                "dry_run": {
                   "style": "form"
                 }
               }
@@ -12264,7 +12271,7 @@
           "system_admin"
         ],
         "x-luxmap-client": "shared",
-        "summary": "Lỗi hiện tại theo feeder: dòng giảm >5% và điện áp trung bình năm mẫu",
+        "summary": "Lỗi hiện tại theo feeder: dòng giảm >5% theo bốn mẫu, điện áp trung bình năm mẫu",
         "operationId": "getIotFeedersFeederidDiagnostics",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "drift IOT-HISTORY-30S + IOT-CURRENT-DROP-HISTORY-1 (19/11/2026)"
@@ -12522,7 +12529,7 @@
           "system_admin"
         ],
         "x-luxmap-client": "shared",
-        "summary": "Chẩn đoán điện trung bình năm mẫu, tương thích route node cũ",
+        "summary": "Chẩn đoán điện theo node: dòng trung bình bốn mẫu, áp trung bình năm mẫu",
         "operationId": "getIotNodesNodeidDiagnostics",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "drift IOT-DIAGNOSTICS + IOT-CONTACT-1 + IOT-SERVER-IDENTITY-1 + IOT-NODE-REGISTER-COMPACT-1 + IOT-NODE-FEEDER-DETACH-1 + IOT-COVERAGE-RADIUS-1 (23/11/2026)"
@@ -27739,7 +27746,7 @@
               1,
               5
             ],
-            "description": "OFF: 1 mẫu mới nhất; ON: trung bình 5 mẫu hợp lệ."
+            "description": "OFF: dùng 1 mẫu mới nhất. ON: required_samples=5 cho áp và công suất; current_ma_avg và current_drop dùng 4 mẫu ON hợp lệ mới nhất."
           },
           "voltage_avg": {
             "type": "number",
@@ -36041,6 +36048,9 @@
           "committed": {
             "type": "boolean"
           },
+          "dry_run": {
+            "type": "boolean"
+          },
           "segments": {
             "$ref": "#/components/schemas/WorkbookKindCounts"
           },
@@ -36098,6 +36108,10 @@
             "format": "int32"
           },
           "unchanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deleted": {
             "type": "integer",
             "format": "int32"
           }

@@ -3755,6 +3755,26 @@ Trạng thái và sự cố đã công bố không tự thu hồi.
 
 **Phải báo:** WP6 (gửi báo cáo chỉ-trạng-thái theo `gps_optional_pole_ids`), WP5 (hiện `pole_lamp_reports[]` trên màn duyệt). Chưa báo.
 
+## ASSET-IMPORT-SYNC — preview, xoá dòng và cảnh báo cột gần nhau (09/12/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Ticket ASSET-IMPORT-SYNC, phản hồi Review 1: Excel cần thêm / sửa / xoá / xử lý dữ liệu trùng |
+| **Decision maker** | Mỹ giao hiện thực theo ticket; **SELF-SIGNED**, nền tạm tới FW kế tiếp |
+| **Chạm API** | **Có, additive**: form `dry_run`, cột workbook `action`, response `dry_run` và `deleted`. Năm endpoint import từng loại giữ nguyên |
+| **Nền** | Xây trên ASSET-IMPORT-WORKBOOK / WB-12…WB-21. Không migration, không dependency mới; im lặng 3 ngày làm việc = **ESCALATE** |
+
+| Mã | Quyết định |
+|---|---|
+| WB-22 | `POST /api/v1/assets/import/workbook` thêm form bool **`dry_run`**, mặc định `false`. Preview chạy cùng planner/transaction và luôn rollback. Response thêm `dry_run`; preview hợp lệ có `committed=false`, số đếm và cảnh báo thật; có lỗi giữ số đếm 0 / cảnh báo rỗng. Không lưu audit, thông báo hay dấu cập nhật |
+| WB-23 | Bốn sheet tuyến / tủ / mạch / cột thêm **`action`** tuỳ chọn: trống / `upsert` hoặc `delete`, trim + không phân biệt hoa thường. Xoá chỉ cần `external_ref`, sheet chỉ xoá không đòi header upsert. Mã không tồn tại / trùng mã trong sheet / action lạ → lỗi dòng. Không có action cho bộ đèn; giữ luật header WB-14 |
+| WB-24 | Sau upsert, xoá cột → mạch → tủ → tuyến bằng service CRUD hiện có (QR/ảnh cột cùng transaction). FK chặn → lỗi dòng kèm bảng/constraint, rollback cả file; dừng các lượt xoá còn lại khi gặp FK. Mỗi `WorkbookKindCounts` thêm **`deleted`** (fixtures luôn 0). Không suy xoá từ dòng vắng |
+| WB-25 | Cột cách cột khác cùng xã, khác `external_ref`, **≤ 3 m** → một cảnh báo ở `pole_lat` nêu mã gần nhất và khoảng cách mét (vị trí vẫn là `geom_wkt`). Kiểm cả DB và file, sau các lượt ghi/xoá trong transaction; thiếu GPS không cảnh báo. Cắt warnings ở 100, `total_warnings` thật. Chỉ `SpatialFunctions.DistanceMeters` đo mét, bbox 4326 lọc thô trước; chạy theo lô 100, không N+1 |
+
+**Rollback:** gỡ phần mở rộng ứng dụng, không đổi schema. Client cũ bỏ qua các field mới, file cũ không có action vẫn upsert.
+**OpenAPI:** chủ repo sinh lại bằng pipeline export → consolidate → lint; không sửa tay `docs/openapi/*.json` trong ticket này.
+**Phải báo:** WP5 (preview/confirm, action và số đếm xoá), WP6 nếu đọc workbook result. Chưa báo.
+
 ## POLE-LAST-MAINTENANCE — lần bảo trì gần nhất của cột (09/12/2026)
 
 | | |

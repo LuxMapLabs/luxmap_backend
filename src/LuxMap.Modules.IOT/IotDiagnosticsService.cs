@@ -1008,7 +1008,7 @@ public sealed partial class IotDiagnosticsService(
                 Status = "stale", Measurement = reading,
                 Anomalies = [new("telemetry_stale", silence, null, null, profile.MaxSilenceSeconds)],
             };
-        // Callers assess ON with five samples and OFF with one eligible live sample.
+        // Callers assess ON with four current/five voltage samples and OFF with one eligible live sample.
         return result with { Status = "normal", Measurement = reading, Anomalies = [] };
     }
 

@@ -95,14 +95,15 @@ public sealed record ImportResult(
 }
 
 /// <summary>Counts for one distinct asset kind in an atomic workbook import.</summary>
-public sealed record WorkbookKindCounts(int Inserted, int Updated, int Unchanged);
+public sealed record WorkbookKindCounts(int Inserted, int Updated, int Unchanged, int Deleted = 0);
 
 /// <summary>A workbook error identifies both the sheet and its physical Excel row.</summary>
 public sealed record WorkbookRowError(string? Sheet, int Row, string? Column, string Message);
 
-/// <summary>Atomic workbook outcome. Counts and warnings are zero/empty after rollback.</summary>
+/// <summary>Atomic workbook outcome. Successful previews retain counts and warnings; failures do not.</summary>
 public sealed record WorkbookImportResult(
     bool Committed,
+    bool DryRun,
     WorkbookKindCounts Segments, WorkbookKindCounts Cabinets, WorkbookKindCounts Feeders,
     WorkbookKindCounts Poles, WorkbookKindCounts Fixtures,
     int Failed, int TotalErrors, bool Truncated, IReadOnlyList<WorkbookRowError> Rows,
