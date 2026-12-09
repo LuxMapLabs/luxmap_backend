@@ -40,6 +40,16 @@
 <body>
 <div class="wrap">
 
+  <div class="card" id="pole-last-maintenance">
+    <strong>POLE-LAST-MAINTENANCE — lần bảo trì gần nhất của cột · 09/12/2026</strong>
+    <p><span class="tag t-done">Đã triển khai, đã kiểm trên PostGIS</span>
+    Chi tiết bản đồ và danh sách / chi tiết kiểm kê trả <code>last_maintained_at</code> +
+    <code>last_maintenance_work_order_id</code>: phiếu sửa done / verified mới nhất theo thời điểm hoàn tất,
+    phủ cột theo cùng truy vấn của danh sách cột phiếu. Tính lúc đọc, một truy vấn cho cả trang;
+    không đổi schema hay properties GeoJSON bbox.</p>
+    <p><strong>Kiểm tra:</strong> <code>~WorkOrderTests</code> trên PostGIS 421 pass / 0 fail / 2 skip; phá thử bộ lọc chỉ-phiếu-sửa → 2 test đỏ; OpenAPI đã sinh lại. Còn: báo WP5 / WP6. Commit <code>e2fc5bb</code>, PR #348.</p>
+  </div>
+
   <div class="card" id="wo-pole-gps-lamp-all">
     <strong>WO-POLE-GPS PG-23 / PG-24 — trạng thái đèn cho mọi cột của phiếu cập nhật vị trí · 07/12/2026</strong>
     <p><span class="tag t-next">Backend đã kiểm trên PostGIS, chờ PR vào <code>dev</code></span>

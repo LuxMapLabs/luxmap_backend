@@ -27,6 +27,7 @@ public sealed class WorkOrdersModule : ILuxMapModule
         services.AddScoped<WorkOrderService>();
         services.AddScoped<SurveyRecurringService>();
         services.AddScoped<WorkOrderPoleService>();
+        services.AddScoped<LuxMap.Modules.Assets.IPoleMaintenanceLookup, PoleMaintenanceLookup>();
         var agenda = configuration.GetSection(WorkOrderAgendaOptions.SectionName).Get<WorkOrderAgendaOptions>() ?? new WorkOrderAgendaOptions();
         // An unknown time zone STOPS startup rather than putting every engineer on the wrong night.
         agenda.Validate();
