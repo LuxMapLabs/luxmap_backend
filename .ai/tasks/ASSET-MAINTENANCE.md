@@ -90,3 +90,17 @@ Write `.ai/results/ASSET-MAINTENANCE-p2.md` (append a section per run) with real
 `dotnet build --disable-build-servers`; tests need Docker which the sandbox lacks — write them, say "not run"; the owner runs them,
 the break-tests, the OpenAPI export and commits. Do not commit, stage, or touch git history. Read migration Up()/Down() you generate
 before finishing (CLAUDE.md "Bẫy chung"); remove any unrequested Drop/Alter and any stray `xmin` column.
+
+## Addendum 09/12/2026 — poles in the maintenance log (Mỹ: "Cách A")
+Run **C3**, on this branch before the PR, after C1/C2 and the merge of `dev` (which carries PR #348):
+- `asset_maintenance.asset_kind` gains `pole` (typed XOR column `pole_id`, composite FK `(pole_id, commune_id)` → `pole`, Restrict;
+  CHECK widened; commune-leading index; migration additive, `Down()` refuses while pole rows exist). Manual POST / history GET accept
+  `asset_kind=pole`; the row copies the pole's `data_source`. Manager-only writes as for cabinets / nodes.
+- **Pole `last_maintained_at` = the later of** (a) the latest completed done / verified repair covering the pole (PR #348's rule,
+  `IPoleMaintenanceLookup`) and (b) `MAX(performed_at)` of its `asset_maintenance` rows. New field
+  `last_maintenance_source`: `repair | maintenance | null`; `last_maintenance_work_order_id` is set only when the source is `repair`.
+  Applies everywhere #348 returns the field (`GET /map/poles/{id}`, `/assets/poles` list and detail); one set-based query per page.
+  This changes the published meaning of #348's field: write the drift entry (and update #348's PLM entry) saying so.
+- Repair work orders are NOT copied into `asset_maintenance` (one source of truth each).
+- **No** `maintenance_interval_months` on poles and poles are **not** in `/assets/maintenance-due` (not decided; add later if asked).
+- Run B note only: a `maintenance` work order may later target poles; not in this run.
