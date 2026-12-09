@@ -30,7 +30,8 @@ namespace LuxMap.Modules.Assets.Crud;
 public sealed class AssetCrudService(
     LuxMapDbContext dbContext, ICommuneScopeAccessor scopeAccessor, ICurrentActorAccessor actor, ICabinetDeviceLookup devices,
     WarrantyCalendar warranty, ISurveyCorridor corridor, IFeederControlLookup controls, PoleRelocation relocation, AssetPhotoReader photos,
-    IFeederHealthLookup feederHealth, IPoleQrCodes qrCodes, AssetPhotoService assetPhotos, Maintenance.AssetMaintenanceService maintenance)
+    IFeederHealthLookup feederHealth, IPoleQrCodes qrCodes, AssetPhotoService assetPhotos, Maintenance.AssetMaintenanceService maintenance,
+    IPoleMaintenanceLookup poleMaintenance)
 {
     private static FeederHealthState InventoryHealth(FeederHealthSnapshot? snapshot, FeederControlSnapshot? control)
         => snapshot is { PowerState: not FeederHealthState.Unknown } ? snapshot.PowerState
@@ -90,12 +91,18 @@ public sealed class AssetCrudService(
             _ => null,
         };
         var result = await ListAsync(communes, page, (Pole pole) => pole.PoleId, PoleRow, filter, ct);
+        var maintained = await poleMaintenance.ReadAsync([.. result.Items.Select(p => p.PoleId)], ct);
         var window = warranty.Window();
         var galleries = await photos.PolesAsync([.. result.Items.Select(p => p.PoleId)], ct);
         return result with { Items = [.. result.Items.Select(item =>
         {
             var gallery = galleries.GetValueOrDefault(item.PoleId) ?? [];
-            return WithWarranty(item, window) with { PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) };
+            return WithWarranty(item, window) with
+            {
+                PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery),
+                LastMaintainedAt = maintained.GetValueOrDefault(item.PoleId)?.CompletedAt,
+                LastMaintenanceWorkOrderId = maintained.GetValueOrDefault(item.PoleId)?.WorkOrderId,
+            };
         })] };
     }
 
@@ -144,6 +151,9 @@ public sealed class AssetCrudService(
         var poles = dbContext.Set<Pole>().AsNoTracking().Where(pole => pole.PoleId == poleId);
 
         var item = WithWarranty(await poles.Select(PoleRow).FirstOrDefaultAsync(ct) ?? throw NotFound("pole"), warranty.Window());
+
+        var maintained = (await poleMaintenance.ReadAsync([poleId], ct)).GetValueOrDefault(poleId);
+        item = item with { LastMaintainedAt = maintained?.CompletedAt, LastMaintenanceWorkOrderId = maintained?.WorkOrderId };
 
         var extra = await poles
             .Select(pole => new
@@ -748,7 +758,9 @@ public sealed class AssetCrudService(
     public async Task DeletePoleAsync(string poleId, CancellationToken ct)
     {
         const string refusal = "That pole still has records pointing at it, so it cannot be deleted.";
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        // Workbook imports own the encompassing transaction, including QR/photo cleanup.
+        await using var transaction = dbContext.Database.CurrentTransaction is null
+            ? await dbContext.Database.BeginTransactionAsync(ct) : null;
         var scoped = await dbContext.Set<Pole>().AsNoTracking()
             .Where(candidate => candidate.PoleId == poleId).Select(candidate => new { candidate.PoleId, candidate.CommuneId })
             .FirstOrDefaultAsync(ct);
@@ -771,7 +783,7 @@ public sealed class AssetCrudService(
             throw InUse(failure, refusal);
         }
 
-        await transaction.CommitAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
     }
 
     /// <summary>

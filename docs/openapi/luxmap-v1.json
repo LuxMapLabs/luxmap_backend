@@ -1467,6 +1467,10 @@
                   },
                   "data_source": {
                     "type": "string"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false
                   }
                 }
               },
@@ -1478,6 +1482,9 @@
                   "style": "form"
                 },
                 "data_source": {
+                  "style": "form"
+                },
+                "dry_run": {
                   "style": "form"
                 }
               }
@@ -27515,6 +27522,16 @@
             "type": "string",
             "nullable": true
           },
+          "last_maintained_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "last_maintenance_work_order_id": {
+            "type": "string",
+            "nullable": true
+          },
           "photo_count": {
             "type": "integer",
             "format": "int32"
@@ -27738,6 +27755,16 @@
         ],
         "type": "object",
         "properties": {
+          "last_maintained_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "last_maintenance_work_order_id": {
+            "type": "string",
+            "nullable": true
+          },
           "power_state": {
             "$ref": "#/components/schemas/FeederPowerState"
           },
@@ -32691,6 +32718,9 @@
           "committed": {
             "type": "boolean"
           },
+          "dry_run": {
+            "type": "boolean"
+          },
           "segments": {
             "$ref": "#/components/schemas/WorkbookKindCounts"
           },
@@ -32748,6 +32778,10 @@
             "format": "int32"
           },
           "unchanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deleted": {
             "type": "integer",
             "format": "int32"
           }

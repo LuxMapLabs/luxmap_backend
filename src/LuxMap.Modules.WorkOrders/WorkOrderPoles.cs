@@ -101,12 +101,19 @@ public sealed class WorkOrderPoleService(LuxMapDbContext db)
     /// A pole_gps_update order names its poles (WO-POLE-GPS PG-5): its <c>segment_id</c> only says which road they stand on, so the
     /// whole-road branch skips it and only <c>work_order_pole_target</c> counts.
     /// </remarks>
-    internal IQueryable<Pole> Targets(string id) => db.Set<Pole>().Where(p =>
-        (p.SegmentId != null && (db.Set<WorkOrder>().Any(w => w.WorkOrderId == id && w.TaskKind != TaskKind.PoleGpsUpdate && w.SegmentId == p.SegmentId)
-            || db.Set<WorkOrderSegment>().Any(s => s.WorkOrderId == id && s.SegmentId == p.SegmentId)))
-        || db.Set<WorkOrderPoleTarget>().Any(t => t.WorkOrderId == id && t.PoleId == p.PoleId)
-        || (from link in db.Set<WorkOrderFault>() join fault in db.Set<Fault>() on link.FaultId equals fault.FaultId
-            where link.WorkOrderId == id && fault.PoleId == p.PoleId select link).Any());
+    internal IQueryable<Pole> Targets(string id) => CoveredPoles(db.Set<WorkOrder>().Where(w => w.WorkOrderId == id))
+        .Select(x => x.Pole);
+
+    // Shared by the work-order pole list and the derived maintenance lookup. Keep coverage in one place.
+    internal IQueryable<WorkOrderPoleCoverage> CoveredPoles(IQueryable<WorkOrder> orders) =>
+        from p in db.Set<Pole>()
+        from w in orders
+        where (p.SegmentId != null && (w.TaskKind != TaskKind.PoleGpsUpdate && w.SegmentId == p.SegmentId
+                || db.Set<WorkOrderSegment>().Any(s => s.WorkOrderId == w.WorkOrderId && s.SegmentId == p.SegmentId)))
+            || db.Set<WorkOrderPoleTarget>().Any(t => t.WorkOrderId == w.WorkOrderId && t.PoleId == p.PoleId)
+            || (from link in db.Set<WorkOrderFault>() join fault in db.Set<Fault>() on link.FaultId equals fault.FaultId
+                where link.WorkOrderId == w.WorkOrderId && fault.PoleId == p.PoleId select link).Any()
+        select new WorkOrderPoleCoverage { Pole = p, Order = w };
 
     public async Task<PagedResult<WorkOrderPole>> PolesAsync(string id, PageRequest page, CancellationToken ct)
     {
@@ -211,4 +218,10 @@ public sealed class WorkOrderPoleService(LuxMapDbContext db)
 
         return PagedResult<WorkOrderPole>.From(page, all.Count, all.Skip(page.Skip).Take(page.PageSize).ToList());
     }
+}
+
+internal sealed class WorkOrderPoleCoverage
+{
+    public required Pole Pole { get; init; }
+    public required WorkOrder Order { get; init; }
 }

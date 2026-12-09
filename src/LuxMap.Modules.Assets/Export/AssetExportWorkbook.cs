@@ -140,6 +140,10 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
                     SheetId = (uint)book.Workbook.Sheets.ChildElements.Count + 1, Id = book.GetIdOfPart(part) });
             }
             List<object?[]> guide = [ ["LUXMAP · MẪU NẠP TÀI SẢN CHIẾU SÁNG"],
+                ["dry_run=true: xem trước số thêm/sửa/giữ/xoá và cảnh báo; luôn rollback. Gửi lại dry_run=false để ghi."],
+                ["action trống/upsert: thêm hoặc sửa. delete: chỉ cần external_ref, không xoá Bóng đèn."],
+                ["Xoá sau khi thêm/sửa: cột → mạch → tủ → tuyến. Còn dữ liệu tham chiếu thì cả file rollback."],
+                ["Cột cách cột khác cùng xã ≤ 3 m: cảnh báo, không chặn nạp. Kiểm tra mã và vị trí trước khi ghi."],
                 ["Nạp cả file một lần; chọn xã và data_source khi upload. Có lỗi: không ghi gì."],
                 ["external_ref là mã kiểm kê của xã (CTA-001, TUYEN-A), không dùng mã hệ thống POLE-0001 / SEG-001."],
                 ["Cột mới không GPS phải có note mô tả vị trí. Bộ đèn khớp theo cột và ngày lắp; sửa qua form."],
@@ -208,6 +212,7 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
         {
             var formula = layout.Columns[i] switch
             {
+                "action" => "\"upsert,delete\"",
                 "road_class" => "\"inter_commune,inter_village\"", "fixture_type" => "\"led_road_lamp\"", "power_source" => "\"grid\"",
                 "cabinet_source" or "feeder_source" => "\"verified,inferred\"", "near_sensitive_poi" => "\"true,false\"", "initial_status" => "\"normal,dim,out\"", "lamp_count" => "\"1,2,3,4\"",
                 "segment_external_ref" => "ds_tuyen_duong", "cabinet_external_ref" => "ds_tu_dien",

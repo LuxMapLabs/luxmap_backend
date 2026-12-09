@@ -186,7 +186,14 @@ internal sealed class WorkbookDocument
         // A nonempty cell without a header must not silently disappear either.
         if (raw.Any(r => r.Number != 1 && r.Cells.Any(c => !columns.ContainsKey(c.Key) && Resolve(c.Value, shared).Length > 0)))
             Errors.Add(new(sheetName, 1, null, "A nonempty column has no header."));
-        var missing = layout.Required.Except(columns.Values, StringComparer.Ordinal).ToArray();
+        // Rows with an explicit non-upsert action need no upsert headers; invalid actions are row errors.
+        // Keep the existing required-header rule for empty sheets and sheets containing upserts.
+        var actionOnly = layout.Kind != ImportKind.Fixtures && raw.Any(r => r.Number != 1
+            && r.Cells.Values.Any(v => Resolve(v, shared).Length > 0)) && raw.Where(r => r.Number != 1
+            && r.Cells.Values.Any(v => Resolve(v, shared).Length > 0)).All(r => columns.Any(c => c.Value == "action"
+                && r.Cells.TryGetValue(c.Key, out var action) && Resolve(action, shared).Length > 0
+                && !Resolve(action, shared).Equals("upsert", StringComparison.OrdinalIgnoreCase)));
+        var missing = (actionOnly ? new[] { "external_ref" } : layout.Required).Except(columns.Values, StringComparer.Ordinal).ToArray();
         if (missing.Length > 0) Errors.Add(new(sheetName, 1, string.Join(", ", missing), "Column missing from the header row."));
         if (Errors.Count > errorStart) return;
         foreach (var (number, cells) in raw.Where(r => r.Number != 1))

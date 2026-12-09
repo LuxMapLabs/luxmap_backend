@@ -53,22 +53,22 @@ measurement_key/sequence, sensor_health_key, firmware_version và calibration_ve
 measurement là mẫu mới nhất; observed của lỗi điện là trung bình NĂM mẫu, không nhất thiết bằng measurement.
 Không còn lamp_count, estimated_lit, estimated_missing, votes hoặc threshold_counts.
 
-## 2. Trung bình NĂM mẫu
+## 2. Bốn mẫu cho dòng điện, năm mẫu cho điện áp và công suất
 
-Năm mẫu phải ON, V/mA/mW hữu hạn, cùng session và có sequence khác nhau. Các mẫu có thể đến từ nhiều gói LoRa và sequence có thể có khoảng trống.
-Giờ đo DS3231 tăng theo sequence, giờ đo/giờ nhận CẢ NĂM mẫu còn trong max_silence_seconds.
+Các mẫu phải ON, V/mA/mW hữu hạn, cùng session và có sequence khác nhau. Các mẫu có thể đến từ nhiều gói LoRa và sequence có thể có khoảng trống.
+Giờ đo DS3231 tăng theo sequence. Giờ đo và giờ nhận của tất cả mẫu dùng để đánh giá đều nằm trong max_silence_seconds.
 Mẫu gửi bù không được tính và bản tin lặp chỉ tính một lần. Cửa sổ dừng khi gặp mẫu OFF hoặc dữ liệu không hợp lệ. Không đánh giá lỗi điện khi INA226/DS3231 báo lỗi.
-Chưa đủ 5 mẫu: status=insufficient_samples và electrical_window.status=insufficient_samples, required_samples=5, các trung bình null. Đây là chưa đủ bằng chứng, không phải điện bình thường và không phải một mã anomaly mới.
+Khi có 4 mẫu ON, current_ma_avg có giá trị và current_drop có thể chuyển status thành anomaly. electrical_window.status vẫn là insufficient_samples, required_samples=5, voltage_avg và power_mw_avg là null cho đến khi đủ 5 mẫu. Nếu chưa có cảnh báo, status vẫn là insufficient_samples.
 Đủ năm mẫu ON: status=evaluated. OFF dùng một mẫu cho current_when_off, required_samples=1; các trường *_avg chính là giá trị mẫu đó. Stale/hardware lỗi: electrical_window=null.
-Đây là năm bản tin đo độc lập, không phải số lần INA226 lấy trung bình nội bộ.
+Cửa sổ được tính từ các bản tin đo độc lập, tách biệt với số lần lấy trung bình nội bộ của INA226.
 
 ### current_drop
 
-current_avg = (I1 + I2 + I3 + I4 + I5) / 5.
+current_avg = (I1 + I2 + I3 + I4) / 4, dùng bốn mẫu ON hợp lệ mới nhất.
 deviation_percent = (current_avg - nominal_current_ma) / nominal_current_ma * 100.
 
 Chỉ báo khi current_avg < nominal_current_ma * 0.95; đúng 5% không báo, tăng dòng không thuộc lỗi này.
-CẢ NĂM điện áp phải >0.1 V và trong dung sai nominal_voltage. current_evaluation_available cho biết điều kiện xét dòng.
+Điện áp của cả bốn mẫu phải >0.1 V và trong dung sai nominal_voltage. current_evaluation_available cho biết điều kiện xét dòng.
 Mất áp/sai áp không được coi dòng tải giảm. Ngưỡng 5% cố định, không dùng current_tolerance_percent cũ.
 Baseline là nominal_current_ma của từng feeder; không tự học từ mẫu đang lỗi, không gán 93.55 mA cho mọi feeder.
 93.5546875 mA (~93.55) là ví dụ hiệu chuẩn trước đây, không phải baseline chung. Lượt đo thực tế 5 log của bộ đủ 10 đèn ngày 24/11/2026 có dòng trung bình 106.5 mA tại áp trung bình 5.3996 V. Người quản trị chọn baseline đúng điều kiện nguồn và cập nhật bằng PUT trong mục 6; thay đổi này không tự sửa nominal_current_ma trong DB.
@@ -107,7 +107,7 @@ Vòng đời Fault/recovery/review hiện có giữ nguyên. Đo áp phía ngu�
 
 | code | Ý nghĩa |
 |---|---|
-| current_drop | Dòng trung bình 5 mẫu giảm quá 5% |
+| current_drop | Dòng trung bình 4 mẫu ON giảm quá 5% |
 | current_when_off | Một mẫu OFF có dòng >10 mA hoặc áp >1 V |
 | telemetry_stale | Điện cũ, không đồng nghĩa node mất kết nối |
 | voltage_loss | Áp trung bình gần 0 khi ON |
@@ -189,7 +189,7 @@ total là số đợt sau lọc, không phải số mẫu hay số phút.
 
 current_drop/current_when_off -> current_anomaly; voltage_loss -> segment_outage; voltage_deviation -> voltage_anomaly;
 hardware -> iot_hardware_fault. telemetry_stale chỉ tạo node_offline khi node thực sự offline (không chỉ replay/điện cũ).
-Lỗi điện đủ 5 mẫu tạo Fault, hardware giữ debounce 5 phút, chống trùng Fault chưa đóng giữ nguyên.
+Lỗi đủ bằng chứng có thể tạo Fault ở lần đánh giá kế tiếp. current_drop dùng 4 mẫu, lỗi áp dùng 5 mẫu, current_when_off dùng 1 mẫu. Lỗi phần cứng giữ debounce 5 phút và chống trùng Fault chưa đóng.
 Phục hồi đủ chứng cứ mới 90 giây: giữ nguyên fault_status (kể cả detected), ghi recovered_at + audit Reported;
 tái phát xóa recovered_at, cập nhật bằng chứng và ghi audit một lần trên cùng Fault đang mở. Lịch sử lỗi khác với vòng đời Fault/WorkOrder.
 Fault cũ không bị xóa khi bỏ đếm bóng.
@@ -281,7 +281,7 @@ Gỡ/thay node không xóa liên kết lịch sử. FK ghép bảo đảm Fault 
 
 Fault tái phát cùng node/feeder/code dùng lại bản ghi đang mở; không đổi quyết định
 Manager hoặc WorkOrder. Notification/audit phục hồi và tái phát chỉ ghi khi đổi đợt,
-không spam mỗi lượt job. Debounce phần cứng vẫn 5 phút; điện vẫn cửa sổ 5 mẫu.
+không spam mỗi lượt job. Debounce phần cứng là 5 phút. Cửa sổ điện dùng 4 mẫu cho dòng khi ON, 5 mẫu cho áp và 1 mẫu cho lỗi khi OFF.
 
 Mã lỗi mới vẫn tạo Fault riêng. Chỉ tự gom vào đúng một Inspection cùng xã, node và
 feeder, còn open/assigned và đang giữ Fault của node đó. Có nhiều phiếu phù hợp,

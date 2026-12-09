@@ -10,9 +10,10 @@ public sealed record ElectricalWindowAssessment(
 internal static class ElectricalWindowEvaluator
 {
     internal const int WindowSize = 5;
+    internal const int CurrentWindowSize = 4;
     internal const double CurrentDropLimit = 5;
     internal const double VoltageLossLimit = 0.1;
-    internal const string Version = "electrical-mean5-off1-v3";
+    internal const string Version = "electrical-current4-voltage5-off1-v4";
 
     internal static (ElectricalWindowAssessment Window, IReadOnlyList<IotAnomaly> Anomalies)
         EvaluateOff(IotMeasurement? sample)
@@ -36,12 +37,22 @@ internal static class ElectricalWindowEvaluator
     internal static (ElectricalWindowAssessment Window, IReadOnlyList<IotAnomaly> Anomalies)
         Evaluate(IReadOnlyList<IotMeasurement> samples, NodeProfile profile)
     {
-        if (samples.Count != WindowSize)
-            return (new("insufficient_samples", samples.Count, WindowSize, null, null, null), []);
-        var voltage = samples.Average(s => s.Voltage);
-        var current = samples.Average(s => s.CurrentMa);
-        var power = samples.Average(s => s.PowerMw);
+        // The service supplies distinct live ON measurements, newest first.
+        var currentSamples = samples.Take(CurrentWindowSize).ToArray();
+        double? current = currentSamples.Length == CurrentWindowSize ? currentSamples.Average(s => s.CurrentMa) : null;
+        var currentAvailable = current.HasValue && currentSamples.All(s => ValidCurrentVoltage(s.Voltage, profile));
         var anomalies = new List<IotAnomaly>();
+        if (currentAvailable && current is double currentMa && currentMa < profile.NominalCurrentMa * 0.95)
+            anomalies.Add(new("current_drop", currentMa, profile.NominalCurrentMa,
+                Math.Round((currentMa - profile.NominalCurrentMa) / profile.NominalCurrentMa * 100, 2), CurrentDropLimit));
+
+        if (samples.Count != WindowSize)
+            return (new("insufficient_samples", samples.Count, WindowSize, null, current, null) {
+                CurrentEvaluationAvailable = currentAvailable,
+            }, anomalies);
+
+        var voltage = samples.Average(s => s.Voltage);
+        var power = samples.Average(s => s.PowerMw);
         if (Math.Abs(voltage) <= VoltageLossLimit)
             anomalies.Add(new("voltage_loss", voltage, null, null, VoltageLossLimit));
         else
@@ -50,12 +61,9 @@ internal static class ElectricalWindowEvaluator
             if (Math.Abs(voltage - profile.NominalVoltage) > profile.NominalVoltage * profile.VoltageTolerancePercent / 100)
                 anomalies.Add(new("voltage_deviation", voltage, profile.NominalVoltage,
                     Math.Round(voltageDeviation, 2), profile.VoltageTolerancePercent));
-            if (samples.All(s => ValidCurrentVoltage(s.Voltage, profile)) && current < profile.NominalCurrentMa * 0.95)
-                anomalies.Add(new("current_drop", current, profile.NominalCurrentMa,
-                    Math.Round((current - profile.NominalCurrentMa) / profile.NominalCurrentMa * 100, 2), CurrentDropLimit));
         }
         return (new("evaluated", WindowSize, WindowSize, voltage, current, power) {
-            CurrentEvaluationAvailable = samples.All(s => ValidCurrentVoltage(s.Voltage, profile)),
+            CurrentEvaluationAvailable = currentAvailable,
         }, anomalies);
     }
 }

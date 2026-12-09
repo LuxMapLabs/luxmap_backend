@@ -55,6 +55,16 @@
     WP5 / WP6 xác nhận (tin nhắn soạn 09/12). Chưa push.</p>
   </div>
 
+  <div class="card" id="pole-last-maintenance">
+    <strong>POLE-LAST-MAINTENANCE — lần bảo trì gần nhất của cột · 09/12/2026</strong>
+    <p><span class="tag t-done">Đã triển khai, đã kiểm trên PostGIS</span>
+    Chi tiết bản đồ và danh sách / chi tiết kiểm kê trả <code>last_maintained_at</code> +
+    <code>last_maintenance_work_order_id</code>: phiếu sửa done / verified mới nhất theo thời điểm hoàn tất,
+    phủ cột theo cùng truy vấn của danh sách cột phiếu. Tính lúc đọc, một truy vấn cho cả trang;
+    không đổi schema hay properties GeoJSON bbox.</p>
+    <p><strong>Kiểm tra:</strong> <code>~WorkOrderTests</code> trên PostGIS 421 pass / 0 fail / 2 skip; phá thử bộ lọc chỉ-phiếu-sửa → 2 test đỏ; OpenAPI đã sinh lại. Còn: báo WP5 / WP6. Commit <code>e2fc5bb</code>, PR #348.</p>
+  </div>
+
   <div class="card" id="wo-pole-gps-lamp-all">
     <strong>WO-POLE-GPS PG-23 / PG-24 — trạng thái đèn cho mọi cột của phiếu cập nhật vị trí · 07/12/2026</strong>
     <p><span class="tag t-next">Backend đã kiểm trên PostGIS, chờ PR vào <code>dev</code></span>
@@ -287,6 +297,16 @@
     <code>SurveyPublicationTests.cs</code>, trap faults-workorders, drift. Test: 429 passed / 2 skipped (WorkOrder, Survey publication,
     pole photo, GPS, cancellation, sync, fault review); phá thử 3 chốt (loại trừ sự cố vừa verify, mốc <code>completed_at</code>,
     chặn sự cố đèn mở khác) đều đỏ rồi khôi phục xanh. Còn: báo WP5, FW xác nhận RS.</p>
+  </div>
+
+  <div class="card" id="asset-import-sync">
+    <strong>ASSET-IMPORT-SYNC · 09/12/2026</strong>
+    <p><span class="tag t-next">Đã hiện thực · chờ owner chạy integration tests</span>
+    Workbook thêm preview dry_run (giữ số đếm thật, rollback), action xoá qua CRUD theo thứ tự ngược,
+    và cảnh báo cột gần nhau ≤ 3 m theo lô. Template/script, README và drift WB-22…WB-25 cập nhật.</p>
+    <p>Files: Import/WorkbookSync.cs, AssetImportWorkbook.cs, controller/contracts/layout/parser/service,
+    Crud/AssetCrudService.cs, Export/AssetExportWorkbook.cs, AssetImportWorkbookSyncTests.cs, AssetWorkbookTestContext.cs, template generator.
+    Build API + tests xanh (0 warning/error); SQL query và template parser đã kiểm không DB. Chưa commit/stage theo yêu cầu. Còn: owner chạy PostGIS tests + phá thử, sinh OpenAPI và báo WP5.</p>
   </div>
 
   <div class="card">

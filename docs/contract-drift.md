@@ -3777,3 +3777,45 @@ Trạng thái và sự cố đã công bố không tự thu hồi.
 **Rollback:** `Down()` từ chối khi còn báo cáo chỉ-trạng-thái.
 
 **Phải báo:** WP6 (gửi báo cáo chỉ-trạng-thái theo `gps_optional_pole_ids`), WP5 (hiện `pole_lamp_reports[]` trên màn duyệt). Chưa báo.
+
+## ASSET-IMPORT-SYNC — preview, xoá dòng và cảnh báo cột gần nhau (09/12/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Ticket ASSET-IMPORT-SYNC, phản hồi Review 1: Excel cần thêm / sửa / xoá / xử lý dữ liệu trùng |
+| **Decision maker** | Mỹ giao hiện thực theo ticket; **SELF-SIGNED**, nền tạm tới FW kế tiếp |
+| **Chạm API** | **Có, additive**: form `dry_run`, cột workbook `action`, response `dry_run` và `deleted`. Năm endpoint import từng loại giữ nguyên |
+| **Nền** | Xây trên ASSET-IMPORT-WORKBOOK / WB-12…WB-21. Không migration, không dependency mới; im lặng 3 ngày làm việc = **ESCALATE** |
+
+| Mã | Quyết định |
+|---|---|
+| WB-22 | `POST /api/v1/assets/import/workbook` thêm form bool **`dry_run`**, mặc định `false`. Preview chạy cùng planner/transaction và luôn rollback. Response thêm `dry_run`; preview hợp lệ có `committed=false`, số đếm và cảnh báo thật; có lỗi giữ số đếm 0 / cảnh báo rỗng. Không lưu audit, thông báo hay dấu cập nhật |
+| WB-23 | Bốn sheet tuyến / tủ / mạch / cột thêm **`action`** tuỳ chọn: trống / `upsert` hoặc `delete`, trim + không phân biệt hoa thường. Xoá chỉ cần `external_ref`, sheet chỉ xoá không đòi header upsert. Mã không tồn tại / trùng mã trong sheet / action lạ → lỗi dòng. Không có action cho bộ đèn; giữ luật header WB-14 |
+| WB-24 | Sau upsert, xoá cột → mạch → tủ → tuyến bằng service CRUD hiện có (QR/ảnh cột cùng transaction). FK chặn → lỗi dòng kèm bảng/constraint, rollback cả file; dừng các lượt xoá còn lại khi gặp FK. Mỗi `WorkbookKindCounts` thêm **`deleted`** (fixtures luôn 0). Không suy xoá từ dòng vắng |
+| WB-25 | Cột cách cột khác cùng xã, khác `external_ref`, **≤ 3 m** → một cảnh báo ở `pole_lat` nêu mã gần nhất và khoảng cách mét (vị trí vẫn là `geom_wkt`). Kiểm cả DB và file, sau các lượt ghi/xoá trong transaction; thiếu GPS không cảnh báo. Cắt warnings ở 100, `total_warnings` thật. Chỉ `SpatialFunctions.DistanceMeters` đo mét, bbox 4326 lọc thô trước; chạy theo lô 100, không N+1 |
+
+**Rollback:** gỡ phần mở rộng ứng dụng, không đổi schema. Client cũ bỏ qua các field mới, file cũ không có action vẫn upsert.
+**OpenAPI:** chủ repo sinh lại bằng pipeline export → consolidate → lint; không sửa tay `docs/openapi/*.json` trong ticket này.
+**Phải báo:** WP5 (preview/confirm, action và số đếm xoá), WP6 nếu đọc workbook result. Chưa báo.
+
+## POLE-LAST-MAINTENANCE — lần bảo trì gần nhất của cột (09/12/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Phản hồi hội đồng Review 1: chưa có thời điểm bảo trì gần nhất theo cột; ticket `POLE-LAST-MAINTENANCE` |
+| **Decision maker** | Yêu cầu triển khai ticket trong chat, 09/12/2026; định nghĩa bám đúng truy vấn cột của phiếu hiện tại |
+| **Chạm API** | **Có**, thêm hai trường response nullable, chỉ đọc: `last_maintained_at` (UTC ISO-8601 `Z`) và `last_maintenance_work_order_id` |
+| **Nền** | **SELF-SIGNED**, nền tạm tới FW kế tiếp; xây trên WO-12 / PG-5. Im lặng 3 ngày làm việc = **ESCALATE**. Không đổi schema / migration |
+
+| Mã | Quyết định |
+|---|---|
+| PLM-1 | Trả hai trường ở gốc `GET /api/v1/map/poles/{id}`, từng `PoleListItem` của `GET /api/v1/assets/poles`, và `pole` trong chi tiết `GET /api/v1/assets/poles/{id}`. **Không** thêm vào properties GeoJSON `/map/poles`, gói offline hay request ghi |
+| PLM-2 | Lấy `completed_at` lớn nhất **khác null** trong các phiếu `task_kind = repair`, `wo_status = done \| verified` phủ cột. Không có phiếu phù hợp → **cả hai null**. Inspection, survey, pole_gps_update không phải bảo trì; open / assigned / in_progress / cancelled không tính, kể cả còn `completed_at`. Không lấy `closed_at` / thời điểm nghiệm thu. Hoà `completed_at`: ưu tiên `created_at` mới hơn, rồi `length(work_order_id), work_order_id` giảm dần để chọn ID ổn định |
+| PLM-3 | “Phủ cột” dùng **chung truy vấn** với `GET /work-orders/{id}/poles`: cột hiện ở `segment_id` của phiếu (trừ pole_gps_update) hoặc tuyến trong `work_order_segment`, **hợp** mục tiêu `work_order_pole_target`, **hợp** cột mang sự cố nối bằng `work_order_fault` (kể cả liên kết đã nhả). Cột chưa tuyến không khớp phiếu chưa tuyến chỉ vì cả hai null. Ảnh `work_order_pole_photo` / `repair_evidence` không tự thêm liên kết phủ cột. Đây là quan hệ **hiện tại**, không phải ảnh chụp lúc hoàn tất: chuyển tuyến / sửa liên kết có thể đổi kết quả |
+| PLM-4 | Tính lúc đọc; Assets khai port `IPoleMaintenanceLookup`, WorkOrders hiện thực, Map dùng lại port. Một truy vấn tập hợp cho mọi ID của trang sau phân trang, chọn một phiếu mới nhất mỗi cột trong SQL; không N+1. Giữ query filter trên cột, phiếu, tuyến nối, mục tiêu và sự cố: phạm vi xã **và bộ lọc người được giao của phiếu** giữ nguyên. Kỹ sư chỉ thấy lịch sử phiếu mình mở được; Quản lý thấy các phiếu trong xã. Không bỏ filter để lấy lịch sử của người khác. Cột ngoài xã vẫn 404 trước lookup |
+
+**OpenAPI:** chủ repo xuất lại và sinh `docs/openapi/*.json`; ticket này không sửa tay các file sinh, không sửa Contract hợp nhất.
+
+**Impact / rollback:** thay đổi response dạng thêm, client cũ bỏ qua được; bỏ lookup và hai trường để rollback ứng dụng, không có dữ liệu hay migration cần hoàn tác.
+
+**Phải báo:** WP5 / WP6 về hai trường mới và giới hạn theo quyền đọc phiếu; chưa báo.
