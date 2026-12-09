@@ -2,7 +2,7 @@
 ticket: ASSET-MAINTENANCE
 title: Asset register fields + maintenance log (C) and a maintenance work-order flow for cabinets and IoT nodes (B)
 status: ready
-phase: 1
+phase: 2
 owner: codex
 branch: feat/ASSET-MAINTENANCE
 ---
@@ -68,3 +68,25 @@ Write `.ai/results/ASSET-MAINTENANCE-p1.md` with, each item backed by file:line 
   `src/LuxMap.Modules.Sync/**`, `src/LuxMap.Modules.Assets/**` (Crud, Entities), `src/LuxMap.Modules.IOT/Entities/**`,
   `src/LuxMap.Shared/**/LuxMapPolicies*`.
 - Sandbox: no Docker/DB. Do not commit, stage, or touch git history. Hard stop after writing the phase-1 result file.
+
+## Phase 1 decisions — signed by Mỹ 09/12/2026 ("Duyệt tất cả")
+Every recommendation in `.ai/results/ASSET-MAINTENANCE-p1.md` §9 is APPROVED as written:
+D-1 (A: log in Assets, typed XOR refs, WorkOrders target link table, DB-only node FK with catalog test, `AMT` prefix width 6),
+D-2 (performed_at UTC timestamptz; next due = local date + calendar months, clamped; `maintenance_status` unknown|upcoming|due|overdue;
+existing agenda timezone), D-3 (new nullable fields on PUT: absent keeps, explicit null clears), **D-4 = A** (Manager creates and assigns
+online; engineer starts/completes offline; no engineer-created WOs, no new create capability), D-5 (inventory `/assets/*` only; map
+`install_date` keeps its fixture meaning), D-6 (one commune, all targets completed together, standalone case, no follow-up, default
+bundle carries maintenance, named segment bundle unchanged), **D-7 = A** (one log row per WO × target at the first done; recomplete edits
+only the WO report; new visit = new WO), D-8 (one active maintenance WO per asset; cabinet and node distinct), D-9 (optional WO-level
+`observation` evidence only), D-10 (retained node identity; new log/target needs an active node; block node deletion while an
+unreleased target exists, in both delete paths), D-11 (manual POST requires client_op_id; WO link server-owned; no edit/delete of
+history), D-12 (limits as proposed), D-13 (due list + manual WO create only; no scheduling-suggestion category).
+
+## Phase 2 — implementation, in two runs
+- **Run C (now): commits C1 + C2 of §8** — register fields, `asset_maintenance`, migration(s), manual log POST, history GET, due list,
+  read fields, D-3 presence semantics, capability probes, drift entries, copy PLAN, tests. NO `task_kind` change in this run.
+- **Run B (later, after C is verified):** B1 + B2.
+Write `.ai/results/ASSET-MAINTENANCE-p2.md` (append a section per run) with real terminal output. Build with
+`dotnet build --disable-build-servers`; tests need Docker which the sandbox lacks — write them, say "not run"; the owner runs them,
+the break-tests, the OpenAPI export and commits. Do not commit, stage, or touch git history. Read migration Up()/Down() you generate
+before finishing (CLAUDE.md "Bẫy chung"); remove any unrequested Drop/Alter and any stray `xmin` column.
