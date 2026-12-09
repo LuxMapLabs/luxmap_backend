@@ -1,0 +1,70 @@
+---
+ticket: ASSET-MAINTENANCE
+title: Asset register fields + maintenance log (C) and a maintenance work-order flow for cabinets and IoT nodes (B)
+status: ready
+phase: 1
+owner: codex
+branch: feat/ASSET-MAINTENANCE
+---
+
+## Why
+Review 1 committee: asset management is thin (no install/maintenance data; the power-management unit should own poles) and
+there is no last-maintenance time. Registration v1.3 line 46: the Manager manages poles, feeders, segments "and maintenance
+history". Main electrical cabinets (`electrical_cabinet`) and IoT nodes (`iot_node`) are the equipment that needs PERIODIC
+maintenance; poles/fixtures are mostly repaired on failure (already covered by repair work orders and, on branch
+`feat/POLE-last-maintenance`, a derived `last_maintained_at` for poles — do not redo that).
+
+## Decided by Mỹ (09/12/2026) — do not reopen, design within these
+1. Build BOTH parts, in this order: **C** (data foundation) then **B** (field workflow). C must stand on its own.
+2. **C — fields (all nullable):**
+   - `electrical_cabinet`: `install_date` (date), `managing_unit` (text), `rated_capacity_kva` (double, finite, > 0), `maintenance_interval_months` (int, 1..120).
+   - `iot_node`: `install_date`, `maintenance_interval_months`.
+   - `pole`: `install_date`, `managing_unit`.
+   Feeder count per cabinet is derived from `feeder`, never stored.
+3. **C — maintenance log:** a new append-only table (working name `asset_maintenance`), one row per maintenance done on a
+   cabinet or an IoT node: asset kind, asset id, commune, performed_at (date or timestamptz — propose), performed_by (account),
+   note, optional work_order_id, data_source, created_at. Derived at read time: `last_maintained_at`,
+   `next_maintenance_due` (= last + interval; null when either is unknown), and a "due / overdue" list for the Manager.
+   Manual entries (back-filling history) by **Manager only**.
+4. **B — workflow:** a NEW `task_kind` value `maintenance` (not a reuse of `repair`: repair is tied to faults and requires an
+   `after` photo). A maintenance work order targets one or more cabinets and/or IoT nodes, follows the existing lifecycle
+   (open → assigned → in_progress → done → verified / cancelled), is done by the Field Engineer from the mobile app OFFLINE,
+   and on **done** the server writes the log row(s) in the same transaction (one audit event per SaveChanges rule).
+5. IoT nodes exist only on the team's TESTBED: maintenance of a node is testbed data and must carry the node's `data_source`,
+   never `field`. Cabinets keep their own `data_source`.
+6. Out of scope: an automatic job that creates maintenance work orders when due; Excel import/export of the new fields
+   (branch `feat/ASSET-IMPORT-sync` is pending and touches the same sheets — list what the follow-up needs, do not design it in).
+
+## Phase 1 — THIS run: survey and specify. Do NOT change any code, migration, test or doc outside `.ai/results/`.
+Write `.ai/results/ASSET-MAINTENANCE-p1.md` with, each item backed by file:line references you actually read:
+1. **Schema (C and B):** exact tables/columns/types, CHECK constraints (finite doubles per CLAUDE.md), FKs (Restrict by default; a
+   cascade only with its guard), indexes (commune-leading → `HasIndex("CommuneId")` rule), `ICommuneScoped` / `HasCommuneReference`,
+   audit (`IAudited`), append-only enforcement (how existing immutable tables do it: `IImmutableRecord`), versioning if any, how
+   the WO→asset target is stored for B (new link table? like `WorkOrderPoleTarget`), `PrefixedId` prefix if rows get display IDs,
+   `copy_dev_to_supabase.py` PLAN entries. Migration name(s) and a symmetric Down().
+2. **Module boundaries:** which module owns the log (Assets? WorkOrders? IOT owns `iot_node`); the ports needed so no reverse
+   project reference is added (see CLAUDE.md "Ranh giới module").
+3. **Endpoints and shapes (snake_case, Contract §0 conventions):** read fields on cabinet / IoT node / pole reads; create/update
+   requests for the new fields (respect the PUT-is-full-replace trap in docs/agents/traps/assets.md — say how absent fields behave);
+   manual log POST + history GET; due/overdue list (filters, pagination, sort that is not `ORDER BY` bare id);
+   for B: create maintenance WO (request shape, validation, who can target what), how it appears in WO list/detail,
+   `GET /work-orders/{id}/poles` equivalent for cabinets/nodes, evidence photo rules (which kinds allowed/required), complete.
+4. **Capabilities:** which `LuxMapPolicies` capabilities change or are added; literal test expectations to update.
+5. **B in every channel:** `task_kind` everywhere it is switched on (grep all), state machine and transitions, notifications,
+   follow-up / `case_id` chains (does maintenance chain with anything?), statistics/report queries that group by task_kind,
+   auto-dispatch / scheduling suggestions that assume a pole or segment, `/sync/bundle` and `/sync/push` (offline create/complete
+   for the engineer, `client_op_id` idempotency, capability per operation). List every place that would silently mis-handle
+   an unknown kind.
+6. **Consumer impact:** exact list of what Web (WP5) and Android (WP6) must change, flagged BREAKING vs additive. Adding a value to
+   `task_kind` is a published-enum change: say whether `task_kind` is in Contract §1 / the OpenAPI enum and what the drift entry
+   must say.
+7. **Test plan** for phase 2 (integration tests on PostGIS, break-tests for each new guard).
+8. **Effort and split:** propose commits (C first, then B) and rough size.
+9. **D-items:** every real ambiguity as `D-x` with options and your recommendation. Do not decide architecture yourself.
+
+## Constraints
+- Read first: CLAUDE.md, `.ai/README.md`, `docs/database/erd.md`, docs/agents/traps/{assets,commune-scope,faults-workorders,
+  iot-lighting,migrations,testing}.md, `docs/contract-drift.md` (recent entries), `src/LuxMap.Modules.WorkOrders/**`,
+  `src/LuxMap.Modules.Sync/**`, `src/LuxMap.Modules.Assets/**` (Crud, Entities), `src/LuxMap.Modules.IOT/Entities/**`,
+  `src/LuxMap.Shared/**/LuxMapPolicies*`.
+- Sandbox: no Docker/DB. Do not commit, stage, or touch git history. Hard stop after writing the phase-1 result file.
