@@ -75,11 +75,14 @@ Migration `AddPoleVideoColumns` (chỉ thêm; `Down()` từ chối khi đã có 
 
 ## Bổ sung ASSET-MAINTENANCE C (09/12/2026, Mỹ duyệt Phase 1)
 
-Thêm tám cột register nullable và `asset_maintenance` ở Assets (AM-C1…AM-C7 SELF-SIGNED);
+Thêm tám cột register nullable và `asset_maintenance` ở Assets (AM-C1…AM-C10 SELF-SIGNED);
 [đặc tả C](../asset-maintenance.md). Maintenance là sự kiện con người, append-only, không version thuật toán.
-Typed XOR cabinet/node, FK ghép cùng xã Restrict; node trỏ retained identity, không giữ active node khỏi bị xoá.
+C3 (Mỹ ký addendum 09/12) thêm `pole_id`, mở CHECK thành typed XOR cabinet/node/pole, FK ghép cùng xã Restrict; node trỏ retained identity, không giữ active node khỏi bị xoá.
 FK WO optional chỉ ở DB trong C; chưa có writer liên kết phiếu. Không đổi enum hoặc workflow WorkOrders/Sync.
-Last/due/status/feeder count tính lúc đọc, không có cột aggregate. Rollback không xoá dữ liệu để ép Down.
+Last/due/status/feeder count tính lúc đọc, không có cột aggregate. Cột lấy thời điểm muộn hơn giữa repair của #348 và MAX log,
+nguồn `repair|maintenance|null`, WO ID chỉ khi repair thắng; không sao repair vào log. Cột không có interval/due.
+Migration mới `AddPoleAssetMaintenance`: FK DB-only `(pole_id, commune_id)` → pole Restrict dùng lại `ak_pole_photo_target`,
+index dẫn đầu xã, Down từ chối khi còn log cột, không xoá unique đích dùng chung. Rollback không xoá dữ liệu để ép Down.
 
 ## ERD
 
@@ -154,9 +157,10 @@ erDiagram
     }
     asset_maintenance {
         text maintenance_id PK "MỚI — AMT, tối thiểu 6 chữ số"
-        text asset_kind "cabinet hoặc iot_node"
-        text cabinet_id FK "XOR node_id, cùng xã"
+        text asset_kind "cabinet / iot_node / pole (C3)"
+        text cabinet_id FK "XOR node_id / pole_id, cùng xã"
         text node_id FK "retained identity, cùng xã"
+        text pole_id FK "C3: nullable, XOR, cùng xã Restrict"
         text commune_id FK
         timestamptz performed_at
         text performed_by FK
@@ -355,8 +359,9 @@ erDiagram
 
     electrical_cabinet ||--o{ feeder : "cấp"
     electrical_cabinet ||--o{ iot_node : "chứa"
-    electrical_cabinet |o--o{ asset_maintenance : "XOR node, Restrict"
+    electrical_cabinet |o--o{ asset_maintenance : "XOR node / pole, Restrict"
     iot_node_identity |o--o{ asset_maintenance : "lịch sử thiết bị, Restrict"
+    pole |o--o{ asset_maintenance : "C3: lịch sử cột, Restrict"
     work_order |o--o{ asset_maintenance : "optional, cùng xã, C chưa ghi"
     road_segment |o--o{ pole : "chưa phân tuyến khi null"
     feeder ||--o{ pole : ""

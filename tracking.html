@@ -54,18 +54,25 @@
   </div>
 
   <div class="card" id="asset-maintenance-c">
-    <strong>ASSET-MAINTENANCE · Phase 2 Run C (C1 + C2) · 09/12/2026</strong>
-    <p><span class="tag t-done">Đã hiện thực, đã kiểm trên PostGIS</span>
+    <strong>ASSET-MAINTENANCE · Phase 2 Run C (C1 + C2 + C3) · 09/12/2026</strong>
+    <p><span class="tag t-done">C1/C2/C3 đã kiểm trên PostGIS</span>
     Tám trường sổ tài sản, lịch sử bảo trì bất biến AMT, manual POST có retry, history và due list dùng lịch địa phương;
     không sửa task_kind, WorkOrders hay Sync. Mỹ ký Phase 1 ngày 09/12.</p>
     <p><strong>Files:</strong> Assets CRUD/entities/maintenance; IOT registry và node port; Persistence migration/snapshot/audit;
     Shared prefix; Swagger filters/generator; copy PLAN; tests; <a href="docs/asset-maintenance.md">API notes</a>, drift, ERD,
     <a href=".ai/results/ASSET-MAINTENANCE-p2.md">Phase 2 evidence</a>.</p>
-    <p><strong>Kiểm tra:</strong> 45/45 test bảo trì trên PostGIS; full suite: 6 test cũ đỏ do khoá JSON mới và test migration lùi
+    <p><strong>Kiểm tra C1/C2:</strong> 45/45 test bảo trì trên PostGIS; full suite: 6 test cũ đỏ do khoá JSON mới và test migration lùi
     ghi entity ở schema cũ — đã sửa, chạy lại xanh; lỗi ffmpeg VFR của Storage có sẵn trên dev (ffmpeg 9.1 local).
     Phá thử 3 chốt (trigger bất biến, nguồn dữ liệu, PUT giữ trường vắng) → đúng test đỏ. OpenAPI sinh lại, lint hợp lệ, chỉ thêm.</p>
-    <p><strong>Còn lại:</strong> Run B (task_kind <code>maintenance</code>, đồng bộ offline); cột Excel cho trường mới;
-    WP5 / WP6 xác nhận (tin nhắn soạn 09/12). Chưa push.</p>
+    <p><strong>Run C3:</strong> Addendum cột đã ký: manual/history nhận <code>pole</code>, FK ghép cùng xã Restrict,
+    XOR ba loại, migration mới <code>20261209143231_AddPoleAssetMaintenance</code> (Down từ chối lịch sử cột).
+    Ba read surface của #348 lấy muộn hơn giữa repair và MAX log, thêm <code>last_maintenance_source</code>,
+    WO ID chỉ khi repair thắng; không interval/due cho cột. Assets hợp một query mỗi nguồn cho cả trang; không sửa WorkOrders/Sync.
+    Test C3 và test #348 đã bổ sung. <strong>Kiểm C3:</strong> 613/613 lớp liên quan trên PostGIS; full suite
+    Api 2338 pass, chỉ còn 2 lỗi có sẵn trên dev (mã cột cố định khi chạy chung) + ffmpeg VFR local.
+    Phá thử: bỏ log → đỏ; log luôn thắng → đỏ; hoà cho log → đỏ; bỏ chốt Down → đỏ. OpenAPI sinh lại, lint hợp lệ.</p>
+    <p><strong>Còn lại:</strong> WP5 / WP6 xác nhận (lưu ý <code>last_maintained_at</code> của cột đổi nghĩa, AM-C9);
+    Run B (task_kind <code>maintenance</code>, đồng bộ offline); cột Excel cho trường mới. Chưa push.</p>
   </div>
 
   <div class="card" id="pole-last-maintenance">
@@ -73,9 +80,11 @@
     <p><span class="tag t-done">Đã triển khai, đã kiểm trên PostGIS</span>
     Chi tiết bản đồ và danh sách / chi tiết kiểm kê trả <code>last_maintained_at</code> +
     <code>last_maintenance_work_order_id</code>: phiếu sửa done / verified mới nhất theo thời điểm hoàn tất,
-    phủ cột theo cùng truy vấn của danh sách cột phiếu. Tính lúc đọc, một truy vấn cho cả trang;
-    không đổi schema hay properties GeoJSON bbox.</p>
-    <p><strong>Kiểm tra:</strong> <code>~WorkOrderTests</code> trên PostGIS 421 pass / 0 fail / 2 skip; phá thử bộ lọc chỉ-phiếu-sửa → 2 test đỏ; OpenAPI đã sinh lại. Còn: báo WP5 / WP6. Commit <code>e2fc5bb</code>, PR #348.</p>
+    phủ cột theo cùng truy vấn của danh sách cột phiếu. <strong>C3 mở rộng nghĩa:</strong> chọn muộn hơn với lịch sử bảo trì tay,
+    thêm <code>last_maintenance_source</code>; WO ID chỉ khi nguồn repair, hoà thời gian giữ repair.
+    Tính lúc đọc, một query tập hợp mỗi nguồn cho cả trang;
+    C3 thêm schema log, không đổi properties GeoJSON bbox; test C3 chưa chạy.</p>
+    <p><strong>Kiểm tra #348 (trước C3):</strong> <code>~WorkOrderTests</code> trên PostGIS 421 pass / 0 fail / 2 skip; phá thử bộ lọc chỉ-phiếu-sửa → 2 test đỏ; OpenAPI đã sinh lại. Còn: báo WP5 / WP6. Commit <code>e2fc5bb</code>, PR #348.</p>
   </div>
 
   <div class="card" id="wo-pole-gps-lamp-all">

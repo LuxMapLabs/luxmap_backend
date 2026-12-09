@@ -32,6 +32,7 @@ public sealed class AssetsModule : ILuxMapModule
         services.AddSingleton(StoredObjectColumn.Thumbnail(StorageBucket.Evidence, "cabinet_asset_photo"));
         services.AddScoped<AssetCrudService>();
         services.AddScoped<Maintenance.AssetMaintenanceService>();
+        services.AddScoped<Maintenance.PoleMaintenanceReader>();
         services.AddScoped<PoleRelocation>();
         services.AddScoped<AssetImportService>();
         services.AddScoped<Export.AssetExportWorkbook>();

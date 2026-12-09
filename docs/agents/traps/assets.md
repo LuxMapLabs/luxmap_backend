@@ -12,6 +12,12 @@
   `20261209132943_AddAssetRegisterAndMaintenanceHistory`, để C không sửa source WorkOrders. Catalog test trong
   `AssetMaintenanceMigrationTests` canh nó; snapshot không thấy. Lượt B nếu đưa quan hệ vào EF phải giữ đúng constraint đã tồn tại,
   không tạo FK trùng hoặc bỏ chốt. FK node-history thì IOT mapping thật tới `iot_node_identity`.
+- C3: `PoleMaintenanceReader` ở Assets hợp port repair materialized của #348 với một query MAX log cho cả trang.
+  Map và inventory dùng cùng reader; giữ filter người được giao ở port repair, log chỉ theo xã. Hoà giờ giữ repair,
+  maintenance thắng phải xoá WO ID. Pole log có FK ghép cùng xã Restrict, không interval/due; migration C1 bất biến.
+  FK `fk_asset_maintenance_pole_pole_id_commune_id` chỉ ở DB, dùng lại `ak_pole_photo_target` như ảnh cột;
+  không khai principal key ở EF (nếu khai, `Pole.CommuneId` thành key property và phá hành vi `CommuneWriteGuard`).
+  Catalog test canh FK này; migration Down không được xoá unique đích dùng chung.
 - Due list hợp tủ/node trước filter/count/page; không ghép hai trang. Trong UNION, enum **hằng** có thể ra integer dù enum cột
   lịch sử lưu text; so trực tiếp hai expression đó sinh SQL `text = integer`. So typed XOR refs trong query ngày, kiểm SQL render
   và test chạy PostGIS. `MAX(performed_at)` → múi giờ agenda → ngày → cộng tháng lịch; không cộng ngày cố định hay thay last bằng install.

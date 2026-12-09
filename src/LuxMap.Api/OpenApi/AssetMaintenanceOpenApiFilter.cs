@@ -20,12 +20,12 @@ public sealed class AssetMaintenanceOpenApiFilter : IOperationFilter, ISchemaFil
             if (parameter.Name == "asset_kind") parameter.Schema = new OpenApiSchema
             {
                 Type = JsonSchemaType.String,
-                Enum = [.. Enum.GetValues<MaintenanceAssetKind>().Select(k => JsonValue.Create(WireEnum.Name(k))!)],
+                Enum = [.. Enum.GetValues<MaintenanceAssetKind>().Where(k => !due || k != MaintenanceAssetKind.Pole).Select(k => JsonValue.Create(WireEnum.Name(k))!)],
             };
             if (parameter.Name == "maintenanceId") parameter.Schema = new OpenApiSchema { Type = JsonSchemaType.String, Pattern = "^AMT-[0-9]{6,}$" };
             if (parameter.Name == "status") parameter.Description = "CSV unknown,upcoming,due,overdue; defaults to due,overdue. Missing history/interval is unknown.";
             if (parameter.Name == "data_source") parameter.Description = "CSV field,public_imagery,calibration_rig,simulated; filters before count/page. Nodes only use calibration_rig or simulated.";
-            if (parameter.Name == "asset_id") parameter.Description = "Requires asset_kind. A typed cabinet/node ID.";
+            if (parameter.Name == "asset_id") parameter.Description = "Requires asset_kind. A typed cabinet/node ID for due queries; history also accepts a pole ID.";
             if (parameter.Name == "sort") parameter.Schema = new OpenApiSchema
             {
                 Type = JsonSchemaType.String,
@@ -63,5 +63,14 @@ public sealed class AssetMaintenanceOpenApiFilter : IOperationFilter, ISchemaFil
         }
         if (context.Type == typeof(MaintenanceDueItem) && properties["location"] is OpenApiSchemaReference location)
             properties["location"] = new OpenApiSchema { Type = JsonSchemaType.Object | JsonSchemaType.Null, AllOf = [location] };
+        if (context.Type == typeof(MaintenanceDueItem))
+            properties["asset_kind"] = new OpenApiSchema { Type = JsonSchemaType.String, Enum = [JsonValue.Create("cabinet")!, JsonValue.Create("iot_node")!] };
+        if (context.Type == typeof(LuxMap.Modules.Assets.Crud.PoleListItem) || context.Type == typeof(LuxMap.Modules.Map.Features.PoleMapDetail))
+            properties["last_maintenance_source"] = new OpenApiSchema
+            {
+                Type = JsonSchemaType.String | JsonSchemaType.Null,
+                Enum = [JsonValue.Create("repair")!, JsonValue.Create("maintenance")!, null!],
+                Description = "Later of the caller-visible completed repair and MAX pole maintenance performed_at. Repair wins equal timestamps; null without either source.",
+            };
     }
 }

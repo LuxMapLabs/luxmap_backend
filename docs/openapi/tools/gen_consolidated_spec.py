@@ -112,7 +112,7 @@ d["components"]["schemas"]["SyncError"]["properties"]["details"]["additionalProp
 TAGS = OrderedDict([
     ("Auth", "MOBILE (Android) — refresh token trong body. Riêng GET /auth/me dùng chung cho web và mobile."),
     ("WebAuth", "WEB (trình duyệt) — refresh token chỉ trong cookie HttpOnly, kiểm Origin."),
-    ("AssetMaintenance", "ASSET-MAINTENANCE C (SELF-SIGNED): immutable cabinet/node history; ReadNetwork reads, ManageAssets records and reads the due calendar."),
+    ("AssetMaintenance", "ASSET-MAINTENANCE C (SELF-SIGNED): immutable cabinet/node/pole history; ReadNetwork reads, ManageAssets records and reads the due calendar."),
     ("Assets", "Quản lý kiểm kê tài sản — Contract §5.3. Không phải endpoint bản đồ §5.1. Ghi = Quản lý (cap:manage_assets); đọc = cap:read_network."),
     ("PoleAssetPhotos", "Gallery cột online-only — APH-1; upload manager/field_engineer, đọc ReadNetwork, ẩn ManageAssets."),
     ("CabinetAssetPhotos", "Gallery tủ online-only — APH-1; Evidence, giữ bytes khi ẩn."),
@@ -539,8 +539,8 @@ SUMMARY.update({
     ("get", "/api/v1/iot/feeders/{feederId}/diagnostics/history"): "Lịch sử đợt lỗi feeder mỗi 5 giây; fault_id liên kết lưu bền và fault_status hiện tại nullable; lọc thời gian, phân trang",
 })
 
-# ASSET-MAINTENANCE C (SELF-SIGNED 09/12/2026): immutable cabinet / IoT-node maintenance history and due calendar.
-SUMMARY[("post", "/api/v1/assets/maintenance")] = "[TẠM — ASSET-MAINTENANCE] Quản lý ghi tay một lần bảo dưỡng tủ / IoT node; client_op_id bắt buộc, 201 / replay 200; nguồn và xã lấy từ tài sản"
+# ASSET-MAINTENANCE C (SELF-SIGNED 09/12/2026): immutable cabinet / IoT-node / pole maintenance history; cabinet/node due calendar.
+SUMMARY[("post", "/api/v1/assets/maintenance")] = "[TẠM — ASSET-MAINTENANCE] Quản lý ghi tay một lần bảo dưỡng tủ / IoT node / cột; client_op_id bắt buộc, 201 / replay 200; nguồn và xã lấy từ tài sản"
 SUMMARY[("get", "/api/v1/assets/maintenance")] = "[TẠM — ASSET-MAINTENANCE] Lịch sử bảo dưỡng phân trang; lọc tài sản, xã, nguồn, người làm, thời gian; không sửa / xoá"
 SUMMARY[("get", "/api/v1/assets/maintenance/{maintenanceId}")] = "[TẠM — ASSET-MAINTENANCE] Một lần bảo dưỡng; ngoài phạm vi xã → 404"
 SUMMARY[("get", "/api/v1/assets/maintenance-due")] = "[TẠM — ASSET-MAINTENANCE] Tủ / node theo hạn bảo dưỡng: last_maintained_at, next_maintenance_due, maintenance_status (Quản lý)"

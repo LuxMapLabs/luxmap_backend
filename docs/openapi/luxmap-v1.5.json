@@ -2315,7 +2315,7 @@
           "manager"
         ],
         "x-luxmap-client": "shared",
-        "summary": "[TẠM — ASSET-MAINTENANCE] Quản lý ghi tay một lần bảo dưỡng tủ / IoT node; client_op_id bắt buộc, 201 / replay 200; nguồn và xã lấy từ tài sản",
+        "summary": "[TẠM — ASSET-MAINTENANCE] Quản lý ghi tay một lần bảo dưỡng tủ / IoT node / cột; client_op_id bắt buộc, 201 / replay 200; nguồn và xã lấy từ tài sản",
         "operationId": "postAssetsMaintenance",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "§5.3"
@@ -2331,7 +2331,8 @@
             "schema": {
               "enum": [
                 "cabinet",
-                "iot_node"
+                "iot_node",
+                "pole"
               ],
               "type": "string"
             }
@@ -2339,7 +2340,7 @@
           {
             "name": "asset_id",
             "in": "query",
-            "description": "Requires asset_kind. A typed cabinet/node ID.",
+            "description": "Requires asset_kind. A typed cabinet/node ID for due queries; history also accepts a pole ID.",
             "schema": {
               "type": "string"
             }
@@ -2632,7 +2633,7 @@
           {
             "name": "asset_id",
             "in": "query",
-            "description": "Requires asset_kind. A typed cabinet/node ID.",
+            "description": "Requires asset_kind. A typed cabinet/node ID for due queries; history also accepts a pole ID.",
             "schema": {
               "type": "string"
             }
@@ -31374,7 +31375,8 @@
       "MaintenanceAssetKind": {
         "enum": [
           "cabinet",
-          "iot_node"
+          "iot_node",
+          "pole"
         ],
         "type": "string"
       },
@@ -31386,7 +31388,11 @@
         "type": "object",
         "properties": {
           "asset_kind": {
-            "$ref": "#/components/schemas/MaintenanceAssetKind"
+            "enum": [
+              "cabinet",
+              "iot_node"
+            ],
+            "type": "string"
           },
           "asset_id": {
             "type": "string"
@@ -31883,6 +31889,16 @@
             "type": "string",
             "nullable": true
           },
+          "last_maintenance_source": {
+            "enum": [
+              "repair",
+              "maintenance",
+              null
+            ],
+            "type": "string",
+            "description": "Later of the caller-visible completed repair and MAX pole maintenance performed_at. Repair wins equal timestamps; null without either source.",
+            "nullable": true
+          },
           "photo_count": {
             "type": "integer",
             "format": "int32"
@@ -32056,6 +32072,13 @@
         },
         "additionalProperties": false
       },
+      "PoleMaintenanceSource": {
+        "enum": [
+          "repair",
+          "maintenance"
+        ],
+        "type": "string"
+      },
       "PoleMapBaseline": {
         "required": [
           "direction"
@@ -32114,6 +32137,16 @@
           },
           "last_maintenance_work_order_id": {
             "type": "string",
+            "nullable": true
+          },
+          "last_maintenance_source": {
+            "enum": [
+              "repair",
+              "maintenance",
+              null
+            ],
+            "type": "string",
+            "description": "Later of the caller-visible completed repair and MAX pole maintenance performed_at. Repair wins equal timestamps; null without either source.",
             "nullable": true
           },
           "power_state": {
@@ -37301,7 +37334,7 @@
     },
     {
       "name": "AssetMaintenance",
-      "description": "ASSET-MAINTENANCE C (SELF-SIGNED): immutable cabinet/node history; ReadNetwork reads, ManageAssets records and reads the due calendar."
+      "description": "ASSET-MAINTENANCE C (SELF-SIGNED): immutable cabinet/node/pole history; ReadNetwork reads, ManageAssets records and reads the due calendar."
     },
     {
       "name": "Assets",

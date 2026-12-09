@@ -50,7 +50,7 @@ public sealed class AssetMaintenanceService(LuxMapDbContext db, IMaintenanceNode
     private IQueryable<AssetMaintenanceItem> Items(IQueryable<AssetMaintenance> rows)
         => rows.Select(m => new AssetMaintenanceItem
         {
-            MaintenanceId = m.MaintenanceId, AssetKind = m.AssetKind, AssetId = m.CabinetId ?? m.NodeId!,
+            MaintenanceId = m.MaintenanceId, AssetKind = m.AssetKind, AssetId = m.CabinetId ?? m.NodeId ?? m.PoleId!,
             CommuneId = m.CommuneId, PerformedAt = m.PerformedAt, PerformedBy = m.PerformedBy,
             PerformedByName = db.Set<AppUser>().Where(u => u.UserId == m.PerformedBy).Select(u => u.FullName).First()!,
             Note = m.Note, WorkOrderId = m.WorkOrderId, DataSource = m.DataSource, CreatedAt = m.CreatedAt,
@@ -77,7 +77,7 @@ public sealed class AssetMaintenanceService(LuxMapDbContext db, IMaintenanceNode
         {
             var old = await db.Set<AssetMaintenance>().AsNoTracking().SingleOrDefaultAsync(m => m.ClientOpId == op, ct);
             if (old is null) return null;
-            if (old.AssetKind != kind || (old.CabinetId ?? old.NodeId) != request.AssetId || old.PerformedAt != performed ||
+            if (old.AssetKind != kind || (old.CabinetId ?? old.NodeId ?? old.PoleId) != request.AssetId || old.PerformedAt != performed ||
                 old.PerformedBy != request.PerformedBy || old.Note != note || old.WorkOrderId is not null) throw Conflict();
             return await GetAsync(old.MaintenanceId, ct);
         }
@@ -86,6 +86,15 @@ public sealed class AssetMaintenanceService(LuxMapDbContext db, IMaintenanceNode
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         MaintenanceAssetRow target;
         if (kind == MaintenanceAssetKind.IotNode) target = await nodes.LockAsync(db, request.AssetId, ct);
+        else if (kind == MaintenanceAssetKind.Pole)
+        {
+            var commune = await db.Set<Pole>().Where(p => p.PoleId == request.AssetId)
+                .Select(p => p.CommuneId).SingleOrDefaultAsync(ct) ?? throw Missing();
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM pole WHERE pole_id = {request.AssetId} AND commune_id = {commune} FOR UPDATE", ct);
+            target = await db.Set<Pole>().AsNoTracking().Where(p => p.PoleId == request.AssetId)
+                .Select(p => new MaintenanceAssetRow { AssetId = p.PoleId, CommuneId = p.CommuneId, DataSource = p.DataSource })
+                .SingleOrDefaultAsync(ct) ?? throw Missing();
+        }
         else
         {
             var commune = await Cabinets().Where(c => c.AssetId == request.AssetId).Select(c => c.CommuneId).SingleOrDefaultAsync(ct) ?? throw Missing();
@@ -108,6 +117,7 @@ public sealed class AssetMaintenanceService(LuxMapDbContext db, IMaintenanceNode
             MaintenanceId = await db.Database.SqlQueryRaw<string>(idSql).SingleAsync(ct), AssetKind = kind,
             CabinetId = kind == MaintenanceAssetKind.Cabinet ? target.AssetId : null,
             NodeId = kind == MaintenanceAssetKind.IotNode ? target.AssetId : null,
+            PoleId = kind == MaintenanceAssetKind.Pole ? target.AssetId : null,
             CommuneId = target.CommuneId, DataSource = target.DataSource, PerformedAt = performed,
             PerformedBy = performer, Note = note, ClientOpId = op, CreatedAt = now,
         };
@@ -149,7 +159,7 @@ public sealed class AssetMaintenanceService(LuxMapDbContext db, IMaintenanceNode
         var rows = db.Set<AssetMaintenance>().AsNoTracking();
         if (communes is not null) rows = rows.Where(m => communes.Contains(m.CommuneId));
         if (filter.AssetKind is { } kind) rows = rows.Where(m => m.AssetKind == kind);
-        if (filter.AssetId is { } id) rows = rows.Where(m => (m.CabinetId ?? m.NodeId) == id);
+        if (filter.AssetId is { } id) rows = rows.Where(m => (m.CabinetId ?? m.NodeId ?? m.PoleId) == id);
         if (filter.Sources is { } sources) rows = rows.Where(m => sources.Contains(m.DataSource));
         if (filter.WorkOrderId is { } workOrder) rows = rows.Where(m => m.WorkOrderId == workOrder);
         if (filter.PerformedBy is { } performer) rows = rows.Where(m => m.PerformedBy == performer);

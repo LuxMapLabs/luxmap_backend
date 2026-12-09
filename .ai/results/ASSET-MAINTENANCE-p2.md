@@ -231,3 +231,155 @@ Break-tests (each restored with `cp`, then 45/45 pass again):
 ## Run B
 
 Not performed or authorized in this run. Append its evidence here only after its own execution.
+
+## Run C3 — poles in maintenance history (09/12/2026)
+
+Agent: Codex. Implemented only the signed final addendum (“Cách A”) on the existing branch containing C1/C2 and PR #348.
+Read `CLAUDE.md` / `AGENTS.md`, `.ai/README.md`, sources/commands, the complete task/addendum, this prior result,
+regional traps, existing C1/C2 and #348 implementation/tests, drift, API notes and ERD before changing their areas.
+**No staging, commit, push, git-history mutation, Docker, database apply, or test execution.**
+
+### Changes and scope
+
+- Added `MaintenanceAssetKind.Pole` and nullable typed `AssetMaintenance.PoleId`. Three-way XOR and kind CHECKs reject
+  missing/multiple/wrong typed targets. New migration **`20261209143231_AddPoleAssetMaintenance`**, Designer and snapshot;
+  neither `20261209132943_AddAssetRegisterAndMaintenanceHistory` file was edited.
+- The new composite pole FK is Restrict and database-only, reusing the existing `ak_pole_photo_target` from
+  `AddWorkOrderPolePhotos`, as `pole_asset_photo` already does. Mapping a new principal key in EF would turn
+  `Pole.CommuneId` into a key property and change the existing `CommuneWriteGuard` behavior. Catalog/SQL tests guard the raw FK;
+  a model assertion ensures CommuneId stays outside Pole's EF keys. No redundant unique constraint is added to Pole.
+- Added explicit pole/commune and commune-leading pole/time indexes; retained the full commune index. Read final Up/Down
+  and rendered SQL. Up only adds the nullable column/indexes/FK and replaces the two requested CHECKs. Down checks for any pole
+  history/reference before any DROP, then restores the old two-kind checks. It preserves cabinet/node history and the shared
+  pole target key. No unrelated column/index removal, alteration or physical `xmin` in Up.
+- Manual POST and history reads now accept poles. POST checks scope before locking, locks the pole, rereads scalar metadata,
+  snapshots commune/source, and reuses Manager/performer/time/note/replay/audit/immutability behavior. No repair is copied into
+  history. History projection/filter/replay all account for the new typed ID. Copy PLAN includes selected pole-parent closure.
+- Added Assets-owned `PoleMaintenanceReader`, shared by map detail and inventory pole list/detail. It compares #348's visible
+  repair completion with grouped `MAX(performed_at)`. Output adds nullable `last_maintenance_source=repair|maintenance|null`;
+  work-order ID is populated only for repair. A backfill cannot replace a newer event. Equal timestamps retain repair attribution.
+- **Query interpretation:** the current `IPoleMaintenanceLookup` returns a materialized dictionary. To honor this run's explicit
+  prohibition on WorkOrders changes, C3 retains its existing batched repair query and adds **one grouped history query per page**:
+  two bounded queries total, one per source, never N+1. Combination happens in Assets. This interpretation and tie behavior were
+  surfaced in chat and are recorded in AM-C9/API notes; there is no claim of one combined SQL statement.
+- No pole maintenance interval, due date or calendar membership. Due `asset_kind=pole` is rejected with the existing field error.
+  OpenAPI filter distinguishes three-kind history from two-kind due and publishes the nullable source enum. Generator text is
+  updated, but generated JSON/Contract are unchanged for the owner's export step. Bbox properties and offline shapes are unchanged.
+- Updated AM-C8…AM-C10 drift and a supersession note on #348's PLM entry, `docs/asset-maintenance.md`, ERD, regional trap,
+  README link text and the existing tracking cards. C1/C2's earlier PostGIS evidence is explicitly separate from unrun C3 tests.
+- `TaskKind`, WorkOrders and Sync source remain unchanged. Two direct map-service test constructors now wrap the existing repair
+  lookup in the new reader; the shared WorkOrderTests teardown purges its own maintenance rows under the existing test-only
+  purge setting before parent/account cleanup. This is test fixture cleanup, not a work-order workflow change.
+
+### Tests written and compiled — not run
+
+- `AssetMaintenanceTests`: pole POST/history IDs and source snapshot, normalized and conflicting retries, concurrent identical
+  replay/one audit, literal four-role POST probes, foreign asset/history visibility, Restrict deletion, exclusion from calendar,
+  EF immutability and read/write/audit guards, shared pole row lock using FOR NO KEY UPDATE. Existing cabinet cases are retained.
+- `AssetMaintenanceMigrationTests`: C3 upgrade/down/reapply with old cabinet history, exact FK/index catalog, preservation of
+  the shared target key, no EF Pole.CommuneId key, three-way XOR and missing/foreign parent rejection, pole deletion restriction,
+  SQL immutability and refusal of lossy Down. Updated existing C1/C2 latest-catalog expectations for the new FK/indexes.
+- Existing #348 `PoleLastMaintenanceTests`: source/null assertions on every existing case; manual-only, repair-newer,
+  manual-newer, older backfill, equal-time repair attribution and assignee visibility across all three read surfaces;
+  no duplicate repair history; one batched query per source for both page sizes; bbox source field exclusion.
+- `OpenApiSpecTests`, `AssetReadShapeTests`, `PoleDetailEndpointTests`: additive source shape, three history kinds, two calendar
+  kinds, no pole interval/due fields. Copy-plan test adds valid/missing/excluded pole-parent cases.
+
+**All tests and break-tests are not run.** Docker/PostGIS is unavailable in this sandbox, as stated in the task.
+No passing test count or live HTTP/migration/concurrency acceptance is claimed. Python syntax compilation is not a test run.
+
+### Real terminal evidence
+
+Scaffolded using a temporary model-only factory with Program's module catalog and an unused localhost:1 connection;
+no connection was opened. The factory was removed immediately after scaffolding and is absent from the final source/build.
+The generated migration was narrowed to reuse the existing database-only pole key, preserving the established guard behavior.
+
+```text
+$ MSBUILDDISABLENODEREUSE=1 dotnet ef migrations add AddPoleAssetMaintenance -p src/LuxMap.Persistence -s src/LuxMap.Api -o Migrations --no-build
+Done. To undo this action, use 'ef migrations remove'
+
+$ dotnet build --disable-build-servers --no-restore -m:1 -p:UseSharedCompilation=false
+Build succeeded.
+.../tests/LuxMap.Api.Tests/CabinetMultiNodeMigrationTests.cs(41,47): warning EF1002: Method 'SqlQueryRaw' inserts interpolated strings directly into the SQL ...
+    1 Warning(s)
+    0 Error(s)
+Time Elapsed 00:00:13.73
+```
+
+The warning is in an untouched existing test. Intermediate compilation identified a required fixture CabinetName and direct
+map-service constructor updates; both were corrected before the successful final build above.
+
+A temporary console probe under `/private/tmp/asset-maintenance-c3` invoked the **production** PoleMaintenanceReader with an
+empty repair-port stub and logged EF's generated query execution plan. A connection interceptor deliberately throws before
+opening, so this verifies translation only. It also compares model/snapshot and renders migration SQL without applying it.
+
+```text
+$ dotnet /private/tmp/asset-maintenance-c3/bin/Debug/net10.0/query.dll
+... SELECT a.pole_id AS PoleId, max(a.performed_at) AS PerformedAt
+    FROM asset_maintenance AS a
+    WHERE (@ef_filter__IsSystemWide2 || a.commune_id = ANY(@ef_filter__CommuneIds))
+      && ((a.pole_id != NULL) && a.pole_id = ANY(@poleIds))
+    GROUP BY a.pole_id ...
+Production history query translated; connection intercepted before opening.
+Pending model changes: False
+Migration: 20261209143231_AddPoleAssetMaintenance
+Up has unrelated drops/alters/xmin: False
+Down guard precedes DROP: True
+```
+
+The SQL-like excerpt above is EF's execution-plan printer, before final SQL null-semantics processing, not SQL executed on Postgres.
+Final scripts are `/private/tmp/asset-maintenance-c3/up.sql` and `down.sql`; both were read, neither applied.
+
+```text
+$ python3 -m py_compile scripts/copy_dev_to_supabase.py scripts/tests/test_asset_maintenance_copy_plan.py docs/openapi/tools/gen_consolidated_spec.py
+[no output; exit 0]
+$ git diff --check
+[no output; exit 0]
+$ git diff --cached --stat
+[no output]
+$ git diff --name-only -- src/LuxMap.Modules.WorkOrders src/LuxMap.Modules.Sync src/LuxMap.Shared src/LuxMap.Persistence/Migrations/20261209132943_AddAssetRegisterAndMaintenanceHistory.cs src/LuxMap.Persistence/Migrations/20261209132943_AddAssetRegisterAndMaintenanceHistory.Designer.cs docs/api-contract-v1.1.md docs/openapi/luxmap-v1.json docs/openapi/luxmap-v1.5.json
+[no output]
+```
+
+### Owner verification remaining
+
+Run C3/C1/C2 plus #348 on Docker/PostGIS, including migration/catalog/guard tests and changed read-shape/schema tests, then the
+normal nonbenchmark suite. Include `CommuneWriteScopeTests`, the two map-service fixture classes and copy-plan test.
+Break-test the pole XOR/FK, rollback guard, snapshot source/lock, replay/audit, MAX vs insertion time, source/WO-ID selection,
+repair visibility and per-page batching. Restore break-tests with cp/touch and rebuild. Export raw OpenAPI → generator → lint,
+review client changes and exercise the three pole read surfaces with each source/role before release. No production database
+was migrated. A rollback reader serving stored pole events must retain support for that enum kind.
+
+- ✅ **Verified:** solution and test assemblies compile with build servers disabled; Python syntax; final migration/SQL/diff review;
+  model/snapshot agreement and production grouped-query translation without DB access; no protected-source diff or staged changes.
+- ⚠️ **Could not verify:** tests/break-tests, PostGIS apply/down/reapply, HTTP, concurrency, performance or OpenAPI/client acceptance.
+- 📌 **Remaining assumptions:** “one set-based query per page” is implemented per source to keep WorkOrders unchanged; ties retain
+  repair. These choices are explicit in AM-C9 and API notes. Run B is untouched and not performed by C3.
+
+
+### Run C3 — owner run, real output (Claude, 09/12/2026)
+
+```
+dotnet build --disable-build-servers                       0 Error(s)
+AssetMaintenance|AssetReadShape|PoleDetail|StationaryLux|SurveyPublication|OpenApiSpec|WorkOrderTests
+                                                           Passed!  - Failed: 0, Passed: 613, Skipped: 2, Total: 615
+LuxMap.Shared.Tests                                        Passed!  - Failed: 0, Passed: 456
+copy plan unittest                                         OK
+full dotnet test                                           Api: Failed 2, Passed 2338, Skipped 7, Total 2347
+                                                           Storage: Failed 1 (ffmpeg VFR, local ffmpeg 9.1)
+```
+
+The 2 Api failures (`Work_order_poles_excludes_unrelated_unassigned_poles…`, `Scheduling_paging_keeps_ids_in_numeric_order…`)
+fail identically on plain `origin/dev` 7098a40 in a full local run (reserved POLE-9999/10000/999999 taken by another class);
+CI runs work orders in a separate job. Both pass when their class runs alone (421/421).
+
+Break-tests (restored with `cp`, 4/4 green again):
+
+| Broken | Red |
+|---|---|
+| Pole log ignored (repair only) | `Manual_pole_history_and_repairs_compete_by_actual_time_on_all_three_reads` |
+| Log always wins over a later repair | that test + `Equal_manual_and_repair_times_keep_repair_attribution` |
+| Equal times go to the log | `Equal_manual_and_repair_times_keep_repair_attribution` |
+| `AddPoleAssetMaintenance.Down()` guard removed | `Pole_migration_preserves_old_rows_enforces_XOR_and_scope_and_refuses_lossy_down` |
+
+OpenAPI exported → generator → Redocly lint valid; removed lines only touch this branch's unreleased maintenance operations.

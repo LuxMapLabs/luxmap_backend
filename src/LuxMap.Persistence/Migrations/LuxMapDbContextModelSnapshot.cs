@@ -232,6 +232,10 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("performed_by");
 
+                    b.Property<string>("PoleId")
+                        .HasColumnType("text")
+                        .HasColumnName("pole_id");
+
                     b.Property<string>("WorkOrderId")
                         .HasColumnType("text")
                         .HasColumnName("work_order_id");
@@ -250,6 +254,9 @@ namespace LuxMap.Persistence.Migrations
                     b.HasIndex("PerformedBy")
                         .HasDatabaseName("ix_asset_maintenance_performed_by");
 
+                    b.HasIndex("PoleId", "CommuneId")
+                        .HasDatabaseName("ix_asset_maintenance_pole_id_commune_id");
+
                     b.HasIndex("WorkOrderId", "CommuneId")
                         .HasDatabaseName("ix_asset_maintenance_work_order");
 
@@ -261,13 +268,17 @@ namespace LuxMap.Persistence.Migrations
                         .IsDescending(false, false, true, false)
                         .HasDatabaseName("ix_asset_maintenance_cabinet_time");
 
+                    b.HasIndex("CommuneId", "PoleId", "PerformedAt", "MaintenanceId")
+                        .IsDescending(false, false, true, false)
+                        .HasDatabaseName("ix_asset_maintenance_pole_time");
+
                     b.HasIndex("NodeId", "CommuneId", "PerformedAt", "MaintenanceId")
                         .IsDescending(false, false, true, false)
                         .HasDatabaseName("ix_asset_maintenance_node_time");
 
                     b.ToTable("asset_maintenance", null, t =>
                         {
-                            t.HasCheckConstraint("ck_asset_maintenance_asset_kind", "\"asset_kind\" IN ('cabinet', 'iot_node')");
+                            t.HasCheckConstraint("ck_asset_maintenance_asset_kind", "\"asset_kind\" IN ('cabinet', 'iot_node', 'pole')");
 
                             t.HasCheckConstraint("ck_asset_maintenance_data_source", "\"data_source\" IN ('field', 'public_imagery', 'calibration_rig', 'simulated')");
 
@@ -275,7 +286,7 @@ namespace LuxMap.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_asset_maintenance_note", "char_length(btrim(note)) BETWEEN 1 AND 2000");
 
-                            t.HasCheckConstraint("ck_asset_maintenance_target", "(asset_kind = 'cabinet' AND cabinet_id IS NOT NULL AND node_id IS NULL) OR (asset_kind = 'iot_node' AND node_id IS NOT NULL AND cabinet_id IS NULL)");
+                            t.HasCheckConstraint("ck_asset_maintenance_target", "(asset_kind = 'cabinet' AND cabinet_id IS NOT NULL AND node_id IS NULL AND pole_id IS NULL) OR (asset_kind = 'iot_node' AND node_id IS NOT NULL AND cabinet_id IS NULL AND pole_id IS NULL) OR (asset_kind = 'pole' AND pole_id IS NOT NULL AND cabinet_id IS NULL AND node_id IS NULL)");
 
                             t.HasCheckConstraint("ck_asset_maintenance_time", "isfinite(performed_at) AND isfinite(created_at) AND performed_at <= created_at + interval '5 minutes'");
                         });

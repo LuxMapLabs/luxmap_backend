@@ -127,6 +127,7 @@ PLAN = [
     ("asset_maintenance", f"{IN_COMMUNES} AND performed_by IN {COPIED_USERS}"
      f" AND (cabinet_id IS NULL OR cabinet_id IN (SELECT cabinet_id FROM public.electrical_cabinet WHERE {IN_COMMUNES}))"
      f" AND (node_id IS NULL OR node_id IN (SELECT node_id FROM public.iot_node_identity WHERE {IN_COMMUNES}))"
+     f" AND (pole_id IS NULL OR pole_id IN (SELECT pole_id FROM public.pole WHERE {IN_COMMUNES}))"
      f" AND (work_order_id IS NULL OR work_order_id IN (SELECT work_order_id FROM public.work_order WHERE {IN_COMMUNES}))",
      "created_at, length(maintenance_id), maintenance_id"),
     ("feeder_repair_period", IN_COMMUNES, "id"),

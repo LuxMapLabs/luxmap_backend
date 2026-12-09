@@ -20,24 +20,29 @@ class AssetMaintenanceCopyPlanTests(unittest.TestCase):
                 CREATE TABLE public.app_user(user_id TEXT, username TEXT);
                 CREATE TABLE public.electrical_cabinet(cabinet_id TEXT, commune_id TEXT);
                 CREATE TABLE public.iot_node_identity(node_id TEXT, commune_id TEXT);
+                CREATE TABLE public.pole(pole_id TEXT, commune_id TEXT);
                 CREATE TABLE public.work_order(work_order_id TEXT, commune_id TEXT);
                 CREATE TABLE public.asset_maintenance(maintenance_id TEXT, commune_id TEXT,
-                    performed_by TEXT, cabinet_id TEXT, node_id TEXT, work_order_id TEXT);
+                    performed_by TEXT, cabinet_id TEXT, node_id TEXT, work_order_id TEXT, pole_id TEXT);
                 INSERT INTO public.app_user VALUES ('worker','crew'),('excluded','not-selected');
                 INSERT INTO public.electrical_cabinet VALUES ('cabinet','COM-001'),('foreign','COM-999');
                 INSERT INTO public.iot_node_identity VALUES ('deleted-node','COM-001');
+                INSERT INTO public.pole VALUES ('pole','COM-001'),('foreign-pole','COM-999');
                 INSERT INTO public.work_order VALUES ('order','COM-001');
                 INSERT INTO public.asset_maintenance VALUES
-                    ('cabinet-visit','COM-001','worker','cabinet',NULL,NULL),
-                    ('retained-node-visit','COM-001','worker',NULL,'deleted-node','order'),
-                    ('excluded-performer','COM-001','excluded','cabinet',NULL,NULL),
-                    ('excluded-cabinet','COM-001','worker','foreign',NULL,NULL),
-                    ('missing-identity','COM-001','worker',NULL,'missing',NULL),
-                    ('excluded-order','COM-001','worker','cabinet',NULL,'missing'),
-                    ('foreign-visit','COM-999','worker','foreign',NULL,NULL);
+                    ('pole-visit','COM-001','worker',NULL,NULL,NULL,'pole'),
+                    ('missing-pole','COM-001','worker',NULL,NULL,NULL,'missing'),
+                    ('excluded-pole','COM-001','worker',NULL,NULL,NULL,'foreign-pole'),
+                    ('cabinet-visit','COM-001','worker','cabinet',NULL,NULL,NULL),
+                    ('retained-node-visit','COM-001','worker',NULL,'deleted-node','order',NULL),
+                    ('excluded-performer','COM-001','excluded','cabinet',NULL,NULL,NULL),
+                    ('excluded-cabinet','COM-001','worker','foreign',NULL,NULL,NULL),
+                    ('missing-identity','COM-001','worker',NULL,'missing',NULL,NULL),
+                    ('excluded-order','COM-001','worker','cabinet',NULL,'missing',NULL),
+                    ('foreign-visit','COM-999','worker','foreign',NULL,NULL,NULL);
             """)
             kept = sorted(row[0] for row in db.execute(f"SELECT maintenance_id FROM public.asset_maintenance WHERE {predicate}"))
-            self.assertEqual(["cabinet-visit", "retained-node-visit"], kept)
+            self.assertEqual(["cabinet-visit", "pole-visit", "retained-node-visit"], kept)
         # AMT uses the same catalogue-driven sequence discovery, with no hardcoded new sequence list.
         self.assertEqual([], module["unsafe_sequences"]({"asset_maintenance_id_seq": (1000000, True)},
                                                       {"asset_maintenance_id_seq": 1000000}))

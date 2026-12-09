@@ -31,7 +31,7 @@ public sealed class AssetCrudService(
     LuxMapDbContext dbContext, ICommuneScopeAccessor scopeAccessor, ICurrentActorAccessor actor, ICabinetDeviceLookup devices,
     WarrantyCalendar warranty, ISurveyCorridor corridor, IFeederControlLookup controls, PoleRelocation relocation, AssetPhotoReader photos,
     IFeederHealthLookup feederHealth, IPoleQrCodes qrCodes, AssetPhotoService assetPhotos, Maintenance.AssetMaintenanceService maintenance,
-    IPoleMaintenanceLookup poleMaintenance)
+    Maintenance.PoleMaintenanceReader poleMaintenance)
 {
     private static FeederHealthState InventoryHealth(FeederHealthSnapshot? snapshot, FeederControlSnapshot? control)
         => snapshot is { PowerState: not FeederHealthState.Unknown } ? snapshot.PowerState
@@ -100,8 +100,9 @@ public sealed class AssetCrudService(
             return WithWarranty(item, window) with
             {
                 PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery),
-                LastMaintainedAt = maintained.GetValueOrDefault(item.PoleId)?.CompletedAt,
+                LastMaintainedAt = maintained.GetValueOrDefault(item.PoleId)?.LastMaintainedAt,
                 LastMaintenanceWorkOrderId = maintained.GetValueOrDefault(item.PoleId)?.WorkOrderId,
+                LastMaintenanceSource = maintained.GetValueOrDefault(item.PoleId)?.Source,
             };
         })] };
     }
@@ -153,7 +154,8 @@ public sealed class AssetCrudService(
         var item = WithWarranty(await poles.Select(PoleRow).FirstOrDefaultAsync(ct) ?? throw NotFound("pole"), warranty.Window());
 
         var maintained = (await poleMaintenance.ReadAsync([poleId], ct)).GetValueOrDefault(poleId);
-        item = item with { LastMaintainedAt = maintained?.CompletedAt, LastMaintenanceWorkOrderId = maintained?.WorkOrderId };
+        item = item with { LastMaintainedAt = maintained?.LastMaintainedAt, LastMaintenanceWorkOrderId = maintained?.WorkOrderId,
+            LastMaintenanceSource = maintained?.Source };
 
         var extra = await poles
             .Select(pole => new

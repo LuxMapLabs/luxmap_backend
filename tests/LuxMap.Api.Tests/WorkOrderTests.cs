@@ -88,6 +88,7 @@ public partial class WorkOrderTests(AssetImportFixture factory, ITestOutputHelpe
             {
                 await db.Database.ExecuteSqlRawAsync("SET LOCAL luxmap.audit_purge = 'on'");
                 await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM audit_event WHERE commune_id = {home} OR commune_id = {foreign}");
+                await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM asset_maintenance WHERE commune_id = {home} OR commune_id = {foreign}");
                 await transaction.CommitAsync();
             }
             foreach (var table in new[] { "work_order_photo_copy", "pole_asset_photo", "survey_recurring_occurrence", "survey_recurring_schedule", "notification", "work_order_fault", "work_order_segment", "work_order_pole_target", "work_order_attachment", "repair_evidence", "fault", "lux_reading", "work_order_pole_photo", "work_order", "fault_cluster", "fixture", "pole", "road_segment" })

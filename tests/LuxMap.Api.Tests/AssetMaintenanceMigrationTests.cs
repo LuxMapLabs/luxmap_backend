@@ -131,7 +131,7 @@ public sealed class AssetMaintenanceMigrationTests(AssetImportFixture fixture)
                  (table_name = 'iot_node' AND column_name IN ('install_date','maintenance_interval_months')) OR
                  (table_name = 'electrical_cabinet' AND column_name IN ('install_date','managing_unit','rated_capacity_kva','maintenance_interval_months')))
             """).SingleAsync());
-        Assert.Equal(5, await db.Database.SqlQuery<int>($"""
+        Assert.Equal(6, await db.Database.SqlQuery<int>($"""
             SELECT count(*)::int AS "Value" FROM pg_constraint WHERE conrelid = 'asset_maintenance'::regclass AND contype = 'f' AND confdeltype = 'r'
             """).SingleAsync());
         Assert.Equal(new[] { "ck_asset_maintenance_asset_kind", "ck_asset_maintenance_data_source", "ck_asset_maintenance_node_source",
@@ -151,7 +151,7 @@ public sealed class AssetMaintenanceMigrationTests(AssetImportFixture fixture)
             SELECT indexname AS "Value" FROM pg_indexes WHERE tablename = 'asset_maintenance' ORDER BY indexname
             """).ToArrayAsync();
         Assert.Equal(new[] { "ix_asset_maintenance_cabinet_time", "ix_asset_maintenance_commune_id", "ix_asset_maintenance_commune_time",
-            "ix_asset_maintenance_node_time", "ix_asset_maintenance_performed_by", "ix_asset_maintenance_work_order", "pk_asset_maintenance", "ux_asset_maintenance_client_op" }, indexes);
+            "ix_asset_maintenance_node_time", "ix_asset_maintenance_performed_by", "ix_asset_maintenance_pole_id_commune_id", "ix_asset_maintenance_pole_time", "ix_asset_maintenance_work_order", "pk_asset_maintenance", "ux_asset_maintenance_client_op" }, indexes);
         Assert.Equal(1, await db.Database.SqlQuery<int>($"""
             SELECT count(*)::int AS "Value" FROM pg_indexes WHERE indexname = 'ix_asset_maintenance_commune_id' AND indexdef NOT LIKE '%WHERE%'
             """).SingleAsync());
@@ -259,6 +259,91 @@ public sealed class AssetMaintenanceMigrationTests(AssetImportFixture fixture)
             Assert.Contains("rollback must retain their schema", error.MessageText);
             Assert.Contains(migration, await db.Database.GetAppliedMigrationsAsync());
         }
+    }
+
+    [Fact]
+    public async Task Pole_migration_preserves_old_rows_enforces_XOR_and_scope_and_refuses_lossy_down()
+    {
+        await using var container = new PostgreSqlBuilder(TestDatabase.Image).WithDatabase("pole_maintenance_migration_test")
+            .WithUsername("migration_test").WithPassword(RandomNumberGenerator.GetHexString(32)).Build();
+        await container.StartAsync();
+        await using var source = PersistenceServiceCollectionExtensions.BuildDataSource(container.GetConnectionString());
+        var options = new DbContextOptionsBuilder<LuxMapDbContext>();
+        PersistenceServiceCollectionExtensions.Configure(options, source);
+        await using var db = new LuxMapDbContext(options.Options, fixture.Services.GetRequiredService<ModuleAssemblyCatalog>(), new SystemScope());
+        var migrator = db.GetService<IMigrator>();
+        var all = db.Database.GetMigrations().ToArray();
+        var migration = all.Single(x => x.EndsWith("_AddPoleAssetMaintenance", StringComparison.Ordinal));
+        var previous = all[Array.IndexOf(all, migration) - 1];
+        Assert.DoesNotContain(db.Model.FindEntityType(typeof(Pole))!.GetKeys(),
+            key => key.Properties.Any(p => p.Name == nameof(Pole.CommuneId)));
+        await migrator.MigrateAsync(previous);
+        using var write = db.EnterUnscopedSystemWriteBackdoor();
+        var home = new AdministrativeUnit { Name = "pole-maintenance-home" };
+        var foreign = new AdministrativeUnit { Name = "pole-maintenance-foreign" };
+        var user = new AppUser { Username = "pole-maintenance-user", Email = "pole-maintenance@luxmap.local", FullName = "Pole maintenance",
+            PasswordAlgorithm = "unused", Role = UserRole.Manager };
+        db.AddRange(home, foreign, user); await db.SaveChangesAsync();
+        var cabinet = new ElectricalCabinet { CommuneId = home.CommuneId, CabinetName = "pole maintenance schema", DataSource = DataSource.Field,
+            Geom = new Point(106, 10) { SRID = 4326 } };
+        var pole = new Pole { CommuneId = home.CommuneId, DataSource = DataSource.Field };
+        db.AddRange(cabinet, pole); await db.SaveChangesAsync();
+        // The current AssetMaintenance model has pole_id; insert old history using only old columns.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO asset_maintenance (asset_kind,cabinet_id,commune_id,performed_at,performed_by,note,data_source)
+            VALUES ('cabinet',{cabinet.CabinetId},{home.CommuneId},now(),{user.UserId},'old visit','field')
+            """);
+        await migrator.MigrateAsync();
+        Assert.False(db.Database.HasPendingModelChanges());
+        Assert.Equal(1, await db.Set<AssetMaintenance>().CountAsync());
+        await migrator.MigrateAsync(previous); // Old cabinet history must not prevent this narrower rollback.
+        Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM pg_constraint WHERE conrelid = 'pole'::regclass AND conname = 'ak_pole_photo_target'
+            """).SingleAsync());
+        Assert.Equal(1, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM asset_maintenance").SingleAsync());
+        await migrator.MigrateAsync();
+        Assert.Equal("FOREIGN KEY (pole_id, commune_id) REFERENCES pole(pole_id, commune_id) ON DELETE RESTRICT",
+            await db.Database.SqlQuery<string>($"""
+                SELECT pg_get_constraintdef(oid) AS "Value" FROM pg_constraint WHERE conname = 'fk_asset_maintenance_pole_pole_id_commune_id'
+                """).SingleAsync());
+        var index = await db.Database.SqlQuery<string>($"""
+            SELECT indexdef AS "Value" FROM pg_indexes WHERE indexname = 'ix_asset_maintenance_pole_time'
+            """).SingleAsync();
+        Assert.Contains("(commune_id, pole_id, performed_at DESC, maintenance_id)", index);
+        Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM pg_indexes WHERE indexname = 'ix_asset_maintenance_commune_id' AND indexdef NOT LIKE '%WHERE%'
+            """).SingleAsync());
+        Task<int> Insert(string kind, string? poleId, string? cabinetId = null, string? nodeId = null, string? commune = null)
+            => db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO asset_maintenance (asset_kind,pole_id,cabinet_id,node_id,commune_id,performed_at,performed_by,note,data_source)
+                VALUES ({kind},{poleId},{cabinetId},{nodeId},{commune ?? home.CommuneId},now(),{user.UserId},'pole visit',{(kind == "iot_node" ? "simulated" : "field")})
+                """);
+        await RefusedSql(() => Insert("pole", null), "23514", "ck_asset_maintenance_target");
+        await RefusedSql(() => Insert("pole", pole.PoleId, cabinet.CabinetId), "23514", "ck_asset_maintenance_target");
+        await RefusedSql(() => Insert("pole", pole.PoleId, nodeId: "invalid-node"), "23514", "ck_asset_maintenance_target");
+        await RefusedSql(() => Insert("cabinet", pole.PoleId, cabinet.CabinetId), "23514", "ck_asset_maintenance_target");
+        await RefusedSql(() => Insert("iot_node", pole.PoleId, nodeId: "invalid-node"), "23514", "ck_asset_maintenance_target");
+        await RefusedSql(() => Insert("pole", pole.PoleId, commune: foreign.CommuneId), "23503", "fk_asset_maintenance_pole_pole_id_commune_id");
+        await RefusedSql(() => Insert("pole", "POLE-missing"), "23503", "fk_asset_maintenance_pole_pole_id_commune_id");
+        await Insert("pole", pole.PoleId);
+        await RefusedSql(() => db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM pole WHERE pole_id = {pole.PoleId}"), "23503", "fk_asset_maintenance_pole_pole_id_commune_id");
+        await RefusedSql(() => db.Database.ExecuteSqlRawAsync("UPDATE asset_maintenance SET note = 'changed' WHERE asset_kind = 'pole'"), "55000");
+        await RefusedSql(() => db.Database.ExecuteSqlRawAsync("DELETE FROM asset_maintenance WHERE asset_kind = 'pole'"), "55000");
+        await RefusedSql(() => db.Database.ExecuteSqlRawAsync("TRUNCATE asset_maintenance"), "55000");
+        var error = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(previous));
+        Assert.Contains("Pole maintenance history exists", error.MessageText);
+        Assert.Contains(migration, await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(2, await db.Set<AssetMaintenance>().CountAsync());
+        // Disposable database only: remove this test's pole row to check the symmetric empty Down/Up.
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            await db.Database.ExecuteSqlRawAsync("SET LOCAL luxmap.audit_purge = 'on'");
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM asset_maintenance WHERE asset_kind = 'pole'");
+            await tx.CommitAsync();
+        }
+        await migrator.MigrateAsync(previous); await migrator.MigrateAsync();
+        Assert.False(db.Database.HasPendingModelChanges());
+        Assert.Equal(1, await db.Set<AssetMaintenance>().CountAsync());
     }
 
     private static async Task RefusedSql(Func<Task<int>> operation, string code, string? constraint = null)

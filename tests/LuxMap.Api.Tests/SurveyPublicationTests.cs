@@ -537,7 +537,8 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
     private PoleDetailService Detail(LuxMapDbContext db, string[]? ids = null)
         => new(db, new SurveyMediaAccess(db, new Scope(ids ?? [a, b])),
             new LuxMap.Modules.Assets.Warranty.WarrantyCalendar(new(), TimeProvider.System),
-            new LuxMap.Modules.WorkOrders.PoleMaintenanceLookup(db, new LuxMap.Modules.WorkOrders.WorkOrderPoleService(db)),
+            new LuxMap.Modules.Assets.Maintenance.PoleMaintenanceReader(db,
+                new LuxMap.Modules.WorkOrders.PoleMaintenanceLookup(db, new LuxMap.Modules.WorkOrders.WorkOrderPoleService(db))),
             Options.Create(new LuxProtocolOptions()));
 
     /// <summary>

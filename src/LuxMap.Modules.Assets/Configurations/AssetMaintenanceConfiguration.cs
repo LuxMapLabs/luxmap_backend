@@ -16,8 +16,9 @@ public sealed class AssetMaintenanceConfiguration : IEntityTypeConfiguration<Ass
         b.ToTable("asset_maintenance", t =>
         {
             t.HasCheckConstraint("ck_asset_maintenance_target",
-                "(asset_kind = 'cabinet' AND cabinet_id IS NOT NULL AND node_id IS NULL) OR " +
-                "(asset_kind = 'iot_node' AND node_id IS NOT NULL AND cabinet_id IS NULL)");
+                "(asset_kind = 'cabinet' AND cabinet_id IS NOT NULL AND node_id IS NULL AND pole_id IS NULL) OR " +
+                "(asset_kind = 'iot_node' AND node_id IS NOT NULL AND cabinet_id IS NULL AND pole_id IS NULL) OR " +
+                "(asset_kind = 'pole' AND pole_id IS NOT NULL AND cabinet_id IS NULL AND node_id IS NULL)");
             t.HasCheckConstraint("ck_asset_maintenance_note", "char_length(btrim(note)) BETWEEN 1 AND 2000");
             t.HasCheckConstraint("ck_asset_maintenance_node_source", "asset_kind <> 'iot_node' OR data_source IN ('calibration_rig','simulated')");
             t.HasCheckConstraint("ck_asset_maintenance_time",
@@ -33,7 +34,12 @@ public sealed class AssetMaintenanceConfiguration : IEntityTypeConfiguration<Ass
         b.HasOne<ElectricalCabinet>().WithMany().HasForeignKey(x => new { x.CabinetId, x.CommuneId })
             .HasPrincipalKey(x => new { x.CabinetId, x.CommuneId }).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<AppUser>().WithMany().HasForeignKey(x => x.PerformedBy).OnDelete(DeleteBehavior.Restrict);
+        // Composite pole FK is DB-only, reusing ak_pole_photo_target (like pole_asset_photo).
+        // An EF principal key would make Pole.CommuneId immutable before CommuneWriteGuard runs.
+        b.HasIndex(x => new { x.PoleId, x.CommuneId }).HasDatabaseName("ix_asset_maintenance_pole_id_commune_id");
         b.HasIndex(x => x.CommuneId).HasDatabaseName("ix_asset_maintenance_commune_id");
+        b.HasIndex(x => new { x.CommuneId, x.PoleId, x.PerformedAt, x.MaintenanceId })
+            .IsDescending(false, false, true, false).HasDatabaseName("ix_asset_maintenance_pole_time");
         b.HasIndex(x => new { x.CabinetId, x.CommuneId, x.PerformedAt, x.MaintenanceId })
             .IsDescending(false, false, true, false).HasDatabaseName("ix_asset_maintenance_cabinet_time");
         b.HasIndex(x => new { x.NodeId, x.CommuneId, x.PerformedAt, x.MaintenanceId })

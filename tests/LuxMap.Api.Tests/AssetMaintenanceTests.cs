@@ -33,6 +33,7 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
     private string node = null!;
     private string pole = null!;
     private string foreignCabinet = null!;
+    private string foreignPole = null!;
     private string performer = null!;
     private readonly DateTime now = new(2026, 3, 1, 17, 0, 0, DateTimeKind.Utc); // March 2 in Vietnam.
 
@@ -59,9 +60,11 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
             var c = NewCabinet(factory.CommuneId);
             var other = NewCabinet(factory.ForeignCommuneId);
             var p = new Pole { CommuneId = factory.CommuneId, ExternalRef = marker, DataSource = DataSource.Field };
-            db.AddRange(c, other, p); await db.SaveChangesAsync();
+            var otherPole = new Pole { CommuneId = factory.ForeignCommuneId, ExternalRef = marker + "-foreign", DataSource = DataSource.Simulated };
+            db.AddRange(c, other, p, otherPole); await db.SaveChangesAsync();
             var n = new IotNode { CabinetId = c.CabinetId, CommuneId = c.CommuneId, DataSource = DataSource.Simulated, MaintenanceIntervalMonths = 1 };
             db.Add(n); await db.SaveChangesAsync();
+            foreignPole = otherPole.PoleId;
             cabinet = c.CabinetId; foreignCabinet = other.CabinetId; node = n.NodeId; pole = p.PoleId;
             performer = await db.Set<AppUser>().Where(u => u.Username == factory.FieldEngineerUsername).Select(u => u.UserId).SingleAsync();
             return 0;
@@ -131,6 +134,65 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
     }
 
     [Fact]
+    public async Task Pole_history_snapshots_source_replays_and_stays_outside_the_due_calendar()
+    {
+        var op = Guid.NewGuid();
+        var first = await Body(await Visit("pole", pole, op: op, note: "  " + marker + "  "), HttpStatusCode.Created);
+        var id = first.GetProperty("maintenance_id").GetString()!;
+        Assert.Equal("pole", first.GetProperty("asset_kind").GetString());
+        Assert.Equal(pole, first.GetProperty("asset_id").GetString());
+        Assert.Equal("field", first.GetProperty("data_source").GetString());
+        Assert.Equal(JsonValueKind.Null, first.GetProperty("work_order_id").ValueKind);
+        await factory.QueryAsync(async db =>
+        {
+            using var write = db.EnterUnscopedSystemWriteBackdoor();
+            var row = await db.Set<Pole>().IgnoreQueryFilters().SingleAsync(p => p.PoleId == pole);
+            row.DataSource = DataSource.Simulated; await db.SaveChangesAsync();
+            var audits = await db.Set<AuditEvent>().IgnoreQueryFilters()
+                .Where(a => a.EntityType == AuditEntityType.AssetMaintenance && a.EntityId == id).ToListAsync();
+            Assert.Equal(factory.ManagerUserId, Assert.Single(audits).ActorUserId);
+            return 0;
+        });
+        var replay = await Body(await Visit("pole", pole, op: op));
+        Assert.Equal(id, replay.GetProperty("maintenance_id").GetString());
+        Assert.Equal("field", replay.GetProperty("data_source").GetString());
+        await Body(await Visit("pole", pole, op: op, time: now.AddDays(-2)), HttpStatusCode.Conflict);
+        await Body(await Visit("cabinet", cabinet, op: op), HttpStatusCode.Conflict);
+        Assert.Equal("simulated", (await Body(await Visit("pole", pole), HttpStatusCode.Created)).GetProperty("data_source").GetString());
+        var history = await Body(await manager.GetAsync(History + "?asset_kind=pole&asset_id=" + pole + "&data_source=field"));
+        Assert.Equal(id, Assert.Single(history.GetProperty("items").EnumerateArray()).GetProperty("maintenance_id").GetString());
+        await Body(await manager.GetAsync(History + "/" + id));
+        await Body(await Visit("pole", pole, client: field), HttpStatusCode.Forbidden);
+        await Body(await Visit("pole", foreignPole), HttpStatusCode.NotFound);
+        var hidden = await Body(await manager.GetAsync(History + "?asset_kind=pole&asset_id=" + foreignPole));
+        Assert.Equal(0, hidden.GetProperty("total").GetInt32());
+        using var other = await factory.ForeignCommuneClientAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(History + "/" + id)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await manager.DeleteAsync("/api/v1/assets/poles/" + pole)).StatusCode);
+        await Body(await manager.GetAsync(Due + "?asset_kind=pole"), HttpStatusCode.BadRequest);
+        var due = await Body(await manager.GetAsync(Due + "?status=unknown,upcoming,due,overdue&page_size=200"));
+        Assert.DoesNotContain(due.GetProperty("items").EnumerateArray(), i => i.GetProperty("asset_kind").GetString() == "pole");
+        var detail = await manager.GetFromJsonAsync<JsonElement>("/api/v1/assets/poles/" + pole);
+        Assert.False(detail.GetProperty("pole").TryGetProperty("maintenance_interval_months", out _));
+    }
+
+    [Fact]
+    public async Task Concurrent_pole_retries_have_one_history_row_and_audit()
+    {
+        var op = Guid.NewGuid();
+        var responses = await Task.WhenAll(Visit("pole", pole, op: op), Visit("pole", pole, op: op));
+        Assert.Equal(new[] { 200, 201 }, responses.Select(r => (int)r.StatusCode).Order().ToArray());
+        await factory.QueryAsync(async db =>
+        {
+            var row = await db.Set<AssetMaintenance>().IgnoreQueryFilters().SingleAsync(m => m.ClientOpId == op);
+            Assert.Equal(pole, row.PoleId);
+            Assert.Null(row.CabinetId); Assert.Null(row.NodeId);
+            Assert.Equal(1, await db.Set<AuditEvent>().IgnoreQueryFilters().CountAsync(a => a.EntityType == AuditEntityType.AssetMaintenance && a.EntityId == row.MaintenanceId));
+            return 0;
+        });
+    }
+
+    [Fact]
     public async Task Concurrent_identical_posts_record_exactly_one_visit_and_one_audit()
     {
         var op = Guid.NewGuid();
@@ -194,6 +256,7 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
         using var client = host.CreateClient(); client.DefaultRequestHeaders.Authorization = new("Bearer", token);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(History)).StatusCode);
         Assert.Equal(post, (int)(await client.PostAsJsonAsync(History, new { })).StatusCode);
+        Assert.Equal(role == "manager" ? HttpStatusCode.Created : HttpStatusCode.Forbidden, (await Visit("pole", pole, client: client)).StatusCode);
         Assert.Equal(due, (int)(await client.GetAsync(Due)).StatusCode);
     }
 
@@ -370,10 +433,11 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
     }
 
     [Theory]
-    [InlineData(false)] [InlineData(true)]
-    public async Task EF_cannot_change_or_delete_recorded_history_even_through_the_backdoor(bool delete)
+    [InlineData(false, "cabinet")] [InlineData(true, "cabinet")]
+    [InlineData(false, "pole")] [InlineData(true, "pole")]
+    public async Task EF_cannot_change_or_delete_recorded_history_even_through_the_backdoor(bool delete, string kind)
     {
-        var first = await Body(await Visit("cabinet", cabinet), HttpStatusCode.Created);
+        var first = await Body(await Visit(kind, kind == "pole" ? pole : cabinet), HttpStatusCode.Created);
         await factory.QueryAsync(async db =>
         {
             using var write = db.EnterUnscopedSystemWriteBackdoor();
@@ -445,10 +509,11 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(Due)).StatusCode);
     }
 
-    [Fact]
-    public async Task New_entity_has_its_own_read_scope_write_guard_and_exactly_one_audit_requirement()
+    [Theory]
+    [InlineData("cabinet")] [InlineData("pole")]
+    public async Task New_entity_has_its_own_read_scope_write_guard_and_exactly_one_audit_requirement(string kind)
     {
-        var id = (await Body(await Visit("cabinet", cabinet), HttpStatusCode.Created)).GetProperty("maintenance_id").GetString()!;
+        var id = (await Body(await Visit(kind, kind == "pole" ? pole : cabinet), HttpStatusCode.Created)).GetProperty("maintenance_id").GetString()!;
         await factory.QueryAsync(async db =>
         {
             // No HTTP scope: data is hidden, including a lookup by a known ID.
@@ -475,6 +540,7 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
     [Theory]
     [InlineData("cabinet")]
     [InlineData("iot_node")]
+    [InlineData("pole")]
     public async Task Manual_visits_take_the_common_asset_lock_not_just_a_foreign_key_lock(string kind)
     {
         await factory.QueryAsync(async db =>
@@ -482,8 +548,9 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
             await using var tx = await db.Database.BeginTransactionAsync();
             // NO KEY UPDATE does not conflict with an FK's KEY SHARE: only the explicit asset lock should wait here.
             if (kind == "cabinet") await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM electrical_cabinet WHERE cabinet_id = {cabinet} FOR NO KEY UPDATE");
-            else await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM iot_node WHERE node_id = {node} FOR NO KEY UPDATE");
-            var pending = Visit(kind, kind == "cabinet" ? cabinet : node);
+            else if (kind == "iot_node") await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM iot_node WHERE node_id = {node} FOR NO KEY UPDATE");
+            else await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM pole WHERE pole_id = {pole} FOR NO KEY UPDATE");
+            var pending = Visit(kind, kind == "cabinet" ? cabinet : kind == "iot_node" ? node : pole);
             try { await Assert.ThrowsAsync<TimeoutException>(() => pending.WaitAsync(TimeSpan.FromSeconds(1))); }
             finally { await tx.RollbackAsync(); }
             await Body(await pending, HttpStatusCode.Created);

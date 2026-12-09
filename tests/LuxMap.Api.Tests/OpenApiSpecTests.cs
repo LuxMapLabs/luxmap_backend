@@ -103,6 +103,35 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
     }
 
     [Fact]
+    public void Pole_history_kind_and_last_maintenance_source_are_additive_but_poles_have_no_due_interval()
+    {
+        Assert.Equal(new[] { "cabinet", "iot_node", "pole" }, Schema("MaintenanceAssetKind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+        foreach (var name in new[] { "PoleListItem", "PoleMapDetail" })
+        {
+            var properties = Schema(name).GetProperty("properties");
+            var source = properties.GetProperty("last_maintenance_source");
+            Assert.True(source.GetProperty("nullable").GetBoolean());
+            Assert.Equal(new[] { "repair", "maintenance", null }, source.GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+            Assert.False(properties.TryGetProperty("maintenance_interval_months", out _));
+            Assert.False(properties.TryGetProperty("next_maintenance_due", out _));
+        }
+        foreach (var name in new[] { "CreatePoleRequest", "UpdatePoleRequest" })
+            Assert.False(Schema(name).GetProperty("properties").TryGetProperty("maintenance_interval_months", out _));
+        var paths = Spec.GetProperty("paths");
+        foreach (var (route, expected) in new[]
+        {
+            ("/api/v1/assets/maintenance", new[] { "cabinet", "iot_node", "pole" }),
+            ("/api/v1/assets/maintenance-due", new[] { "cabinet", "iot_node" }),
+        })
+        {
+            var kind = Assert.Single(paths.GetProperty(route).GetProperty("get").GetProperty("parameters").EnumerateArray(), p => p.GetProperty("name").GetString() == "asset_kind");
+            Assert.Equal(expected, kind.GetProperty("schema").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+        }
+        Assert.Equal(new[] { "cabinet", "iot_node" }, Schema("MaintenanceDueItem").GetProperty("properties")
+            .GetProperty("asset_kind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+    }
+
+    [Fact]
     public void Iot_node_export_is_an_authorized_excel_download_with_commune_filter()
     {
         var operation = Spec.GetProperty("paths").GetProperty("/api/v1/iot/nodes/export").GetProperty("get");

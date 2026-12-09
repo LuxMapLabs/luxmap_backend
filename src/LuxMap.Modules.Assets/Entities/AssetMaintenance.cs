@@ -5,7 +5,7 @@ using LuxMap.Shared.Contracts.Enums;
 
 namespace LuxMap.Modules.Assets.Entities;
 
-public enum MaintenanceAssetKind { Cabinet, IotNode }
+public enum MaintenanceAssetKind { Cabinet, IotNode, Pole }
 public enum MaintenanceStatus { Unknown, Upcoming, Due, Overdue }
 
 /// <summary>A human maintenance visit. Recorded facts are append-only; attribution and source are snapshots.</summary>
@@ -15,6 +15,7 @@ public sealed class AssetMaintenance : ICommuneScoped, IAudited, IImmutableRecor
     public MaintenanceAssetKind AssetKind { get; set; }
     public string? CabinetId { get; set; }
     public string? NodeId { get; set; }
+    public string? PoleId { get; set; }
     public required string CommuneId { get; set; }
     public DateTime PerformedAt { get; set; }
     public required string PerformedBy { get; set; }
