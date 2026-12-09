@@ -153,7 +153,9 @@ public sealed class StationaryLuxBaselineTests(AssetImportFixture factory) : IAs
     {
         await using var db = Db();
         var service = new PoleDetailService(db, new SurveyMediaAccess(db, new Scope([commune, other])),
-            new LuxMap.Modules.Assets.Warranty.WarrantyCalendar(new(), TimeProvider.System), Options.Create(new LuxProtocolOptions()));
+            new LuxMap.Modules.Assets.Warranty.WarrantyCalendar(new(), TimeProvider.System),
+            new LuxMap.Modules.WorkOrders.PoleMaintenanceLookup(db, new LuxMap.Modules.WorkOrders.WorkOrderPoleService(db)),
+            Options.Create(new LuxProtocolOptions()));
         return await service.GetAsync(pole, default);
     }
 

@@ -30,7 +30,7 @@ namespace LuxMap.Modules.Assets.Crud;
 public sealed class AssetCrudService(
     LuxMapDbContext dbContext, ICommuneScopeAccessor scopeAccessor, ICurrentActorAccessor actor, ICabinetDeviceLookup devices,
     WarrantyCalendar warranty, ISurveyCorridor corridor, IFeederControlLookup controls, PoleRelocation relocation, AssetPhotoReader photos,
-    IFeederHealthLookup feederHealth, IPoleQrCodes qrCodes, AssetPhotoService assetPhotos)
+    IFeederHealthLookup feederHealth, IPoleQrCodes qrCodes, AssetPhotoService assetPhotos, IPoleMaintenanceLookup maintenance)
 {
     private static FeederHealthState InventoryHealth(FeederHealthSnapshot? snapshot, FeederControlSnapshot? control)
         => snapshot is { PowerState: not FeederHealthState.Unknown } ? snapshot.PowerState
@@ -90,12 +90,18 @@ public sealed class AssetCrudService(
             _ => null,
         };
         var result = await ListAsync(communes, page, (Pole pole) => pole.PoleId, PoleRow, filter, ct);
+        var maintained = await maintenance.ReadAsync([.. result.Items.Select(p => p.PoleId)], ct);
         var window = warranty.Window();
         var galleries = await photos.PolesAsync([.. result.Items.Select(p => p.PoleId)], ct);
         return result with { Items = [.. result.Items.Select(item =>
         {
             var gallery = galleries.GetValueOrDefault(item.PoleId) ?? [];
-            return WithWarranty(item, window) with { PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) };
+            return WithWarranty(item, window) with
+            {
+                PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery),
+                LastMaintainedAt = maintained.GetValueOrDefault(item.PoleId)?.CompletedAt,
+                LastMaintenanceWorkOrderId = maintained.GetValueOrDefault(item.PoleId)?.WorkOrderId,
+            };
         })] };
     }
 
@@ -141,6 +147,9 @@ public sealed class AssetCrudService(
         var poles = dbContext.Set<Pole>().AsNoTracking().Where(pole => pole.PoleId == poleId);
 
         var item = WithWarranty(await poles.Select(PoleRow).FirstOrDefaultAsync(ct) ?? throw NotFound("pole"), warranty.Window());
+
+        var maintained = (await maintenance.ReadAsync([poleId], ct)).GetValueOrDefault(poleId);
+        item = item with { LastMaintainedAt = maintained?.CompletedAt, LastMaintenanceWorkOrderId = maintained?.WorkOrderId };
 
         var extra = await poles
             .Select(pole => new

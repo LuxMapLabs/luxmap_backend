@@ -613,6 +613,13 @@ public sealed record AssetLocation
 /// </remarks>
 public sealed record PoleListItem
 {
+    /// <summary>Latest non-null completion time of a visible done/verified repair covering this pole; UTC, or null.</summary>
+    public DateTime? LastMaintainedAt { get; init; }
+
+    /// <summary>The repair that supplied LastMaintainedAt; null when no qualifying repair exists.</summary>
+    public string? LastMaintenanceWorkOrderId { get; init; }
+
+
     public int PhotoCount { get; init; }
     public AssetPhotoCover? CoverPhoto { get; init; }
 
