@@ -1467,6 +1467,10 @@
                   },
                   "data_source": {
                     "type": "string"
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false
                   }
                 }
               },
@@ -1478,6 +1482,9 @@
                   "style": "form"
                 },
                 "data_source": {
+                  "style": "form"
+                },
+                "dry_run": {
                   "style": "form"
                 }
               }
@@ -31696,6 +31703,9 @@
           "committed": {
             "type": "boolean"
           },
+          "dry_run": {
+            "type": "boolean"
+          },
           "segments": {
             "$ref": "#/components/schemas/WorkbookKindCounts"
           },
@@ -31753,6 +31763,10 @@
             "format": "int32"
           },
           "unchanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deleted": {
             "type": "integer",
             "format": "int32"
           }
