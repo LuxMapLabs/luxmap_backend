@@ -40,6 +40,19 @@
 <body>
 <div class="wrap">
 
+  <div class="card" id="iot-feeder-history-timeout">
+    <strong>IOT-FEEDER-HISTORY — lịch sử điện mạch hết hạn 5 s (503) · 09/12/2026</strong>
+    <p><span class="tag t-next">Backend đã kiểm, chờ PR vào <code>dev</code></span>
+    <code>GET /iot/feeders/FDR-014/electrical/history</code> trên VPS: bridge trả 4,0–4,8 s, 116 / 269 lượt 503 trong 3 giờ (web hiện
+    "Không tải được lịch sử điện"). Nguyên nhân: SQL bridge join 17 cửa sổ gán node với toàn bộ 23,5k mẫu của thiết bị. Sửa:
+    <code>FeederReadingsSql</code> đi theo khoảng index <code>telemetry_device_measured_at</code> từng cửa sổ (đóng / mở / không RTC);
+    API gộp cửa sổ liền nhau trước khi gửi bridge (17 → 7). Không đổi API / schema.</p>
+    <p><strong>Kiểm tra:</strong> bản sao <code>telemetry.sqlite</code> VPS + cửa sổ thật: ~1,5 s → ~0,18 s cho 3 truy vấn (≈8,5×), kết quả
+    khớp từng dòng (id, node) cả hai thứ tự sắp. IotBridge.Tests 23/23; Api.Tests IoT / FixtureRuntime 136/136 trên PostGIS; phá thử
+    test plan (SQL cũ → đỏ) và test gộp cửa sổ → đỏ. Chưa đo trên VPS sau deploy. File: <code>TelemetryArchive.cs</code>,
+    <code>IotFeederElectricalHistory.cs</code>, test bridge / API, <code>traps/iot-lighting.md</code>.</p>
+  </div>
+
   <div class="card" id="asset-maintenance-c">
     <strong>ASSET-MAINTENANCE · Phase 2 Run C (C1 + C2) · 09/12/2026</strong>
     <p><span class="tag t-done">Đã hiện thực, đã kiểm trên PostGIS</span>
