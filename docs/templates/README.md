@@ -22,7 +22,7 @@ PostgreSQL (`\d pole`, `\d fixture`, `\d road_segment`, `\d feeder`, `\d electri
 ## Workbook nhiều sheet (WB-12…WB-20)
 
 `POST /api/v1/assets/import/workbook`, multipart: `file` (.xlsx, tối đa 10 MB), **`data_source` bắt buộc**
-(`field`, `public_imagery`, `calibration_rig`, `simulated`), `commune_id` tuỳ chọn. Nguồn testbed không bao giờ chọn `field`.
+(`field`, `public_imagery`, `calibration_rig`, `simulated`), `commune_id` tuỳ chọn, **`dry_run` tuỳ chọn (bool, mặc định `false`)**. Nguồn testbed không bao giờ chọn `field`.
 Quản lý (`ManageAssets`) chọn xã và nguồn khi upload; vắng xã chỉ được dùng xã duy nhất trong phạm vi, ngoài phạm vi → 403.
 Không đặt `commune_id` / `data_source` trong sheet, kể cả cột trống. Đây là bề mặt drift SELF-SIGNED, nền tạm tới FW kế tiếp.
 
@@ -32,11 +32,24 @@ Sheet vắng bỏ qua; không có sheet tài sản → lỗi. Sheet khác như `
 
 | Sheet | Header đúng thứ tự template (`*` bắt buộc có) |
 |---|---|
-| `Tuyến đường` | `external_ref`*, `segment_name`*, `road_class`*, `length_m`, `geom_wkt` |
-| `Tủ điện` | `external_ref`*, `cabinet_name`*, `geom_wkt`* |
-| `Mạch điện` | `external_ref`*, `feeder_name`*, `cabinet_external_ref`, `cabinet_source` — **không** `geom_wkt` (WB-21) |
-| `Cột điện` | `external_ref`*, `segment_external_ref`, `feeder_external_ref`, `feeder_source`, `geom_wkt`, `near_sensitive_poi`, `note`, `initial_status` |
+| `Tuyến đường` | `external_ref`*, `segment_name`*, `road_class`*, `length_m`, `geom_wkt`, `action` |
+| `Tủ điện` | `external_ref`*, `cabinet_name`*, `geom_wkt`*, `action` |
+| `Mạch điện` | `external_ref`*, `feeder_name`*, `cabinet_external_ref`, `cabinet_source`, `action` — **không** `geom_wkt` (WB-21) |
+| `Cột điện` | `external_ref`*, `segment_external_ref`, `feeder_external_ref`, `feeder_source`, `geom_wkt`, `near_sensitive_poi`, `note`, `initial_status`, `action` |
 | `Bóng đèn` | `pole_external_ref`*, `fixture_type`*, `power_source`*, `lamp_watt`*, `install_date`*, `lamp_count`, `removed_date`, `warranty_expiry`, `note` |
+
+Bốn sheet `Tuyến đường`, `Tủ điện`, `Mạch điện`, `Cột điện` thêm cột **`action` tuỳ chọn** ở cuối:
+trống / `upsert` = thêm hoặc sửa; `delete` = xoá, trim và không phân biệt hoa thường. Giá trị khác → lỗi dòng.
+Dòng xoá chỉ cần `external_ref`; sheet chỉ có dòng xoá chỉ cần header `external_ref`, `action`.
+Không được vừa thêm/sửa vừa xoá cùng mã trong một sheet (lỗi ở dòng sau). `Bóng đèn` không có `action` và không có DELETE;
+cột `action` có dữ liệu ở đó vẫn là lỗi header. Không tìm thấy mã xoá → lỗi dòng.
+Sau toàn bộ upsert, xoá theo thứ tự cột → mạch → tủ → tuyến, qua cùng service CRUD: FK chặn thì lỗi dòng nêu bảng/constraint,
+rollback cả file. Xoá cột cũng dọn QR/ảnh tài sản như CRUD; không xoá dữ liệu nghiên cứu bị FK giữ.
+
+`dry_run=true` chạy đủ kiểm tra, upsert và xoá trong transaction rồi **luôn rollback**, không lưu audit/thông báo hay đổi dấu cập nhật.
+Không lỗi: trả số đếm thật và cảnh báo, `committed=false`, `dry_run=true`. Xem xong gửi lại file với `dry_run=false` để ghi;
+preview không giữ chỗ, dữ liệu có thể thay đổi trước lần gửi sau. Cột gần cột khác cùng xã **≤ 3 m** với mã khác nhận cảnh báo
+`pole_lat` nêu mã và khoảng cách của cột gần nhất (cả DB và file); đây là tên trường cảnh báo, vị trí vẫn nhập bằng `geom_wkt`.
 
 Luật từng cột theo CSV bên dưới, với các khác biệt workbook:
 
@@ -57,7 +70,7 @@ Luật từng cột theo CSV bên dưới, với các khác biệt workbook:
   Template định dạng ref Text để giữ mã `007`. Mỗi sheet tối đa 5000 dòng dữ liệu, 200 cột, 2000 ký tự/ô; tổng giải nén ≤ 100 MB.
 
 Một lỗi bất kỳ → rollback cả năm lớp, `committed = false`, mọi số đếm 0, không cảnh báo ghi đè.
-Trả 200 với `{committed, segments/cabinets/feeders/poles/fixtures: {inserted, updated, unchanged}, failed,
+Trả 200 với `{committed, dry_run, segments/cabinets/feeders/poles/fixtures: {inserted, updated, unchanged, deleted}, failed,
 total_errors, truncated, rows[], total_warnings, warnings[]}`. Lỗi / cảnh báo là `{sheet, row, column, message}`;
 `sheet = null` cho lỗi cấp file. `row` là số dòng Excel thật; sắp theo thứ tự loại → dòng → cột; tối đa 100 lỗi được trả.
 

@@ -45,7 +45,8 @@ public sealed class AssetImportController(AssetImportService service) : Controll
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status415UnsupportedMediaType)]
     public async Task<ActionResult<WorkbookImportResult>> ImportWorkbookAsync(IFormFile file, [FromForm(Name = "commune_id")] string? communeId,
-        [FromForm(Name = "data_source"), Required] string? dataSource, CancellationToken cancellationToken)
+        [FromForm(Name = "data_source"), Required] string? dataSource, CancellationToken cancellationToken,
+        [FromForm(Name = "dry_run")] bool dryRun = false)
     {
         using var stream = new MemoryStream();
         if (file is not null) await file.CopyToAsync(stream, cancellationToken);
@@ -53,7 +54,7 @@ public sealed class AssetImportController(AssetImportService service) : Controll
             || stream.Length < 4 || !stream.GetBuffer().AsSpan(0, 4).SequenceEqual(new byte[] { 0x50, 0x4b, 0x03, 0x04 }))
             throw new LuxMapException(ErrorCodes.UnsupportedMediaType, HttpStatusCode.UnsupportedMediaType, "Upload a .xlsx workbook.");
         stream.Position = 0;
-        return Ok(await service.ImportWorkbookAsync(stream, communeId, dataSource, cancellationToken));
+        return Ok(await service.ImportWorkbookAsync(stream, communeId, dataSource, cancellationToken, dryRun));
     }
 
     /// <summary>
