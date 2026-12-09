@@ -181,7 +181,7 @@ iot_property("IotDiagnosticHistoryItem", "code")["enum"] = iot_values[("IotAnoma
 iot_property("IotDiagnosticSummaryItem", "anomaly_codes")["items"]["enum"] = iot_values[("IotAnomaly", "code")]
 
 iot_property("ElectricalWindowAssessment", "required_samples")["enum"] = [1, 5]
-iot_property("ElectricalWindowAssessment", "required_samples")["description"] = "OFF: 1 mẫu mới nhất; ON: trung bình 5 mẫu hợp lệ."
+iot_property("ElectricalWindowAssessment", "required_samples")["description"] = "OFF: dùng 1 mẫu mới nhất. ON: required_samples=5 cho áp và công suất; current_ma_avg và current_drop dùng 4 mẫu ON hợp lệ mới nhất."
 
 repair_request = S["FeederRepairRequest"]
 repair_request["required"] = ["action"]
@@ -533,8 +533,8 @@ SUMMARY.update({
     ("get", "/api/v1/iot/feeders/{feederId}/command/history"): "Lịch sử ON/OFF/AUTO theo feeder qua các lần thay node, phân trang, giữ lịch sử khi xóa node",
     ("get", "/api/v1/iot/nodes/{nodeId}/electrical"): "Đọc mẫu điện gần nhất của node IoT",
     ("get", "/api/v1/iot/diagnostics/summary"): "Chẩn đoán tổng hợp theo trang, job lưu DB và phạm vi xã",
-    ("get", "/api/v1/iot/nodes/{nodeId}/diagnostics"): "Chẩn đoán điện trung bình năm mẫu, tương thích route node cũ",
-    ("get", "/api/v1/iot/feeders/{feederId}/diagnostics"): "Lỗi hiện tại theo feeder: dòng giảm >5% và điện áp trung bình năm mẫu",
+    ("get", "/api/v1/iot/nodes/{nodeId}/diagnostics"): "Chẩn đoán điện theo node: dòng trung bình bốn mẫu, áp trung bình năm mẫu",
+    ("get", "/api/v1/iot/feeders/{feederId}/diagnostics"): "Lỗi hiện tại theo feeder: dòng giảm >5% theo bốn mẫu, điện áp trung bình năm mẫu",
     ("get", "/api/v1/iot/feeders/{feederId}/diagnostics/history"): "Lịch sử đợt lỗi feeder mỗi 5 giây; fault_id liên kết lưu bền và fault_status hiện tại nullable; lọc thời gian, phân trang",
 })
 

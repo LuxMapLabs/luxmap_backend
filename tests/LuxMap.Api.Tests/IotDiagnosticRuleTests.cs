@@ -12,7 +12,7 @@ public sealed class IotDiagnosticRuleTests
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
-    public void Electrical_alerts_require_all_five_samples(int count)
+    public void Voltage_alerts_require_five_samples(int count)
     {
         var profile = new NodeProfile { NominalVoltage = 5, NominalCurrentMa = 100 };
         var samples = Enumerable.Range(0, count).Select(_ => new IotMeasurement(DateTime.UtcNow, "ON", 0, 0, 0)).ToArray();
@@ -20,17 +20,25 @@ public sealed class IotDiagnosticRuleTests
         Assert.Equal("insufficient_samples", window.Status);
         Assert.Equal(count, window.Samples);
         Assert.Equal(5, window.RequiredSamples);
-        Assert.Null(window.CurrentMaAvg);
+        Assert.Null(window.VoltageAvg);
+        Assert.False(window.CurrentEvaluationAvailable);
         Assert.Empty(anomalies);
     }
 
     [Fact]
-    public void Five_serial_currents_are_summed_and_equally_averaged()
+    public void Current_uses_four_newest_measurements_and_voltage_still_uses_five()
     {
-        var currents = new[] { 105d, 105d, 107.5, 108.75, 106.25 };
-        var samples = currents.Select(i => new IotMeasurement(DateTime.UtcNow, "ON", 5, i, 5 * i)).ToArray();
-        var (window, _) = ElectricalWindowEvaluator.Evaluate(samples, new NodeProfile { NominalVoltage = 5, NominalCurrentMa = 100 });
-        Assert.Equal(106.5, window.CurrentMaAvg);
+        var now = DateTime.UtcNow;
+        var samples = new[] {
+            new IotMeasurement(now, "ON", 5, 90, 450), new(now, "ON", 5, 90, 450),
+            new(now, "ON", 5, 90, 450), new(now, "ON", 5, 90, 450), new(now, "ON", 4, 200, 800),
+        };
+        var (window, anomalies) = ElectricalWindowEvaluator.Evaluate(samples,
+            new NodeProfile { NominalVoltage = 5, NominalCurrentMa = 100, VoltageTolerancePercent = 10 });
+        Assert.Equal(90, window.CurrentMaAvg);
+        Assert.Equal(4.8, window.VoltageAvg);
+        Assert.True(window.CurrentEvaluationAvailable);
+        Assert.Equal("current_drop", Assert.Single(anomalies).Code);
     }
     [Fact]
     public void Stale_electricity_with_fresh_contact_is_not_a_node_offline_fault()
@@ -68,14 +76,18 @@ public sealed class IotDiagnosticRuleTests
     [InlineData(95, 94.9, true)]
     [InlineData(86.6, 86.6, true)]
     [InlineData(110, 110, false)]
-    public void Mean_five_current_has_a_strict_five_percent_threshold(double first, double second, bool alert)
+    public void Mean_four_current_has_a_strict_five_percent_threshold(double first, double second, bool alert)
     {
         var now = DateTime.UtcNow;
         var profile = new NodeProfile { NominalVoltage = 5, NominalCurrentMa = 100, VoltageTolerancePercent = 10 };
         var (window, anomalies) = ElectricalWindowEvaluator.Evaluate(
-            [new(now, "ON", 5, first, first * 5), new(now, "ON", 5, first, first * 5), new(now, "ON", 5, first, first * 5), new(now, "ON", 5, first, first * 5), new(now, "ON", 5, second, second * 5)], profile);
+            [new(now, "ON", 5, first, first * 5), new(now, "ON", 5, first, first * 5),
+                new(now, "ON", 5, first, first * 5), new(now, "ON", 5, second, second * 5)], profile);
+        Assert.Equal("insufficient_samples", window.Status);
         Assert.Equal(5, window.RequiredSamples);
-        Assert.Equal((4 * first + second) / 5, window.CurrentMaAvg);
+        Assert.True(window.CurrentEvaluationAvailable);
+        Assert.Equal((3 * first + second) / 4, window.CurrentMaAvg);
+        Assert.Null(window.VoltageAvg);
         Assert.Equal(alert, anomalies.Any(a => a.Code == "current_drop"));
         if (alert) Assert.Equal(5, Assert.Single(anomalies).Limit);
     }

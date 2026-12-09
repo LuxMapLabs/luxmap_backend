@@ -770,7 +770,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
     }
 
     [Fact]
-    public Task Feeder_diagnostics_uses_five_live_samples_for_current_and_voltage_without_lamp_counts()
+    public Task Feeder_diagnostics_uses_four_live_samples_for_current_and_five_for_voltage()
     {
         var bridge = new ReportedPowerBridge();
         return WithSharedCabinetAsync(async (client, rig, services, sourceAdmin) =>
@@ -804,15 +804,26 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
             bridge.DiagnosticDevice = DiagnosticTelemetry([0d], voltage: 5);
             await Insufficient();
             bridge.DiagnosticDevice = DiagnosticTelemetry([0d, 0d, 0d, 0d], voltage: 5);
-            await Insufficient(4);
+            var four = await client.GetFromJsonAsync<JsonElement>(path);
+            Assert.Equal("anomaly", four.GetProperty("status").GetString());
+            var fourWindow = four.GetProperty("electrical_window");
+            Assert.Equal("insufficient_samples", fourWindow.GetProperty("status").GetString());
+            Assert.Equal(4, fourWindow.GetProperty("samples").GetInt32());
+            Assert.Equal(5, fourWindow.GetProperty("required_samples").GetInt32());
+            Assert.True(fourWindow.GetProperty("current_evaluation_available").GetBoolean());
+            Assert.Equal(0, fourWindow.GetProperty("current_ma_avg").GetDouble());
+            Assert.Equal(JsonValueKind.Null, fourWindow.GetProperty("voltage_avg").ValueKind);
+            Assert.Equal("current_drop", Assert.Single(four.GetProperty("anomalies").EnumerateArray()).GetProperty("code").GetString());
+            bridge.DiagnosticDevice = DiagnosticTelemetry([100d, 100d, 100d, 100d], voltage: 5);
+            await Insufficient(4); // No voltage verdict with only four healthy samples.
             bridge.DiagnosticDevice = DiagnosticTelemetry([0d, 0d, 0d, 0d, 0d], voltage: 5, skipSequence: 3);
-            await Insufficient(4);
+            await SingleAlert("current_drop"); // Four distinct live readings, with a sequence gap.
             bridge.DiagnosticDevice = DiagnosticTelemetry([0d, 0d, 0d], voltage: 5, skipSequence: 2);
             await Insufficient(2);
             bridge.DiagnosticDevice = DiagnosticTelemetry([0d, 0d, 0d, 0d, 0d], voltage: 5, duplicatePrevious: true);
             await SingleAlert("current_drop");
             bridge.DiagnosticDevice = DiagnosticTelemetry([0d, 0d, 0d, 0d], voltage: 5, duplicatePrevious: true);
-            await Insufficient(4); // Five rows containing a retry are only four distinct readings.
+            await SingleAlert("current_drop"); // A retry does not add a fifth distinct measurement.
             bridge.DiagnosticDevice = DiagnosticTelemetry([0d, 0d, 0d, 0d, 0d], voltage: 5, foreignPrevious: true);
             await Insufficient();
             // Actual radio groups have four rows each, equal receipt times inside a
@@ -822,7 +833,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
                 sequences: batchedSequences, sampleIntervalSeconds: 1, batchDelivery: true);
             var batched = await client.GetFromJsonAsync<JsonElement>(path);
             Assert.Equal("anomaly", batched.GetProperty("status").GetString());
-            Assert.Equal("electrical-mean5-off1-v3", batched.GetProperty("calibration_version").GetString());
+            Assert.Equal("electrical-current4-voltage5-off1-v4", batched.GetProperty("calibration_version").GetString());
             Assert.Equal(5, batched.GetProperty("electrical_window").GetProperty("samples").GetInt32());
             Assert.Equal(60, batched.GetProperty("electrical_window").GetProperty("current_ma_avg").GetDouble());
             var drop = Assert.Single(batched.GetProperty("anomalies").EnumerateArray());
@@ -842,7 +853,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
             bridge.DiagnosticDevice = DiagnosticTelemetry([60d, 60, 60, 60, 60], backfillSequence: 5);
             await Insufficient(0); // A fresh receipt of SD replay is not live evidence.
             bridge.DiagnosticDevice = DiagnosticTelemetry([60d, 60, 60, 60, 60], backfillSequence: 3);
-            await Insufficient(4);
+            await SingleAlert("current_drop"); // The other four readings are live.
             bridge.DiagnosticDevice = DiagnosticTelemetry([60d, 60, 60, 60, 60], staleDelivery: true);
             await SingleAlert("telemetry_stale");
             bridge.DiagnosticDevice = DiagnosticTelemetry([0d, 0d, 0d, 0d, 0d], voltage: 0.04);

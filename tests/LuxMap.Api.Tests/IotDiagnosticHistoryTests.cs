@@ -36,7 +36,7 @@ public sealed class IotDiagnosticHistoryTests(AssetImportFixture fixture)
                 current < 95 ? [new("current_drop", current, 100, current - 100, 5)] : []) {
                     ConnectionStatus = "online", ElectricalStatus = "fresh",
                     ElectricalWindow = complete
-                        ? new("evaluated", 5, 5, 5, current, current * 5) { CurrentEvaluationAvailable = true }
+                        ? new("insufficient_samples", 4, 5, null, current, null) { CurrentEvaluationAvailable = true }
                         : new("insufficient_samples", 4, 5, null, null, null),
                 };
             await IotDiagnosticHistory.ObserveAsync(db, state, profile, result, now, default);
