@@ -104,3 +104,9 @@ Run **C3**, on this branch before the PR, after C1/C2 and the merge of `dev` (wh
 - Repair work orders are NOT copied into `asset_maintenance` (one source of truth each).
 - **No** `maintenance_interval_months` on poles and poles are **not** in `/assets/maintenance-due` (not decided; add later if asked).
 - Run B note only: a `maintenance` work order may later target poles; not in this run.
+
+## Addendum 09/12/2026 — Run B scope (Mỹ: "Chỉ tủ và node")
+- A `maintenance` work order targets **only** electrical cabinets and IoT nodes. Poles and fixtures are **never** targets
+  (reject `asset_kind=pole` and any pole/fixture id with 400). This supersedes the "Run B note only" line of the pole addendum.
+- Completing a maintenance WO does **not** create, retire or edit fixtures; lamp replacement stays a Manager asset edit.
+- Everything else follows the signed Phase 1 decisions (D-4 = A, D-6, D-7 = A, D-8, D-9, D-10, D-13) and `.ai/results/ASSET-MAINTENANCE-p1.md` §3.3, §5, §5.1, §5.2.
