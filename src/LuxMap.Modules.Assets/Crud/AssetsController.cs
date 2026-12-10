@@ -63,16 +63,28 @@ public sealed class AssetsController(
     /// <remarks>
     /// <c>missing_geometry=true</c> keeps only segments with no drawn route yet (ROAD-SEGMENT-GEOM-NULL RG-5, SELF-SIGNED); <c>false</c> or absent is no
     /// restriction. Applied before the total and the page.
+    /// <para>
+    /// <c>near_segment_id</c> (repeatable, at most 200; SEGMENT-PROXIMITY, SELF-SIGNED) lists the OTHER segments nearest to the picked ones first,
+    /// each with <c>distance_m</c>; segments with no route come last with a null distance. <c>radius_m</c> (more than 0, at most 50000, only with
+    /// <c>near_segment_id</c>) keeps those within that many metres. A picked segment that is not visible is 404 <c>ASSET_NOT_FOUND</c>; one with no
+    /// route is 409 <c>SEGMENT_GEOMETRY_REQUIRED</c>. <c>commune_id</c> narrows the results, not which segments may be picked.
+    /// </para>
     /// </remarks>
     [HttpGet("segments")]
     [Authorize(Policy = LuxMapPolicies.ReadNetwork)]
     [ProducesResponseType<PagedResult<SegmentListItem>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<PagedResult<SegmentListItem>>> ListSegmentsAsync(
         [FromQuery(Name = "commune_id")] string[]? communeId,
         [FromQuery(Name = "missing_geometry")] bool missingGeometry,
+        [FromQuery(Name = "near_segment_id")] string[]? nearSegmentId,
+        [FromQuery(Name = "radius_m")] double? radiusM,
         PageQuery page, CancellationToken ct)
-        => Ok(await service.ListSegmentsAsync(Narrow(communeId), page.ToPageRequest(), missingGeometry, ct));
+        => Ok(await service.ListSegmentsAsync(
+            Narrow(communeId), page.ToPageRequest(), missingGeometry, SegmentNearby.From(nearSegmentId, radiusM), ct));
 
     /// <summary>One road segment, with its geometry as WKT.</summary>
     [HttpGet("segments/{segmentId}")]

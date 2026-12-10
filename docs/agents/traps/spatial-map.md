@@ -140,3 +140,13 @@ client nhận URL mà mở ra 404 — hoặc tệ hơn, thấy frame của xã k
   (`SegmentsByIdAsync`, không bbox) nên **phải** chịu được `Geom` null: Feature `geometry: null`, `properties` (kể cả `length_m` khai báo) giữ nguyên (RG-6).
 - Sơ đồ nhánh tủ điện: cột **có GPS** trên tuyến chưa hình bị bỏ và đếm vào `unrouted_pole_count` (RG-10), tách khỏi `unlocated_pole_count` — một cột vừa chưa GPS vừa trên tuyến chưa hình chỉ đếm là `unlocated`, để
   `cạnh + unlocated + unrouted` luôn bằng tổng cột. Tuyến đã bị xoá giữa hai truy vấn (không còn trong `roads`) **không** phải "chưa hình" và không đếm. Thứ tự kiểm: chưa tuyến (409) → chưa GPS → chưa hình.
+
+## SEGMENT-PROXIMITY — xếp tuyến theo khoảng cách (10/12/2026)
+
+- 🔴 **Hình để đo tới phải là THAM SỐ, không phải subquery.** `ST_Distance(ST_Transform(r.geom, 3405), ST_Transform(@anchors, 3405))`:
+  PostGIS chiếu tham số một lần; lấy cùng hình đó bằng subquery thì `ST_Transform` chạy lại **từng hàng** — đo 478 ms so với 25 ms
+  (200 tuyến chọn, 2 000 ứng viên). Đọc hình về .NET, gộp `MultiLineString` (khoảng cách tới hình gộp = nhỏ nhất trên các phần), rồi truyền vào.
+  Canh bằng `SegmentProximityTests` (assert SQL).
+- 🔴 **Nới envelope lọc thô theo độ thì chia cho SÀN mét / độ, không chia cho trị trung bình.** Trong Việt Nam 1° ngắn nhất là ≈ 102 178 m
+  (kinh độ ở 23,4°B, đo trên 3405); `SegmentNearby` dùng `radius / 100_000`. Chia 111 320 là rơi tuyến sát mép bán kính theo hướng đông — tây,
+  và chỉ ở mép, nên test dữ liệu thường vẫn xanh (`The_coarse_box_loses_nothing_close_to_the_radius`).

@@ -1627,6 +1627,13 @@
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
         <td>10/12/2026</td>
+        <td><code>SEGMENT-PROXIMITY</code> Phase 2 (SELF-SIGNED, SP-1…SP-8): <code>GET /assets/segments</code> nhận <code>near_segment_id</code>, <code>radius_m</code> và trả <code>distance_m</code>.
+        19 test mới đạt, 9 phá thử đỏ, spec sinh lại, không migration. Cả bộ test trên máy local còn vài ca đỏ ngoài vùng ticket (ID cột ghim sẵn, ffmpeg) — xem file kết quả. Chưa deploy, <strong>chưa báo WP5</strong>.</td>
+        <td><code>SegmentProximity.cs</code>, <code>AssetCrudService.cs</code>, <code>SegmentProximityTests.cs</code>, OpenAPI</td>
+        <td><code>feat(assets): list road segments nearest to the picked ones</code></td>
+      </tr>
+      <tr>
+        <td>10/12/2026</td>
         <td><code>SEGMENT-PROXIMITY</code> Phase 1 (phản hồi Review 1): đặc tả xếp tuyến gần tuyến đã chọn kèm khoảng cách trên <code>GET /assets/segments</code>. Chưa có code. <strong>Mỹ chốt D-1…D-8 cùng ngày</strong> (drift SEGMENT-PROXIMITY, SELF-SIGNED). Phase 2 chưa làm; chưa báo WP5.</td>
         <td><code>.ai/tasks/SEGMENT-PROXIMITY.md</code>, <code>.ai/results/SEGMENT-PROXIMITY-p1.md</code>, <code>docs/contract-drift.md</code></td>
         <td><code>docs(ai): specify road segment proximity listing</code></td>

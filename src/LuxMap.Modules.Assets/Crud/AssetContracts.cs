@@ -809,6 +809,12 @@ public sealed record SegmentListItem
     /// </summary>
     public required bool HasGeometry { get; init; }
 
+    /// <summary>
+    /// Metres from this road to the nearest of the <c>near_segment_id</c> roads, closest point to closest point, in a straight line
+    /// (SEGMENT-PROXIMITY, SELF-SIGNED). <c>null</c> without <c>near_segment_id</c> and for a road not drawn yet.
+    /// </summary>
+    public double? DistanceM { get; init; }
+
     public required DateTime UpdatedAt { get; init; }
 
     /// <summary>Who last changed the row by form, note or import (e.g. <c>USR-004</c>); <c>null</c> for system-loaded rows.</summary>

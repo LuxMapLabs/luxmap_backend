@@ -3805,7 +3805,7 @@ Trạng thái và sự cố đã công bố không tự thu hồi.
 | **Decision maker** | **Mỹ (Dylan), 10/12/2026** — ký D-1…D-8 của `.ai/results/SEGMENT-PROXIMITY-p1.md` theo đề xuất |
 | **Chạm API** | **Có**, cộng thêm: `GET /api/v1/assets/segments` nhận `near_segment_id` (lặp được) và `radius_m`; `SegmentListItem` thêm `distance_m` (`double \| null`). Không gửi tham số mới thì kết quả và thứ tự như cũ. Không đổi capability, schema hay migration |
 | **Nền** | **SELF-SIGNED**, nền tạm tới FW kế tiếp, chưa lên Contract. Im lặng 3 ngày làm việc = **ESCALATE** |
-| **Trạng thái** | **Code chưa viết** (phase 2). Đặc tả đầy đủ: `.ai/tasks/SEGMENT-PROXIMITY.md` |
+| **Trạng thái** | Đã hiện thực và sinh lại OpenAPI (10/12/2026), chưa deploy. Đặc tả: `.ai/tasks/SEGMENT-PROXIMITY.md` |
 
 | Mã | Quyết định |
 |---|---|
@@ -3820,4 +3820,4 @@ Trạng thái và sự cố đã công bố không tự thu hồi.
 
 **Impact / rollback:** response thêm field, client cũ bỏ qua được; bỏ hai tham số và field để quay lui, không có dữ liệu cần hoàn tác.
 
-**Phải báo:** WP5, cùng lúc có code. Chưa báo.
+**Phải báo:** WP5 — hai tham số mới, `distance_m` là đường chim bay, chỉ gửi tuyến có `has_geometry = true`; tin soạn ở `.ai/results/SEGMENT-PROXIMITY-p2.md`. **Chưa báo.**

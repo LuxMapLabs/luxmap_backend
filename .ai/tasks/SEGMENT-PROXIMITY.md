@@ -1,10 +1,10 @@
 ---
 ticket: SEGMENT-PROXIMITY
 title: Chọn tuyến để giao phiếu — xếp tuyến gần trước và hiện khoảng cách
-status: ready          # D-1…D-8 Mỹ chốt 10/12/2026; phase 2 chưa bắt đầu
-phase: 1
+status: done           # phase 2 xong 10/12/2026; chưa push
+phase: 2
 owner: claude
-branch: docs/SEGMENT-PROXIMITY
+branch: feat/SEGMENT-PROXIMITY
 contract_refs:
   - "mục 5.3 — GET /api/v1/assets/segments"
   - "mục 5.3.1 — SegmentListItem"
