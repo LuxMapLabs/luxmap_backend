@@ -319,11 +319,11 @@ public partial class WorkOrderTests
     [Fact]
     public async Task Scheduling_paging_keeps_ids_in_numeric_order_across_the_width_boundary()
     {
-        string[] ids = ["POLE-999999", "POLE-1000000"];
+        var width = await FreePoleWidthBoundary();
+        string[] ids = [$"POLE-{width - 1}", $"POLE-{width}"];
         await Db(async db =>
         {
             using var system = db.EnterUnscopedSystemWriteBackdoor();
-            Assert.False(await db.Set<Pole>().IgnoreQueryFilters().AnyAsync(p => ids.Contains(p.PoleId)));
             foreach (var id in ids.Reverse())
                 db.Add(new Pole { PoleId = id, CommuneId = home, SegmentId = segment, DataSource = DataSource.Simulated,
                     CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) });

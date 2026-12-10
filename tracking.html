@@ -1626,6 +1626,12 @@
     <table>
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
+        <td>10/12/2026</td>
+        <td>Sửa hai test <code>WorkOrderTests</code> đỏ khi chạy cả bộ: ID cột ghim sẵn bị test chạy trước chiếm. Nay lấy ngưỡng độ rộng từ bảng đang có. Chỉ đổi test.</td>
+        <td><code>WorkOrderUnassignedPoleTests.cs</code>, <code>SchedulingSuggestionTests.cs</code>, <code>docs/agents/traps/testing.md</code></td>
+        <td><code>test(work-orders): take pole id width boundaries from the live table</code></td>
+      </tr>
+      <tr>
         <td>04/12/2026</td>
         <td><code>CITIZEN-PHOTO-GPS</code>: API nhận GPS và giờ chụp theo ảnh, tính khoảng cách đến cột cho Quản lý. Lưu kết quả qua migration hai cột nullable, mặc định ngưỡng ảnh 50 m. Bộ test đạt 2813 ca, 7 bỏ qua.</td>
         <td><code>PublicReportService.cs</code>, <code>CitizenReviewContracts.cs</code>, <code>AddCitizenPhotoCaptureMetadata</code>, OpenAPI</td>
