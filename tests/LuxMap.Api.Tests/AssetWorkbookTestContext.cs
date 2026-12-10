@@ -38,7 +38,7 @@ public abstract class AssetWorkbookTestContext(AssetImportFixture fixture) : IAs
         {
             await using var tx = await db.Database.BeginTransactionAsync();
             await db.Database.ExecuteSqlRawAsync("SET LOCAL luxmap.audit_purge = 'on'");
-            foreach (var table in new[] { "audit_event", "fixture", "pole", "feeder", "electrical_cabinet", "road_segment", "administrative_unit" })
+            foreach (var table in new[] { "audit_event", "reviewed_asset_import", "fixture", "pole", "feeder", "electrical_cabinet", "road_segment", "administrative_unit" })
             {
                 // Table names are a fixed internal list; commune IDs remain parameters.
                 var sql = $"DELETE FROM {table} WHERE commune_id = {{0}} OR commune_id = {{1}}";
