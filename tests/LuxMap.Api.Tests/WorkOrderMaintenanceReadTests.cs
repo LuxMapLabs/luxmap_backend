@@ -36,7 +36,7 @@ public partial class WorkOrderTests
             suggestions.GetProperty("groups").EnumerateArray().Select(g => g.GetProperty("kind").GetString()));
         await Send("manager", "POST", "/auto-dispatch/preview", new { task_kinds = new[] { "maintenance" } }, 400, "VALIDATION_FAILED");
         var notices = await Db(db => db.Set<Notification>().IgnoreQueryFilters().Where(n => n.CommuneId == home).ToListAsync());
-        Assert.Contains(notices, n => n.Type == NotificationType.WorkOrderAssigned && n.Title.Contains("bảo trì", StringComparison.Ordinal));
+        Assert.Contains(notices, n => n.Type == NotificationType.WorkOrderAssigned && n.Title.Contains("bảo dưỡng", StringComparison.Ordinal));
     }
 
     [Fact]

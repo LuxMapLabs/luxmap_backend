@@ -61,6 +61,11 @@ public sealed class AssetMaintenanceOpenApiFilter : IOperationFilter, ISchemaFil
             concrete.AdditionalProperties = null;
             concrete.AdditionalPropertiesAllowed = false;
         }
+        // A detached or deleted node has no position or current source; the schema must say so or typed clients fail on it.
+        if (typeof(MaintenanceTargetDetails).IsAssignableFrom(context.Type))
+            foreach (var name in new[] { "location", "data_source" })
+                if (properties.TryGetValue(name, out var declared) && declared is OpenApiSchemaReference reference)
+                    properties[name] = new OpenApiSchema { Type = (name == "location" ? JsonSchemaType.Object : JsonSchemaType.String) | JsonSchemaType.Null, AllOf = [reference] };
         if (context.Type == typeof(MaintenanceDueItem) && properties["location"] is OpenApiSchemaReference location)
             properties["location"] = new OpenApiSchema { Type = JsonSchemaType.Object | JsonSchemaType.Null, AllOf = [location] };
         if (context.Type == typeof(MaintenanceDueItem))

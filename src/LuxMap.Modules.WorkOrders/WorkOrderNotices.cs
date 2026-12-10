@@ -54,7 +54,7 @@ internal static class WorkOrderNotices
         TaskKind.Inspection => "kiểm tra",
         TaskKind.PoleGpsUpdate => "cập nhật vị trí và trạng thái đèn",
         TaskKind.Survey => "khảo sát",
-        TaskKind.Maintenance => "bảo trì",
+        TaskKind.Maintenance => "bảo dưỡng",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 }

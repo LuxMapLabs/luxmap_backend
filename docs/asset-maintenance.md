@@ -209,7 +209,7 @@ node row lock, before any Bridge/MQTT side effects. They return 409 `ASSET_IN_US
 rules still apply after release; permanent target/log references point to retained node identity. Cabinet FKs remain Restrict even after release.
 
 Agenda groups maintenance under its commune without a road; navigation uses the first target's current location (null when unavailable).
-Notices label it “bảo trì”. Work-order status statistics JSON/CSV include maintenance after GPS when grouping by kind; commune/all filters include it,
+Notices label it “bảo dưỡng”. Work-order status statistics JSON/CSV include maintenance after GPS when grouping by kind; commune/all filters include it,
 segment filters exclude it. Repair timeliness remains repair-only. Maintenance consumes normal engineer-day/week load in dispatch and recurring-survey
 selection, but preview explicitly rejects maintenance and suggestions keep their five categories. The due list remains the Manager's manual entry point.
 

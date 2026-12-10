@@ -36524,7 +36524,13 @@
             "type": "string"
           },
           "data_source": {
-            "$ref": "#/components/schemas/DataSource"
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DataSource"
+              }
+            ],
+            "nullable": true
           },
           "cabinet_id": {
             "type": "string",
@@ -36535,7 +36541,13 @@
             "nullable": true
           },
           "location": {
-            "$ref": "#/components/schemas/AssetLocation"
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetLocation"
+              }
+            ],
+            "nullable": true
           },
           "install_date": {
             "type": "string",
