@@ -1,0 +1,123 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using LuxMap.Modules.Assets.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace LuxMap.Api.Tests;
+
+[Collection(nameof(AssetDatabaseCollection))]
+public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : AssetWorkbookTestContext(fixture)
+{
+    private const string Endpoint = "/api/v1/assets/import/workbook";
+
+    [Fact]
+    public async Task Vietnamese_preview_is_read_only_and_commit_replay_keeps_the_same_records()
+    {
+        using var client = Client();
+        var fields = Full()[..4];
+        var lamps = Lamp("0007", "2025-05-01", "Road X");
+        var preview = await Preview(client, [.. fields, lamps]);
+        Assert.Equal("ready", preview.GetProperty("status").GetString());
+        Assert.Empty(await Snapshot());
+        var id = preview.GetProperty("import_session_id").GetGuid();
+        using var first = await Commit(client, id);
+        var firstBody = await Read(first);
+        Assert.Equal(5, firstBody.GetProperty("summary").GetProperty("inserted").GetInt32());
+        using var repeated = await Commit(client, id);
+        Assert.Equal(firstBody.GetRawText(), (await Read(repeated)).GetRawText());
+        await Fixture.QueryAsync(async db =>
+        {
+            var saved = await db.Set<Fixture>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune);
+            Assert.Equal("0007", saved.LampCode);
+            Assert.Equal("Road X", saved.LampModel);
+            Assert.Equal(1, saved.LampCount);
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task Replacing_an_occupied_lamp_keeps_history_and_a_second_old_preview_becomes_stale()
+    {
+        using var client = Client();
+        var baseline = await Preview(client, [.. Full()[..4], Lamp("DEN-A", "2025-05-01", "Road X")]);
+        using var inserted = await Commit(client, baseline.GetProperty("import_session_id").GetGuid());
+        await Read(inserted);
+        var next = Lamp("DEN-B", "2025-06-01", "Road X");
+        var preview = await Preview(client, [next]);
+        var stale = await Preview(client, [next]);
+        var conflict = Assert.Single(preview.GetProperty("conflicts").EnumerateArray());
+        Assert.Equal("LAMP_OCCUPANCY_CONFLICT", conflict.GetProperty("conflict_type").GetString());
+        var choice = conflict.GetProperty("conflict_id").GetString();
+        using var missing = await Commit(client, preview.GetProperty("import_session_id").GetGuid());
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        using var replaced = await Commit(client, preview.GetProperty("import_session_id").GetGuid(), choice, "REPLACE_LAMP");
+        Assert.Equal(1, (await Read(replaced)).GetProperty("summary").GetProperty("retired_fixtures").GetInt32());
+        using var staleResult = await Commit(client, stale.GetProperty("import_session_id").GetGuid(), choice, "REPLACE_LAMP");
+        Assert.Equal(HttpStatusCode.Conflict, staleResult.StatusCode);
+        await Fixture.QueryAsync(async db =>
+        {
+            var saved = await db.Set<Fixture>().IgnoreQueryFilters().Where(x => x.CommuneId == Commune)
+                .OrderBy(x => x.InstallDate).ToListAsync();
+            Assert.Equal(2, saved.Count);
+            Assert.Equal("DEN-A", saved[0].LampCode);
+            Assert.Equal(new DateOnly(2025, 6, 1), saved[0].RemovedDate);
+            Assert.Equal("DEN-B", saved[1].LampCode);
+            Assert.Null(saved[1].RemovedDate);
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task Skipping_a_branch_excludes_its_child_lamp_but_keeps_other_new_assets()
+    {
+        using var client = Client();
+        var baseline = await Preview(client, Full()[..4]);
+        using var inserted = await Commit(client, baseline.GetProperty("import_session_id").GetGuid());
+        await Read(inserted);
+        var poles = new AssetWorkbookFile.Sheet("Cột điện", ["Mã cột", "Thuộc tuyến", "Thuộc mạch", "Ghi chú"],
+            [(2, Row(("Mã cột", "008"), ("Thuộc tuyến", "TUYEN-A"), ("Thuộc mạch", "MACH-A"), ("Ghi chú", "New pole")))]);
+        var cabinets = new AssetWorkbookFile.Sheet("Tủ điện", ["Mã tủ", "Tên tủ", "Vị trí tủ"],
+            [(2, Row(("Mã tủ", "TU-B"), ("Tên tủ", "Another cabinet"), ("Vị trí tủ", "POINT(106.49 10.97)")))]);
+        var preview = await Preview(client, [poles, cabinets, Lamp("DEN-B", "2025-06-01", "Road X", "008")]);
+        var conflict = Assert.Single(preview.GetProperty("conflicts").EnumerateArray());
+        Assert.Equal("NEW_POLE_CONFIRMATION", conflict.GetProperty("conflict_type").GetString());
+        using var result = await Commit(client, preview.GetProperty("import_session_id").GetGuid(),
+            conflict.GetProperty("conflict_id").GetString(), "SKIP_BRANCH");
+        var summary = (await Read(result)).GetProperty("summary");
+        Assert.Equal(2, summary.GetProperty("skipped").GetInt32());
+        Assert.Equal(1, summary.GetProperty("inserted").GetInt32());
+    }
+
+    private async Task<JsonElement> Preview(HttpClient client, AssetWorkbookFile.Sheet[] sheets)
+    {
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(AssetWorkbookFile.Create(sheets)), "file", "inventory.xlsx");
+        form.Add(new StringContent(Commune), "commune_id");
+        form.Add(new StringContent("field"), "data_source");
+        using var response = await client.PostAsync(Endpoint + "/preview", form);
+        return await Read(response);
+    }
+
+    private static Task<HttpResponseMessage> Commit(HttpClient client, Guid id, string? conflict = null, string? action = null)
+        => client.PostAsJsonAsync(Endpoint + "/commit", new
+        {
+            import_session_id = id,
+            decisions = conflict is null ? [] : new[] { new { conflict_id = conflict, action } },
+        });
+
+    private static async Task<JsonElement> Read(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, body);
+        using var doc = JsonDocument.Parse(body);
+        return doc.RootElement.Clone();
+    }
+
+    private static AssetWorkbookFile.Sheet Lamp(string code, string date, string model, string pole = "007")
+    {
+        string[] columns = ["Gắn trên cột", "Mã đèn thực tế", "Nguồn điện", "Công suất (W)", "Ngày lắp", "Model đèn"];
+        return new("Bóng đèn", columns, [(2, Row((columns[0], pole), (columns[1], code), (columns[2], "grid"),
+            (columns[3], 100), (columns[4], date), (columns[5], model)))]);
+    }
+}
