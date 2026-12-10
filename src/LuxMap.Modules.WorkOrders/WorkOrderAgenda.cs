@@ -85,7 +85,7 @@ public sealed record AgendaWorkOrder : WorkOrderItem
 
     /// <summary>
     /// Where to go: the first fault's spot (its own coordinates, else its pole's — the same rule as the detail),
-    /// else the start of its first road. <c>null</c> only when neither is visible to the caller.
+    /// else the start of its first road. Maintenance uses its first cabinet/node target; a detached/deleted node has no location.
     /// </summary>
     public WorkOrderLocation? Location { get; init; }
 }
@@ -146,7 +146,7 @@ public sealed record WorkOrderAgenda
 /// </para>
 /// </remarks>
 public sealed class WorkOrderAgendaService(LuxMapDbContext db, ICurrentActorAccessor actor,
-    WorkOrderAgendaOptions options, TimeProvider clock)
+    WorkOrderAgendaOptions options, TimeProvider clock, WorkOrderService workOrders)
 {
     public async Task<WorkOrderAgenda> AgendaAsync(DateOnly? nightOf, string? near, string? assignedTo, CancellationToken ct)
     {
@@ -193,8 +193,12 @@ public sealed class WorkOrderAgendaService(LuxMapDbContext db, ICurrentActorAcce
             .Select(s => new { s.SegmentId, Metres = SpatialFunctions.DistanceMeters(s.Geom!, origin) })
             .ToDictionaryAsync(s => s.SegmentId, s => s.Metres, ct);
 
+        var maintenanceLocations = (await workOrders.MaintenanceAssetsAsync(ids, ct))
+            .GroupBy(a => a.WorkOrderId).ToDictionary(g => g.Key, g => g.OrderBy(a => a.Position).First().Location);
         WorkOrderLocation? LocationOf(WorkOrder wo)
         {
+            if (wo.TaskKind == TaskKind.Maintenance)
+                return maintenanceLocations.GetValueOrDefault(wo.WorkOrderId) is { } point ? new(point.Lat, point.Lng) : null;
             if (faults[wo.WorkOrderId].FirstOrDefault(x => x.Lat is not null && x.Lng is not null) is { } first)
                 return new(first.Lat!.Value, first.Lng!.Value);
             return roadsOf[wo.WorkOrderId] is [var road, ..] && roads.TryGetValue(road, out var line)

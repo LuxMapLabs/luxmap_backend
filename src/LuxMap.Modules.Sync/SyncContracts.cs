@@ -13,7 +13,8 @@ namespace LuxMap.Modules.Sync;
 /// <remarks>
 /// A full snapshot every time, never a delta: the client REPLACES its cache for these segments. A pole deleted,
 /// a work order handed to someone else, a commune taken away — each simply stops being in the next bundle.
-/// Read in one REPEATABLE READ transaction so the five parts describe the same moment.
+/// The default bundle also carries maintenance work and all its cabinet/node targets. Named segment bundles stay segment-only.
+/// Read in one REPEATABLE READ transaction so every part describes the same moment.
 /// </remarks>
 public sealed record SyncBundle
 {
@@ -35,8 +36,11 @@ public sealed record SyncBundle
     /// <summary>Open faults on these segments or their poles — and, in the default bundle, on the unassigned poles above — each an item of <c>GET /faults</c>, default order.</summary>
     public required IReadOnlyList<FaultItem> OpenFaults { get; init; }
 
-    /// <summary>The caller's open work orders (<c>assigned</c>, <c>in_progress</c>) touching these segments or holding a fault on an unassigned pole above, as details.</summary>
+    /// <summary>The caller's open work orders (<c>assigned</c>, <c>in_progress</c>) touching these segments or holding a fault on an unassigned pole above, as details; the default bundle also includes asset-only maintenance orders.</summary>
     public required IReadOnlyList<WorkOrderDetail> WorkOrders { get; init; }
+
+    /// <summary>Default bundle only: all ordered cabinet/node targets of assigned/in_progress maintenance work orders.</summary>
+    public IReadOnlyList<WorkOrderAssetItem> MaintenanceAssets { get; init; } = [];
 }
 
 /// <summary>A pole of the bundle: the map layer's fifteen properties plus <c>note</c>, still flat (BE-43 D-3).</summary>

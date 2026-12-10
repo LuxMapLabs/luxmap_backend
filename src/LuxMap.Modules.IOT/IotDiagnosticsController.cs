@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Asp.Versioning;
 using LuxMap.Modules.IOT.Registry;
 using LuxMap.Shared.Authorization;
@@ -267,8 +269,9 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
     public Task<IotPoleControl> PoleControlAsync(string poleId, CancellationToken ct)
         => diagnostics.PoleControlAsync(poleId, ct);
 
-    public sealed record RegisterNodeRequest
+    public sealed class RegisterNodeRequest
     {
+        [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
         [Required] public string ServerId { get; init; } = "";
 
         [Required, MaxLength(32)] public string FeederId { get; init; } = "";
@@ -280,6 +283,16 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
     }
 
     public sealed record RegisteredNode(string NodeId, string ServerId, string DeviceId, string FeederId);
+
+    private static void RejectInventoryRegisterFields(Dictionary<string, JsonElement>? extra)
+    {
+        // D-5: do not silently accept register edits on the Admin Bridge/source API.
+        // Other unknown keys retain their existing ignored behavior.
+        var key = extra?.Keys.FirstOrDefault(k => k.Equals("install_date", StringComparison.OrdinalIgnoreCase)
+            || k.Equals("maintenance_interval_months", StringComparison.OrdinalIgnoreCase));
+        if (key is not null) throw new LuxMapException(ErrorCodes.ValidationFailed, HttpStatusCode.BadRequest,
+            "Edit this register field through /api/v1/assets/iot-nodes.", new Dictionary<string, object?> { ["field"] = key });
+    }
 
     /// <summary>Admin đăng ký node và đồng bộ quyền MQTT; gửi lại cùng cấu hình sửa tuyến bị thiếu.</summary>
     [HttpPost("nodes")]
@@ -304,6 +317,7 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
         IotNodeRegistryService nodes, IotFeederSourceLookup sources,
         Microsoft.Extensions.Configuration.IConfiguration configuration, CancellationToken ct)
     {
+        RejectInventoryRegisterFields(request.Extra);
         var errors = new List<ValidationResult>();
         if (!Validator.TryValidateObject(request, new ValidationContext(request), errors, validateAllProperties: true))
             throw new LuxMapException(ErrorCodes.ValidationFailed, HttpStatusCode.BadRequest, errors[0].ErrorMessage!,
@@ -346,8 +360,9 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
         return diagnostics.NodeSourceDetailsAsync(nodeId, ct);
     }
 
-    public sealed record UpdateNodeRequest
+    public sealed class UpdateNodeRequest
     {
+        [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
         [Required] public string ServerId { get; init; } = "";
         [Required] public string DeviceId { get; init; } = "";
         [Required, MaxLength(32)] public string FeederId { get; init; } = "";
@@ -370,6 +385,7 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
         [FromServices] IotRegistrationStore registry,
         [FromServices] Microsoft.Extensions.Configuration.IConfiguration configuration, CancellationToken ct)
     {
+        RejectInventoryRegisterFields(request.Extra);
         var profile = new NodeProfile {
             ServerId = request.ServerId.ToLowerInvariant(), DeviceId = request.DeviceId, FeederId = request.FeederId,
             NominalVoltage = request.NominalVoltage, NominalCurrentMa = request.NominalCurrentMa,

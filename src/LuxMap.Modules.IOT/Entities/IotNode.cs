@@ -54,6 +54,9 @@ public class IotNode : ICommuneScoped
     /// </summary>
     public DataSource DataSource { get; set; }
 
+    public DateOnly? InstallDate { get; set; }
+    public int? MaintenanceIntervalMonths { get; set; }
+
     /// <summary>
     /// SHA-256 (hex) of the device's secret (LIGHT-CTRL LC-2) — never the secret itself. <c>NULL</c> = no secret issued yet, so
     /// the device cannot authenticate. Set only through <c>POST /assets/iot-nodes/{id}/credential</c>.

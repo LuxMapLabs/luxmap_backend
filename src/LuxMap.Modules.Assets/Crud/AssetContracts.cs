@@ -95,8 +95,17 @@ public sealed record CreateFeederRequest
 }
 
 /// <summary>A main electrical cabinet (CAB-1). <c>commune_id</c> from the body, checked against scope.</summary>
-public sealed record CreateCabinetRequest
+public sealed class CreateCabinetRequest
 {
+    /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
+    public JsonElement InstallDate { get; init; }
+    /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
+    public JsonElement ManagingUnit { get; init; }
+    /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
+    public JsonElement RatedCapacityKva { get; init; }
+    /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
+    public JsonElement MaintenanceIntervalMonths { get; init; }
+
     [MaxLength(64)]
     public string? ExternalRef { get; init; }
 
@@ -116,8 +125,13 @@ public sealed record CreateCabinetRequest
     public DataSource? DataSource { get; init; }
 }
 
-public sealed record CreatePoleRequest
+public sealed class CreatePoleRequest
 {
+    /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
+    public JsonElement InstallDate { get; init; }
+    /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
+    public JsonElement ManagingUnit { get; init; }
+
     [MaxLength(64)]
     public string? ExternalRef { get; init; }
 
@@ -383,8 +397,17 @@ public sealed record UpdateFeederRequest
 }
 
 /// <summary>Full replacement of a cabinet. <c>commune_id</c> is not writable — see <see cref="UpdateSegmentRequest"/>.</summary>
-public sealed record UpdateCabinetRequest
+public sealed class UpdateCabinetRequest
 {
+    /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
+    public JsonElement InstallDate { get; init; }
+    /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
+    public JsonElement ManagingUnit { get; init; }
+    /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
+    public JsonElement RatedCapacityKva { get; init; }
+    /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
+    public JsonElement MaintenanceIntervalMonths { get; init; }
+
     [MaxLength(64)]
     public string? ExternalRef { get; init; }
 
@@ -402,8 +425,13 @@ public sealed record UpdateCabinetRequest
 }
 
 /// <summary>Full replacement of a pole. See <see cref="UpdateSegmentRequest"/> for the shared rules.</summary>
-public sealed record UpdatePoleRequest
+public sealed class UpdatePoleRequest
 {
+    /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
+    public JsonElement InstallDate { get; init; }
+    /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
+    public JsonElement ManagingUnit { get; init; }
+
     [MaxLength(64)]
     public string? ExternalRef { get; init; }
 
@@ -613,12 +641,18 @@ public sealed record AssetLocation
 /// </remarks>
 public sealed record PoleListItem
 {
-    /// <summary>Latest non-null completion time of a visible done/verified repair covering this pole; UTC, or null.</summary>
+    /// <summary>Structure install date, independent of active_fixture.install_date and the map field.</summary>
+    public DateOnly? InstallDate { get; init; }
+    public string? ManagingUnit { get; init; }
+
+    /// <summary>Later of visible completed repair time and recorded pole maintenance time; UTC, or null.</summary>
     public DateTime? LastMaintainedAt { get; init; }
 
-    /// <summary>The repair that supplied LastMaintainedAt; null when no qualifying repair exists.</summary>
+    /// <summary>The repair that supplied LastMaintainedAt; null when maintenance wins or there is no history.</summary>
     public string? LastMaintenanceWorkOrderId { get; init; }
 
+    /// <summary>repair or maintenance according to the winning source; null when neither exists.</summary>
+    public LuxMap.Modules.Assets.Maintenance.PoleMaintenanceSource? LastMaintenanceSource { get; init; }
 
     public int PhotoCount { get; init; }
     public AssetPhotoCover? CoverPhoto { get; init; }
@@ -929,6 +963,14 @@ public sealed record FeederCabinet
 /// </remarks>
 public sealed record CabinetListItem
 {
+    public DateOnly? InstallDate { get; init; }
+    public string? ManagingUnit { get; init; }
+    public double? RatedCapacityKva { get; init; }
+    public int? MaintenanceIntervalMonths { get; init; }
+    public DateTime? LastMaintainedAt { get; init; }
+    public DateOnly? NextMaintenanceDue { get; init; }
+    public Entities.MaintenanceStatus MaintenanceStatus { get; init; }
+    public int FeederCount => FeederIds.Count;
     public int PhotoCount { get; init; }
     public AssetPhotoCover? CoverPhoto { get; init; }
 

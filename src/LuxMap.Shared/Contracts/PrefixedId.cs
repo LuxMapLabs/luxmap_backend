@@ -98,6 +98,7 @@ public static class PrefixedIds
 
     public static readonly PrefixedIdSpec PoleAssetPhoto = new("PAP", 6, "pole_asset_photo_id_seq");
     public static readonly PrefixedIdSpec CabinetAssetPhoto = new("CAP", 6, "cabinet_asset_photo_id_seq");
+    public static readonly PrefixedIdSpec AssetMaintenance = new("AMT", 6, "asset_maintenance_id_seq");
 
     /// <summary>A PDF attached to a work order for the engineer (drift WO-POLE-GPS PG-6, provisional).</summary>
     public static readonly PrefixedIdSpec WorkOrderAttachment = new("ATT", 4, "work_order_attachment_id_seq");
@@ -107,6 +108,6 @@ public static class PrefixedIds
         PoleAssetPhoto, CabinetAssetPhoto, Pole, Fault, RoadSegment, AdministrativeUnit, Fixture, Feeder, IotNode, SurveySweep,
         SurveyFrame, Detection, LuxReading, WorkOrder, RepairEvidence, ExternalUnit, AppUser, FaultCluster,
         SurveyRecurringSchedule, Notification, ElectricalCabinet, LightingCommand, QrCode, CitizenReport, CitizenSubmission, CitizenPhoto, WorkOrderPolePhoto,
-        WorkOrderAttachment,
+        WorkOrderAttachment, AssetMaintenance,
     ];
 }

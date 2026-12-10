@@ -155,11 +155,11 @@ public sealed class PoleGeomNullableTests(AssetImportFixture fixture)
             Assert.Contains("Cannot roll back PoleGeomNullable: 1 pole(s)", error.MessageText);
             Assert.Contains(migration, await db.Database.GetAppliedMigrationsAsync());
             await AssertCatalog(db, "YES");
-            var preserved = await db.Set<Pole>().IgnoreQueryFilters().SingleAsync(p => p.PoleId == pole.PoleId);
-            Assert.Null(preserved.Geom);
+            // The rollback above already reverted later migrations, so touch only columns every schema has (testing.md).
+            Assert.Null(await db.Set<Pole>().IgnoreQueryFilters().Where(p => p.PoleId == pole.PoleId).Select(p => p.Geom).SingleAsync());
 
-            preserved.Geom = new Point(108, 16) { SRID = 4326 };
-            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE pole SET geom = ST_SetSRID(ST_MakePoint(108, 16), 4326) WHERE pole_id = {pole.PoleId}");
             db.ChangeTracker.Clear();
             await migrator.MigrateAsync(previous);
             Assert.DoesNotContain(migration, await db.Database.GetAppliedMigrationsAsync());

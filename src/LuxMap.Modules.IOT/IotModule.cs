@@ -50,6 +50,7 @@ public sealed class IotModule : ILuxMapModule
             services.AddSingleton<Mqtt.IMqttBrokerAdmin, Mqtt.NoMqttBrokerAdmin>();
         }
         services.AddScoped<ICabinetDeviceLookup, CabinetDeviceLookup>();
+        services.AddScoped<LuxMap.Modules.Assets.Maintenance.IMaintenanceNodeLookup, MaintenanceNodeLookup>();
         services.AddScoped<IFeederControlLookup, FeederControlLookup>();
         services.AddScoped<Registry.IotNodeRegistryService>();
 

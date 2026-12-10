@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LuxMap.Modules.Assets.Entities;
+using LuxMap.Modules.Assets.Maintenance;
 using LuxMap.Modules.IOT.Entities;
 using LuxMap.Modules.IOT.Registry;
 using LuxMap.Modules.IOT.Lighting;
@@ -84,9 +85,9 @@ internal sealed record FeederTelemetryBinding(
     string NodeId, string ServerId, string DeviceId, DateTimeOffset From, DateTimeOffset? Until);
 
 public sealed class IotRegistrationStore(
-    LuxMapDbContext db, IOptions<IotOptions> options, ICurrentActorAccessor actor, ICorrelationIdAccessor correlation)
+    LuxMapDbContext db, IOptions<IotOptions> options, ICurrentActorAccessor actor, ICorrelationIdAccessor correlation, IActiveAssetMaintenanceLookup activeMaintenance)
 {
-    internal IotRegistrationStore ForContext(LuxMapDbContext context) => new(context, options, actor, correlation);
+    internal IotRegistrationStore ForContext(LuxMapDbContext context) => new(context, options, actor, correlation, activeMaintenance);
 
     internal Task<IotOptions> ReadAsync(IReadOnlyCollection<string> scopedNodeIds, CancellationToken ct, bool includeDetached = false)
         => ReadAsync(db, options.Value, scopedNodeIds, ct, includeDetached);
@@ -248,7 +249,11 @@ public sealed class IotRegistrationStore(
         if (feeder.CabinetId is null)
             throw new LuxMapException(ErrorCodes.ValidationFailed, HttpStatusCode.BadRequest,
                 "Feeder chưa được gán vào tủ điện.");
-        request = request with { CabinetId = feeder.CabinetId };
+        request = new CreateIotNodeRequest
+        {
+            CabinetId = feeder.CabinetId, DataSource = request.DataSource, SupportsRemoteControl = request.SupportsRemoteControl,
+            InstallDate = request.InstallDate, MaintenanceIntervalMonths = request.MaintenanceIntervalMonths,
+        };
 
         var (settings, links) = await sources.LinksAsync(db, [profile.FeederId], ct);
         if (links.TryGetValue(profile.FeederId, out var existing))
@@ -361,6 +366,7 @@ public sealed class IotRegistrationStore(
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var node = await lighting.LockDeviceAsync(nodeId, ct);
+        if (deleteNode) await activeMaintenance.RequireNodeDeletableAsync(db, nodeId, ct);
         if (node.CabinetId is null && !deleteNode) return;
 
         var row = await db.Set<IotSourceRegistration>().SingleOrDefaultAsync(source => source.NodeId == nodeId, ct);

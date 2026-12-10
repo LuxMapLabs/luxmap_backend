@@ -62,6 +62,7 @@ d["info"]["description"] = (
     "v1.25 (WO-POLE-REF, SELF-SIGNED — WPR-1…WPR-4): external_ref / segment_external_ref / segment_name trên GET /work-orders/{id}/poles; mã chỉ duy nhất trong một xã. "
     "WO-POLE-GPS (SELF-SIGNED — drift PG-1…PG-13, D-3 của COMMUNE-BOUNDARY-GUARD): task_kind pole_gps_update (lệnh đơn lẻ) với segment_id + pole_ids; PDF đính kèm "
     "/work-orders/{id}/attachments; complete nhận pole_locations, chỉ verify mới ghi vào pole.geom (tất cả hoặc không); verify kiểm hành lang trước (409 POLE_OFF_SEGMENT), ranh giới xã sau (400). "
+    "ASSET-MAINTENANCE B (SELF-SIGNED, AM-B): BREAKING — task_kind có giá trị thứ năm maintenance; chỉ mục tiêu tủ/node, log ở done, default sync bundle thêm maintenance_assets. "
     "Sinh bằng docs/openapi/tools/gen_consolidated_spec.py từ docs/openapi/luxmap-v1.json (spec xuất từ "
     f"code, {n_from_code} operation implemented) cộng các endpoint Contract chưa có code (x-luxmap-status = "
     "not_implemented). Quy ước: JSON snake_case, enum chuỗi thường, ISO 8601 UTC hậu tố Z, EPSG:4326, "
@@ -112,6 +113,7 @@ d["components"]["schemas"]["SyncError"]["properties"]["details"]["additionalProp
 TAGS = OrderedDict([
     ("Auth", "MOBILE (Android) — refresh token trong body. Riêng GET /auth/me dùng chung cho web và mobile."),
     ("WebAuth", "WEB (trình duyệt) — refresh token chỉ trong cookie HttpOnly, kiểm Origin."),
+    ("AssetMaintenance", "ASSET-MAINTENANCE C (SELF-SIGNED): immutable cabinet/node/pole history; ReadNetwork reads, ManageAssets records and reads the due calendar."),
     ("Assets", "Quản lý kiểm kê tài sản — Contract §5.3. Không phải endpoint bản đồ §5.1. Ghi = Quản lý (cap:manage_assets); đọc = cap:read_network."),
     ("PoleAssetPhotos", "Gallery cột online-only — APH-1; upload manager/field_engineer, đọc ReadNetwork, ẩn ManageAssets."),
     ("CabinetAssetPhotos", "Gallery tủ online-only — APH-1; Evidence, giữ bytes khi ẩn."),
@@ -247,6 +249,7 @@ def opid(method, path):
 # Summaries for the implemented operations (from the controllers' XML docs / behaviour)
 SUMMARY = {
     ("get", "/api/v1/iot/nodes/export"): "Xuất node hiện có ra .xlsx, ReadNetwork theo xã; sheet Nodes tương thích cột import, Details gồm node chưa cấu hình, không gọi Bridge; tối đa 5000 node, lọc commune_id",
+    ("get", "/api/v1/work-orders/{id}/assets"): "[AM-B] Mục tiêu bảo trì tủ/node theo thứ tự yêu cầu, phân trang; scope qua phiếu + người được giao; loại khác trả items=[]; giữ identity node đã xoá",
     ("get", "/api/v1/assets/export/workbook"): "Xuất mọi loại tài sản theo sheet Excel, ReadNetwork, tối đa 5000 mỗi loại; WKT, bộ đã tháo, Không xuất và thống kê nguồn (WB-19)",
     ("post", "/api/v1/assets/import/{kind}"): "Nạp MỘT loại file kiểm kê (segments|cabinets|feeders|poles|fixtures); 200 kèm kết quả theo dòng. Từ COMMUNE-BOUNDARY-GUARD: dòng pole/electrical_cabinet ngoài ranh giới xã là lỗi dòng geom_wkt, xã chưa có ranh giới là lỗi dòng commune_id (reason trong message); các dòng hợp lệ khác vẫn vào",
     ("post", "/api/v1/assets/import/workbook"): "Nạp 5 sheet tài sản .xlsx, xã và data_source qua multipart, all-or-nothing (WB-12…WB-20); 200 kèm committed + lỗi theo sheet/dòng Excel. Từ COMMUNE-BOUNDARY-GUARD: workbook dùng lại cùng planner nên dòng ngoài ranh giới / xã thiếu ranh giới là lỗi dòng như import một loại",
@@ -267,8 +270,8 @@ SUMMARY = {
     ("put", "/api/v1/assets/poles/{poleId}"): "Thay thế TOÀN PHẦN một cột; THIẾU feeder_id là XOÁ mạch của cột. Khoá segment_id BẮT BUỘC (thiếu = 400); null = tháo cột khỏi tuyến [POLE-SEGMENT-NULL]. Từ COMMUNE-BOUNDARY-GUARD chỉ kiểm ranh giới khi X hoặc Y thật sự đổi: gửi lại toạ độ cũ của cột đang lệch vẫn sửa được field khác; đổi tới điểm ngoài → 400 như POST",
     ("delete", "/api/v1/assets/poles/{poleId}"): "Xoá cột; khoá ngoại quyết định (409 ASSET_IN_USE)",
     ("put", "/api/v1/assets/poles/{poleId}/feeder"): "Gán hoặc xoá mạch điện của cột (feeder_id null = không mạch)",
-    ("get", "/api/v1/sync/bundle"): "[BE-43] Gói offline đầy đủ cho các tuyến (segment_id lặp, ≤ 20; vắng = tuyến của phiếu mở của tôi): tuyến, cột (+note), sự cố mở, phiếu mở của tôi. Gói mặc định (vắng segment_id) còn kèm cột CHƯA TUYẾN (segment_id null) mà phiếu mở của tôi giữ sự cố, cùng sự cố và phiếu đó; segment_ids không bao giờ chứa null; gói nêu tuyến thì chỉ đúng các tuyến ấy [POLE-SEGMENT-NULL D-4]. Không có since",
-    ("post", "/api/v1/sync/push"): "[BE-43] Áp hàng chờ offline theo thứ tự: applied[] / conflicts[] (server thắng, kèm trạng thái hiện tại) / rejected[]; khử trùng lặp theo client_op_id. Từ COMMUNE-BOUNDARY-GUARD thao tác ghi vị trí cột ngoài ranh giới xã là 400 nên vào rejected[], không phải conflicts[] (D-4)",
+    ("get", "/api/v1/sync/bundle"): "[BE-43] Gói offline đầy đủ cho các tuyến (segment_id lặp, ≤ 20; vắng = tuyến của phiếu mở của tôi): tuyến, cột (+note), sự cố mở, phiếu mở của tôi. Gói mặc định (vắng segment_id) còn kèm cột CHƯA TUYẾN (segment_id null) mà phiếu mở của tôi giữ sự cố, cùng sự cố và phiếu đó; segment_ids không bao giờ chứa null; gói nêu tuyến thì chỉ đúng các tuyến ấy [POLE-SEGMENT-NULL D-4]. Không có since AM-B: gói mặc định thêm maintenance assigned/in_progress và maintenance_assets (đủ mọi mục tiêu); gói đặt segment_id giữ nguyên phạm vi.",
+    ("post", "/api/v1/sync/push"): "[BE-43] Áp hàng chờ offline theo thứ tự: applied[] / conflicts[] (server thắng, kèm trạng thái hiện tại) / rejected[]; khử trùng lặp theo client_op_id. Từ COMMUNE-BOUNDARY-GUARD thao tác ghi vị trí cột ngoài ranh giới xã là 400 nên vào rejected[], không phải conflicts[] (D-4) AM-B: work_order_start/complete thực thi maintenance qua cùng service, UUID mỗi bước, replay không nhân log; không có create/manual-history op.",
     ("put", "/api/v1/assets/poles/{poleId}/note"): "[POLE-NOTE] Kỹ sư hiện trường / Quản lý ghi hoặc xoá ghi chú của cột (≤ 1000 ký tự; null hay rỗng = xoá)",
     ("put", "/api/v1/assets/poles/{poleId}/location"): "[POLE-LOCATION] Kỹ sư hiện trường / Quản lý dời cột tới vị trí thật ({lat, lng}); quá 25 m khỏi tuyến của cột → 409 POLE_OFF_SEGMENT (kiểm trước); điểm còn trên tuyến nhưng ngoài ranh giới xã → 400 VALIDATION_FAILED như POST/PUT cột [COMMUNE-BOUNDARY-GUARD D-3]; mỗi lần dời ghi audit",
     ("get", "/api/v1/notifications"): "[BE-27] Thông báo của chính người gọi, mới nhất trước, kèm số chưa đọc (polling)",
@@ -277,7 +280,7 @@ SUMMARY = {
     ("post", "/api/v1/notifications/read-all"): "[BE-27] Đánh dấu mọi thông báo chưa đọc của người gọi là đã đọc",
     ("post", "/api/v1/work-orders/{id}/request-cancellation"): "[SELF-SIGNED — CR-1…CR-6] Kỹ sư được giao xin hủy lịch assigned, lý do trim 1…500; chỉ online",
     ("post", "/api/v1/work-orders/{id}/reject-cancellation"): "[SELF-SIGNED — CR-1…CR-6] Quản lý bác yêu cầu pending, lý do trim 1…500; quyết định trên yêu cầu hiện tại",
-    ("post", "/api/v1/work-orders/batch"): "[SELF-SIGNED — WO-BATCH-1] Tạo 1–50 phiếu trong MỘT transaction; lỗi ở phần tử nào thì rollback cả lô, lỗi kèm details.index. 201 {count, created_items}; không kiểm quota",
+    ("post", "/api/v1/work-orders/batch"): "[SELF-SIGNED — WO-BATCH-1] Tạo 1–50 phiếu trong MỘT transaction; lỗi ở phần tử nào thì rollback cả lô, lỗi kèm details.index. 201 {count, created_items}; không kiểm quota AM-B: hỗ trợ maintenance; cả mẻ nguyên tử, lỗi giữ details.index, khoá toàn bộ node rồi tủ theo ID ordinal.",
     ("post", "/api/v1/work-orders/auto-dispatch/preview"): "[SELF-SIGNED — WO-AUTODISPATCH-1…3] Đề xuất ca theo task_kinds (vắng = inspection): inspection cho sự cố detected, repair cho confirmed / in_progress (gom theo tuyến hoặc tủ, ≤8 cột), pole_gps_update cho cột chưa có toạ độ (gom theo tuyến, ≤20 cột). Ngày +2 cả 7 ngày, quota 2 ca/ngày/kỹ sư chung mọi loại. Chỉ đọc; gửi batch phải chọn trường theo loại, không gửi nguyên proposal",
     ("get", "/api/v1/work-orders/suggestions"): "[SELF-SIGNED — SS-1…SS-5] Quản lý: tổng hợp 5 nhóm cảnh báo để phân lịch, đếm riêng cột/sự cố; mặc định field, không giới hạn theo tháng",
     ("get", "/api/v1/work-orders/suggestions/items"): "[SELF-SIGNED — SS-1…SS-5] Cảnh báo phân trang: ready / in_work_order / blocked, phiếu hiện có và loại việc gợi ý; GET không tạo phiếu",
@@ -306,7 +309,7 @@ SUMMARY = {
     ("get", "/api/v1/assets/iot-nodes/{nodeId}"): "[TẠM — LIGHT-CTRL] Một thiết bị IoT; ngoài phạm vi xã → 404",
     ("post", "/api/v1/assets/iot-nodes"): "[TẠM — LIGHT-CTRL] Đăng ký thiết bị vào một trụ (nhiều thiết bị / trụ, CAB-MN-1); xã lấy từ trụ; data_source chỉ calibration_rig | simulated",
     ("put", "/api/v1/assets/iot-nodes/{nodeId}"): "[TẠM — LIGHT-CTRL] Thay thế data_source + supports_remote_control; trụ và xã không sửa được",
-    ("delete", "/api/v1/assets/iot-nodes/{nodeId}"): "[TẠM — LIGHT-CTRL] Xoá thiết bị; còn rơ-le nối thì 409 ASSET_IN_USE",
+    ("delete", "/api/v1/assets/iot-nodes/{nodeId}"): "[TẠM — LIGHT-CTRL] Xoá thiết bị; còn rơ-le nối thì 409 ASSET_IN_USE AM-B: ASSET_IN_USE khi còn mục tiêu bảo trì chưa release, kể cả done/return.",
     ("put", "/api/v1/assets/iot-nodes/{nodeId}/relays/{relayNo}"): "[TẠM — LIGHT-CTRL] Nối rơ-le với một mạch CÙNG trụ (409 FEEDER_NOT_IN_CABINET) hoặc tháo (feeder_id null); khoá feeder_id bắt buộc",
     ("post", "/api/v1/assets/iot-nodes/{nodeId}/credential"): "[TẠM — LIGHT-CTRL] Cấp / xoay bí mật thiết bị — trả ĐÚNG MỘT LẦN; bí mật cũ hết hiệu lực ngay",
     # CABINET — trụ / tủ điện tổng, drift CAB-1…CAB-8 + CAB-MN-1…CAB-MN-5 (SELF-SIGNED, nền tạm tới FW).
@@ -380,25 +383,25 @@ SUMMARY = {
 }
 # BE-23 provisional operations, exported from controllers (WO-1…WO-11).
 for method, suffix, summary in [
-    ("get", "", "Danh sách việc trong phạm vi xã và người được giao"),
-    ("get", "/{id}", "Chi tiết việc và các hành động được phép"),
+    ("get", "", "Danh sách việc trong phạm vi xã và người được giao; asset_targets theo thứ tự, [] cho loại khác (AM-B)"),
+    ("get", "/{id}", "Chi tiết việc và các hành động được phép; asset_targets và maintenance_ids lần done đầu (AM-B)"),
     ("get", "/assignees", "Kỹ sư hiện trường đủ điều kiện trong xã"),
-    ("post", "/{id}/evidence", "[BE-24] Kỹ sư được giao tải ảnh khi phiếu đang làm: before/after (sửa chữa), observation (kiểm tra, khảo sát, cập nhật GPS cột); JPEG theo magic bytes; pole_id tuỳ chọn, cột thuộc phiếu và cùng xã (geom NULL hợp lệ); client_op_id so cả cột kể cả NULL khi gửi lại (EV-4)"),
+    ("post", "/{id}/evidence", "[BE-24] Kỹ sư được giao tải ảnh khi phiếu đang làm: before/after (sửa chữa), observation (kiểm tra, khảo sát, cập nhật GPS cột, bảo trì); maintenance: tuỳ chọn cấp phiếu, cấm pole_id (AM-B); JPEG theo magic bytes; pole_id tuỳ chọn, cột thuộc phiếu và cùng xã (geom NULL hợp lệ); client_op_id so cả cột kể cả NULL khi gửi lại (EV-4)"),
     ("get", "/{id}/evidence", "[BE-24 / EV-4] Ảnh của phiếu theo thời điểm chụp, kèm pole_id nullable và đường dẫn qua API; pole_id? lọc trước count/phân trang, không khớp trả trang rỗng"),
-    ("get", "/{id}/poles", "[WO-12] Cột trên đoạn được giao + trạng thái đèn lần khảo sát đã duyệt gần nhất, theo thứ tự dọc đường — biết TRƯỚC khi đi. v1.25: external_ref (duy nhất theo commune_id + external_ref, không toàn hệ thống), segment_external_ref, segment_name; hai khoá tuyến null khi tuyến ngoài phạm vi xã"),
-    ("get", "/agenda", "[BE-25] Việc đêm nay của một kỹ sư, gom theo tuyến, tuyến gần nhất trước khi có near=lat,lng; kỹ sư xem của mình, vai trò khác phải truyền assigned_to"),
-    ("post", "", "Tạo inspection/repair/survey/pole_gps_update; task_kind bắt buộc. survey: commune_id làm xã neo + segment_ids có thứ tự (BE-15); pole_gps_update: segment_id + pole_ids (PG-2); repair cho sự cố sinh từ QR cần kiểm tra đã nghiệm thu có fault_present, thiếu → 409 INSPECTION_REQUIRED (WSR-2)"),
+    ("get", "/{id}/poles", "[WO-12] Cột trên đoạn được giao + trạng thái đèn lần khảo sát đã duyệt gần nhất, theo thứ tự dọc đường — biết TRƯỚC khi đi. Maintenance trả items=[]; xem /assets cho tủ/node (AM-B). v1.25: external_ref (duy nhất theo commune_id + external_ref, không toàn hệ thống), segment_external_ref, segment_name; hai khoá tuyến null khi tuyến ngoài phạm vi xã"),
+    ("get", "/agenda", "[BE-25] Việc đêm nay của một kỹ sư, gom theo tuyến, tuyến gần nhất trước khi có near=lat,lng; maintenance gom theo xã không tuyến, asset_targets có thứ tự và location của mục tiêu đầu (nullable, AM-B); kỹ sư xem của mình, vai trò khác phải truyền assigned_to"),
+    ("post", "", "Tạo inspection/repair/survey/pole_gps_update/maintenance; maintenance: 1..200 asset_targets tủ/node, không cột/bóng, một xã, Manager tạo/assign; task_kind bắt buộc. survey: commune_id làm xã neo + segment_ids có thứ tự (BE-15); pole_gps_update: segment_id + pole_ids (PG-2); repair cho sự cố sinh từ QR cần kiểm tra đã nghiệm thu có fault_present, thiếu → 409 INSPECTION_REQUIRED (WSR-2)"),
     ("post", "/{id}/attachments", "[PG-6] Quản lý đính kèm một PDF (tem QR) vào lệnh pole_gps_update còn sửa được; PDF theo magic bytes, ≤ 20 MiB, tối đa 10 file"),
     ("get", "/{id}/attachments/{attachmentId}", "[PG-7] Tải PDF qua API, thấy được khi thấy được lệnh"),
     ("delete", "/{id}/attachments/{attachmentId}", "[PG-8] Gỡ mềm một PDF khi lệnh còn sửa được"),
     ("patch", "/{id}", "Sửa title, due_date, scheduled_date; thiếu giữ nguyên, null xoá ngày"),
     ("put", "/{id}/assignee", "Giao, giao lại hoặc gỡ người được giao"),
     ("post", "/{id}/start", "Người được giao bắt đầu việc"),
-    ("post", "/{id}/complete", "Người được giao nộp báo cáo và kết quả kiểm tra; pole_gps_update: pole_locations (PG-10; accuracy_m tuỳ chọn, PG-14), chưa vào GIS"),
-    ("post", "/{id}/verify", "Quản lý nghiệm thu và giải phóng liên kết fault; survey: còn ảnh/clip chưa hủy, chưa quyết → 409 POLE_PHOTOS_UNDECIDED (details.photo_ids, SVP-1); pole_gps_update: ghi pole_locations vào pole.geom, tất cả hoặc không (PG-12); vị trí ngoài hành lang → 409 POLE_OFF_SEGMENT trước, ngoài ranh giới xã → 400 VALIDATION_FAILED [COMMUNE-BOUNDARY-GUARD D-3]"),
-    ("post", "/{id}/return", "Quản lý trả việc để làm tiếp"),
-    ("post", "/{id}/cancel", "Quản lý huỷ và giải phóng liên kết fault"),
-    ("post", "/{id}/follow-up", "[FR-2, WSC] Quản lý tạo bước tiếp từ phiếu đã nghiệm thu, chung case_id: kiểm tra → sửa chữa mang sự cố fault_present; khảo sát → kiểm tra hoặc sửa chữa mang sự cố mở khớp kết quả out/dim đã duyệt trong xã neo; sửa chữa yêu cầu nghiệm thu kiểm tra nếu sự cố sinh từ QR"),
+    ("post", "/{id}/complete", "Người được giao nộp báo cáo và kết quả kiểm tra; maintenance ghi log cho mọi mục tiêu ở done đầu, cùng save/transaction + một audit, report_note 10..2000; return/recomplete chỉ sửa báo cáo (AM-B); pole_gps_update: pole_locations (PG-10; accuracy_m tuỳ chọn, PG-14), chưa vào GIS"),
+    ("post", "/{id}/verify", "Quản lý nghiệm thu và giải phóng liên kết fault / maintenance asset_targets (AM-B); survey: còn ảnh/clip chưa hủy, chưa quyết → 409 POLE_PHOTOS_UNDECIDED (details.photo_ids, SVP-1); pole_gps_update: ghi pole_locations vào pole.geom, tất cả hoặc không (PG-12); vị trí ngoài hành lang → 409 POLE_OFF_SEGMENT trước, ngoài ranh giới xã → 400 VALIDATION_FAILED [COMMUNE-BOUNDARY-GUARD D-3]"),
+    ("post", "/{id}/return", "Quản lý trả việc để làm tiếp; maintenance giữ log done đầu và giữ mục tiêu chưa release (AM-B)"),
+    ("post", "/{id}/cancel", "Quản lý huỷ và giải phóng liên kết fault / maintenance asset_targets, giữ lịch sử done đầu nếu có (AM-B)"),
+    ("post", "/{id}/follow-up", "[FR-2, WSC] Quản lý tạo bước tiếp từ phiếu đã nghiệm thu, chung case_id: maintenance là case đơn lẻ không có follow-up (409 AM-B); kiểm tra → sửa chữa mang sự cố fault_present; khảo sát → kiểm tra hoặc sửa chữa mang sự cố mở khớp kết quả out/dim đã duyệt trong xã neo; sửa chữa yêu cầu nghiệm thu kiểm tra nếu sự cố sinh từ QR"),
 ]:
     SUMMARY[(method, "/api/v1/work-orders" + suffix)] = "[TẠM — WO-1…WO-12] " + summary
 
@@ -438,7 +441,7 @@ SUMMARY[("get", "/api/v1/statistics/citizen-screening")] = (
 SUMMARY[("get", "/api/v1/statistics/fixture-status")] = (
     "[TẠM — BE-28] Số cột theo fixture_status, mỗi nhóm một dòng; data_source luôn là một chiều nhóm, never_surveyed là tập con của unknown")
 SUMMARY[("get", "/api/v1/statistics/work-orders")] = (
-    "[TẠM — STAT-WO ST-12] Đếm phiếu theo wo_status và task_kind; lọc scheduled_date không cửa sổ mặc định, tuyến gồm target survey; format=csv")
+    "[TẠM — STAT-WO ST-12] Đếm phiếu theo wo_status và task_kind; lọc scheduled_date không cửa sổ mặc định, tuyến gồm target survey; nhóm maintenance sau pole_gps_update, lọc tuyến loại maintenance không tuyến (AM-B); format=csv")
 SUMMARY[("get", "/api/v1/statistics/repair-timeliness")] = (
     "[TẠM — BE-28] Phiếu sửa chữa xong trong các đêm from..to: đúng hạn / trễ / không hạn, on_time_rate; open_overdue tính tới hiện tại")
 SUMMARY[("post", "/api/v1/qr-codes")] = (
@@ -522,7 +525,7 @@ SUMMARY.update({
     ("get", "/api/v1/iot/servers/{serverId}/gateways/routes"): "Liệt kê tuyến và trạng thái cấp secret trên bridge",
     ("put", "/api/v1/iot/nodes/{nodeId}"): "Admin hệ thống cập nhật nguồn đo và radius_km, kiểm tra liên kết cùng xã",
     ("delete", "/api/v1/iot/nodes/{nodeId}/feeder"): "Gỡ node khỏi feeder, giữ node trong tủ và giữ lịch sử",
-    ("delete", "/api/v1/iot/nodes/{nodeId}"): "Admin hệ thống xóa hẳn hồ sơ node, thu hồi MQTT, giữ lịch sử điện, lệnh và lỗi",
+    ("delete", "/api/v1/iot/nodes/{nodeId}"): "Admin hệ thống xóa hẳn hồ sơ node, thu hồi MQTT, giữ lịch sử điện, lệnh và lỗi AM-B: kiểm ASSET_IN_USE dưới khoá node trước thu hồi nguồn/MQTT khi mục tiêu bảo trì chưa release.",
     ("delete", "/api/v1/iot/servers/{serverId}"): "Admin xóa server và thu hồi key; 409 ASSET_IN_USE nếu còn node sử dụng; giữ lịch sử",
     ("post", "/api/v1/iot/servers"): "Admin đăng ký IoT server và vị trí, tự dùng Bridge cấu hình sẵn (không nhận base_url)",
     ("get", "/api/v1/iot/servers"): "Xem trạng thái các server IoT trong phạm vi truy cập",
@@ -537,6 +540,12 @@ SUMMARY.update({
     ("get", "/api/v1/iot/feeders/{feederId}/diagnostics"): "Lỗi hiện tại theo feeder: dòng giảm >5% theo bốn mẫu, điện áp trung bình năm mẫu",
     ("get", "/api/v1/iot/feeders/{feederId}/diagnostics/history"): "Lịch sử đợt lỗi feeder mỗi 5 giây; fault_id liên kết lưu bền và fault_status hiện tại nullable; lọc thời gian, phân trang",
 })
+
+# ASSET-MAINTENANCE C (SELF-SIGNED 09/12/2026): immutable cabinet / IoT-node / pole maintenance history; cabinet/node due calendar.
+SUMMARY[("post", "/api/v1/assets/maintenance")] = "[TẠM — ASSET-MAINTENANCE] Quản lý ghi tay một lần bảo dưỡng tủ / IoT node / cột; client_op_id bắt buộc, 201 / replay 200; nguồn và xã lấy từ tài sản"
+SUMMARY[("get", "/api/v1/assets/maintenance")] = "[TẠM — ASSET-MAINTENANCE] Lịch sử bảo dưỡng phân trang; lọc tài sản, xã, nguồn, người làm, thời gian; không sửa / xoá"
+SUMMARY[("get", "/api/v1/assets/maintenance/{maintenanceId}")] = "[TẠM — ASSET-MAINTENANCE] Một lần bảo dưỡng; ngoài phạm vi xã → 404"
+SUMMARY[("get", "/api/v1/assets/maintenance-due")] = "[TẠM — ASSET-MAINTENANCE] Tủ / node theo hạn bảo dưỡng: last_maintained_at, next_maintenance_due, maintenance_status (Quản lý)"
 
 for kind, parent in [("poles", "pole_id"), ("cabinets", "cabinet_id")]:
     collection = f"/api/v1/assets/{kind}/{{{parent}}}/photos"
@@ -591,6 +600,9 @@ S["PoleId"] = pid("POLE", 4)
 S["FaultId"] = pid("FAULT", 4)
 S["SegmentId"] = pid("SEG", 3)
 S["CommuneId"] = pid("COM", 3)
+# ASSET-MAINTENANCE C: annotate the generated shape, never hand-edit exported JSON.
+if "AssetMaintenanceItem" in S:
+    S["AssetMaintenanceItem"]["properties"]["maintenance_id"].update(pid("AMT", 6))
 # FixtureId, UserId: dùng pattern nội tuyến (nullable) — không khai component để khỏi thừa
 S["NodeId"] = pid("NODE", 3)
 S["SweepId"] = pid("SWP", 3)

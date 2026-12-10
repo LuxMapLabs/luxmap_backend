@@ -35,6 +35,7 @@ public class PrefixedIdTests
     [InlineData("PPH", 6, "PPH-000001")]
     [InlineData("PAP", 6, "PAP-000001")]
     [InlineData("CAP", 6, "CAP-000001")]
+    [InlineData("AMT", 6, "AMT-000001")]
     [InlineData("SSCH", 4, "SSCH-0001")]
     [InlineData("ATT", 4, "ATT-0001")]
     public void Prefix_table_matches_contract_section_0_2(string prefix, int digits, string firstId)
@@ -46,11 +47,11 @@ public class PrefixedIdTests
     }
 
     [Fact]
-    public void All_twenty_eight_prefixes_are_declared_exactly_once()
+    public void All_twenty_nine_prefixes_are_declared_exactly_once()
     {
-        Assert.Equal(28, PrefixedIds.All.Count);
-        Assert.Equal(28, PrefixedIds.All.Select(s => s.Prefix).Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(28, PrefixedIds.All.Select(s => s.SequenceName).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(29, PrefixedIds.All.Count);
+        Assert.Equal(29, PrefixedIds.All.Select(s => s.Prefix).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(29, PrefixedIds.All.Select(s => s.SequenceName).Distinct(StringComparer.Ordinal).Count());
     }
 
     [Fact]
@@ -93,6 +94,7 @@ public class PrefixedIdTests
         // PostgreSQL and so cannot live here.
         Assert.Equal("POLE-10000", PrefixedIds.Pole.Format(10_000));
         Assert.Equal("COM-1000", PrefixedIds.AdministrativeUnit.Format(1_000));
+        Assert.Equal("AMT-1000000", PrefixedIds.AssetMaintenance.Format(1_000_000));
     }
 
     [Fact]

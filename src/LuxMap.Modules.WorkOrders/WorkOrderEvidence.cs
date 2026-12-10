@@ -84,7 +84,7 @@ public sealed partial class WorkOrderEvidenceService(LuxMapDbContext db, ICurren
     {
         TaskKind.Repair => [EvidenceKind.Before, EvidenceKind.After],
         // Every other order fixes nothing, so its photos are what was seen: no before or after (EV-3).
-        TaskKind.Inspection or TaskKind.Survey or TaskKind.PoleGpsUpdate => [EvidenceKind.Observation],
+        TaskKind.Inspection or TaskKind.Survey or TaskKind.PoleGpsUpdate or TaskKind.Maintenance => [EvidenceKind.Observation],
         _ => [],
     };
 
@@ -105,6 +105,7 @@ public sealed partial class WorkOrderEvidenceService(LuxMapDbContext db, ICurren
         async Task<string> Own(CancellationToken token)
         {
             var order = await VisibleOrder(id, token);
+            if (order.TaskKind == TaskKind.Maintenance && poleId is not null) throw OptionalJson.Invalid("pole_id");
             if (order.AssignedTo != ActorId) throw Error("WORK_ORDER_NOT_FOUND", HttpStatusCode.NotFound);
             return order.CommuneId;
         }

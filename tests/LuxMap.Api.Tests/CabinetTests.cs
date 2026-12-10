@@ -54,6 +54,9 @@ public sealed class CabinetTests(AssetImportFixture fixture)
         [
             "cabinet_id", "external_ref", "cabinet_name", "commune_id", "commune_name", "data_source", "location", "photo_count", "cover_photo",
             "feeder_ids", "iot_node_id", "iot_node_ids", "updated_at", "updated_by", "updated_by_name",
+            // ASSET-MAINTENANCE C (AM-C1, AM-C6): register fields, derived feeder count and maintenance calendar.
+            "feeder_count", "install_date", "managing_unit", "rated_capacity_kva", "maintenance_interval_months",
+            "last_maintained_at", "next_maintenance_due", "maintenance_status",
         ];
         Assert.Equal([.. expected.Order(StringComparer.Ordinal)], Keys(row));
 

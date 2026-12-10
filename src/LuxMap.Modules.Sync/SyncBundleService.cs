@@ -59,6 +59,8 @@ public sealed class SyncBundleService(
             .Select(pole => new { pole.PoleId, pole.Note })
             .ToDictionaryAsync(pole => pole.PoleId, pole => pole.Note, StringComparer.Ordinal, ct);
 
+        var defaultBundle = requested is not { Count: > 0 };
+        var orders = await WorkOrdersAsync(segmentIds, unassignedPoleIds, defaultBundle, ct);
         var bundle = new SyncBundle
         {
             GeneratedAt = generatedAt,
@@ -73,7 +75,9 @@ public sealed class SyncBundleService(
                 })],
             },
             OpenFaults = await faults.OpenOnSegmentsAsync(segmentIds, unassignedPoleIds, ct),
-            WorkOrders = await WorkOrdersAsync(segmentIds, unassignedPoleIds, ct),
+            WorkOrders = orders,
+            MaintenanceAssets = defaultBundle
+                ? await workOrders.MaintenanceAssetsAsync(orders.Select(w => w.WorkOrderId).ToArray(), ct) : [],
         };
 
         await transaction.CommitAsync(ct);
@@ -138,15 +142,16 @@ public sealed class SyncBundleService(
             .ToArrayAsync(ct);
     }
 
-    /// <summary>The caller's open orders touching these segments (or holding a fault on one of the unassigned poles), oldest first, each read as its own detail.</summary>
-    private async Task<WorkOrderDetail[]> WorkOrdersAsync(IReadOnlyList<string> segmentIds, IReadOnlyCollection<string> unassignedPoleIds, CancellationToken ct)
+    /// <summary>Open orders on these segments/unassigned poles; default bundles also include maintenance. Oldest first, each as its own detail.</summary>
+    private async Task<WorkOrderDetail[]> WorkOrdersAsync(IReadOnlyList<string> segmentIds, IReadOnlyCollection<string> unassignedPoleIds, bool includeMaintenance, CancellationToken ct)
     {
         var onSegments = db.Set<Fault>().Where(fault => (fault.SegmentId != null && segmentIds.Contains(fault.SegmentId))
             || (fault.PoleId != null && unassignedPoleIds.Contains(fault.PoleId))
             || db.Set<Pole>().Any(pole => pole.PoleId == fault.PoleId && segmentIds.Contains(pole.SegmentId)));
 
         var ids = await MyOpenOrders()
-            .Where(wo => (wo.SegmentId != null && segmentIds.Contains(wo.SegmentId))
+            .Where(wo => (includeMaintenance && wo.TaskKind == TaskKind.Maintenance)
+                || (wo.SegmentId != null && segmentIds.Contains(wo.SegmentId))
                 || db.Set<WorkOrderSegment>().Any(s => s.WorkOrderId == wo.WorkOrderId && segmentIds.Contains(s.SegmentId))
                 || db.Set<WorkOrderFault>().Any(link => link.WorkOrderId == wo.WorkOrderId && link.ReleasedAt == null
                     && onSegments.Any(fault => fault.FaultId == link.FaultId)))

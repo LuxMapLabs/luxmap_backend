@@ -45,8 +45,9 @@ public partial class WorkOrderTests
         return id;
     }
 
-    private static void AssertMaintenance(JsonElement row, DateTime? at, string? order)
+    private static void AssertMaintenance(JsonElement row, DateTime? at, string? order, string? source = null)
     {
+        Assert.Equal(source ?? (order is null ? null : "repair"), row.GetProperty("last_maintenance_source").GetString());
         Assert.Equal(order, row.GetProperty("last_maintenance_work_order_id").GetString());
         var value = row.GetProperty("last_maintained_at");
         if (at is null) Assert.Equal(JsonValueKind.Null, value.ValueKind);
@@ -58,15 +59,15 @@ public partial class WorkOrderTests
         }
     }
 
-    private async Task AssertMaintenanceReads(string pole, DateTime? at, string? order, string caller = "manager")
+    private async Task AssertMaintenanceReads(string pole, DateTime? at, string? order, string caller = "manager", string? source = null)
     {
         var client = clients[caller];
         var map = await client.GetFromJsonAsync<JsonElement>($"/api/v1/map/poles/{pole}");
         var detail = await client.GetFromJsonAsync<JsonElement>($"/api/v1/assets/poles/{pole}");
         var list = await client.GetFromJsonAsync<JsonElement>($"/api/v1/assets/poles?commune_id={home}&page_size=200");
-        AssertMaintenance(map, at, order);
-        AssertMaintenance(detail.GetProperty("pole"), at, order);
-        AssertMaintenance(Assert.Single(list.GetProperty("items").EnumerateArray(), x => x.GetProperty("pole_id").GetString() == pole), at, order);
+        AssertMaintenance(map, at, order, source);
+        AssertMaintenance(detail.GetProperty("pole"), at, order, source);
+        AssertMaintenance(Assert.Single(list.GetProperty("items").EnumerateArray(), x => x.GetProperty("pole_id").GetString() == pole), at, order, source);
     }
 
     [Fact]
@@ -108,6 +109,45 @@ public partial class WorkOrderTests
         await AssertMaintenanceReads(pole, MaintenanceTime, done);
     }
 
+    private async Task ManualPoleVisit(string pole, DateTime at)
+    {
+        var response = await clients["manager"].PostAsJsonAsync("/api/v1/assets/maintenance", new
+        {
+            asset_kind = "pole", asset_id = pole, performed_at = at,
+            performed_by = users["a"].UserId, note = "Pole last-maintenance test", client_op_id = Guid.NewGuid(),
+        });
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Manual_pole_history_and_repairs_compete_by_actual_time_on_all_three_reads()
+    {
+        var pole = await PlantPole(.2);
+        await ManualPoleVisit(pole, MaintenanceTime);
+        await AssertMaintenanceReads(pole, MaintenanceTime, null, source: "maintenance");
+        // A backfill inserted later must not replace a more recent visit.
+        await ManualPoleVisit(pole, MaintenanceTime.AddDays(-1));
+        await AssertMaintenanceReads(pole, MaintenanceTime, null, source: "maintenance");
+        var repair = await MaintenanceOrder(WorkOrderStatus.Done, MaintenanceTime.AddDays(1));
+        await AssertMaintenanceReads(pole, MaintenanceTime.AddDays(1), repair);
+        await ManualPoleVisit(pole, MaintenanceTime.AddDays(2));
+        await AssertMaintenanceReads(pole, MaintenanceTime.AddDays(2), null, source: "maintenance");
+        // Repair visibility stays assignee-scoped; manual history has commune scope only.
+        await MaintenanceOrder(WorkOrderStatus.Verified, MaintenanceTime.AddDays(3), assigned: users["b"].UserId);
+        await AssertMaintenanceReads(pole, MaintenanceTime.AddDays(2), null, "a", "maintenance");
+        Assert.Equal(3, await Db(db => db.Set<LuxMap.Modules.Assets.Entities.AssetMaintenance>().IgnoreQueryFilters()
+            .CountAsync(m => m.PoleId == pole))); // Repairs are never copied into history.
+    }
+
+    [Fact]
+    public async Task Equal_manual_and_repair_times_keep_repair_attribution()
+    {
+        var pole = await PlantPole(.2);
+        var repair = await MaintenanceOrder(WorkOrderStatus.Verified, MaintenanceTime);
+        await ManualPoleVisit(pole, MaintenanceTime);
+        await AssertMaintenanceReads(pole, MaintenanceTime, repair);
+    }
+
     [Fact]
     public async Task Inventory_page_keeps_each_poles_maintenance_and_fault_only_coverage()
     {
@@ -137,10 +177,11 @@ public partial class WorkOrderTests
     }
 
     [Fact]
-    public async Task Maintenance_uses_one_query_for_one_or_many_poles_on_an_inventory_page()
+    public async Task Maintenance_uses_one_batched_query_per_source_for_one_or_many_poles_on_an_inventory_page()
     {
-        await PlantPole(.2);
+        var pole = await PlantPole(.2);
         await PlantPole(.4);
+        await ManualPoleVisit(pole, MaintenanceTime.AddDays(1));
         await MaintenanceOrder(WorkOrderStatus.Done, MaintenanceTime);
         var probe = new MaintenanceQueryProbe();
         await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
@@ -154,6 +195,7 @@ public partial class WorkOrderTests
             var response = await client.GetAsync($"/api/v1/assets/poles?commune_id={home}&page_size={size}");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Single(probe.Commands, sql => sql.Contains("FROM work_order AS", StringComparison.Ordinal));
+            Assert.Single(probe.Commands, sql => sql.Contains("FROM asset_maintenance AS", StringComparison.Ordinal));
         }
     }
 
@@ -176,6 +218,7 @@ public partial class WorkOrderTests
         await MaintenanceOrder(WorkOrderStatus.Done, MaintenanceTime);
         var map = await clients["manager"].GetFromJsonAsync<JsonElement>("/api/v1/map/poles?bbox=108,16,108.01,16.01");
         var row = Assert.Single(map.GetProperty("features").EnumerateArray(), x => x.GetProperty("properties").GetProperty("pole_id").GetString() == pole);
+        Assert.False(row.GetProperty("properties").TryGetProperty("last_maintenance_source", out _));
         Assert.False(row.GetProperty("properties").TryGetProperty("last_maintained_at", out _));
         Assert.False(row.GetProperty("properties").TryGetProperty("last_maintenance_work_order_id", out _));
     }

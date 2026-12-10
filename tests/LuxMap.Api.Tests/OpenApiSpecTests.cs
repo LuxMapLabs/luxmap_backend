@@ -65,6 +65,88 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
         => Spec.GetProperty("components").GetProperty("schemas").GetProperty(name);
 
     [Fact]
+    public void Asset_maintenance_publishes_typed_registers_history_due_and_the_signed_work_order_kind()
+    {
+        foreach (var name in new[] { "CreateCabinetRequest", "UpdateCabinetRequest", "CreatePoleRequest", "UpdatePoleRequest", "CreateIotNodeRequest", "UpdateIotNodeRequest" })
+        {
+            var schema = Schema(name);
+            var date = schema.GetProperty("properties").GetProperty("install_date");
+            Assert.Equal("string", date.GetProperty("type").GetString());
+            Assert.Equal("date", date.GetProperty("format").GetString());
+            Assert.True(date.GetProperty("nullable").GetBoolean());
+            if (schema.TryGetProperty("required", out var required)) Assert.DoesNotContain(required.EnumerateArray(), v => v.GetString() == "install_date");
+            Assert.Contains("PUT omission preserves", date.GetProperty("description").GetString());
+        }
+        Assert.Equal("number", Schema("UpdateCabinetRequest").GetProperty("properties").GetProperty("rated_capacity_kva").GetProperty("type").GetString());
+        Assert.Equal("integer", Schema("UpdateIotNodeRequest").GetProperty("properties").GetProperty("maintenance_interval_months").GetProperty("type").GetString());
+        foreach (var name in new[] { "RegisterNodeRequest", "UpdateNodeRequest" })
+        {
+            Assert.False(Schema(name).GetProperty("properties").TryGetProperty("install_date", out _));
+            Assert.False(Schema(name).GetProperty("properties").TryGetProperty("maintenance_interval_months", out _));
+        }
+        Assert.Equal("^AMT-[0-9]{6,}$", Schema("AssetMaintenanceItem").GetProperty("properties").GetProperty("maintenance_id").GetProperty("pattern").GetString());
+        Assert.True(Schema("MaintenanceDueItem").GetProperty("properties").GetProperty("location").GetProperty("nullable").GetBoolean());
+        var request = Schema("CreateAssetMaintenanceRequest");
+        Assert.False(request.GetProperty("additionalProperties").GetBoolean());
+        foreach (var field in new[] { "commune_id", "data_source", "work_order_id", "created_at", "maintenance_id" }) Assert.False(request.GetProperty("properties").TryGetProperty(field, out _));
+        var paths = Spec.GetProperty("paths");
+        var post = paths.GetProperty("/api/v1/assets/maintenance").GetProperty("post");
+        Assert.Equal("cap:manage_assets", post.GetProperty("x-luxmap-capability").GetString());
+        Assert.Equal(new[] { "manager" }, post.GetProperty("x-luxmap-roles").EnumerateArray().Select(v => v.GetString()));
+        Assert.True(post.GetProperty("responses").TryGetProperty("200", out _));
+        Assert.True(post.GetProperty("responses").TryGetProperty("201", out _));
+        Assert.Equal("cap:read_network", paths.GetProperty("/api/v1/assets/maintenance/{maintenanceId}").GetProperty("get").GetProperty("x-luxmap-capability").GetString());
+        var due = paths.GetProperty("/api/v1/assets/maintenance-due").GetProperty("get");
+        Assert.Equal("cap:manage_assets", due.GetProperty("x-luxmap-capability").GetString());
+        Assert.Contains(due.GetProperty("parameters").EnumerateArray(), p => p.GetProperty("name").GetString() == "page_size");
+        Assert.Equal(new[] { "inspection", "repair", "survey", "pole_gps_update", "maintenance" }, Schema("TaskKind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+    }
+
+    [Fact]
+    public void Maintenance_targets_and_bundle_are_explicit_and_the_target_capability_is_unchanged()
+    {
+        var target = Schema("MaintenanceTarget");
+        Assert.Equal(new[] { "cabinet", "iot_node" }, target.GetProperty("properties").GetProperty("asset_kind").GetProperty("enum").EnumerateArray().Select(x => x.GetString()));
+        Assert.False(target.GetProperty("additionalProperties").GetBoolean());
+        var body = Schema("CreateWorkOrderRequest").GetProperty("properties").GetProperty("asset_targets");
+        Assert.Equal(1, body.GetProperty("minItems").GetInt32()); Assert.Equal(200, body.GetProperty("maxItems").GetInt32());
+        Assert.False(Schema("PatchWorkOrderRequest").GetProperty("properties").TryGetProperty("asset_targets", out _));
+        Assert.True(Schema("WorkOrderItem").GetProperty("properties").TryGetProperty("asset_targets", out _));
+        Assert.True(Schema("WorkOrderDetail").GetProperty("properties").TryGetProperty("maintenance_ids", out _));
+        Assert.True(Schema("SyncBundle").GetProperty("properties").TryGetProperty("maintenance_assets", out _));
+        Assert.Equal("cap:read_work_orders", Spec.GetProperty("paths").GetProperty("/api/v1/work-orders/{id}/assets").GetProperty("get").GetProperty("x-luxmap-capability").GetString());
+    }
+
+    [Fact]
+    public void Pole_history_kind_and_last_maintenance_source_are_additive_but_poles_have_no_due_interval()
+    {
+        Assert.Equal(new[] { "cabinet", "iot_node", "pole" }, Schema("MaintenanceAssetKind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+        foreach (var name in new[] { "PoleListItem", "PoleMapDetail" })
+        {
+            var properties = Schema(name).GetProperty("properties");
+            var source = properties.GetProperty("last_maintenance_source");
+            Assert.True(source.GetProperty("nullable").GetBoolean());
+            Assert.Equal(new[] { "repair", "maintenance", null }, source.GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+            Assert.False(properties.TryGetProperty("maintenance_interval_months", out _));
+            Assert.False(properties.TryGetProperty("next_maintenance_due", out _));
+        }
+        foreach (var name in new[] { "CreatePoleRequest", "UpdatePoleRequest" })
+            Assert.False(Schema(name).GetProperty("properties").TryGetProperty("maintenance_interval_months", out _));
+        var paths = Spec.GetProperty("paths");
+        foreach (var (route, expected) in new[]
+        {
+            ("/api/v1/assets/maintenance", new[] { "cabinet", "iot_node", "pole" }),
+            ("/api/v1/assets/maintenance-due", new[] { "cabinet", "iot_node" }),
+        })
+        {
+            var kind = Assert.Single(paths.GetProperty(route).GetProperty("get").GetProperty("parameters").EnumerateArray(), p => p.GetProperty("name").GetString() == "asset_kind");
+            Assert.Equal(expected, kind.GetProperty("schema").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+        }
+        Assert.Equal(new[] { "cabinet", "iot_node" }, Schema("MaintenanceDueItem").GetProperty("properties")
+            .GetProperty("asset_kind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+    }
+
+    [Fact]
     public void Iot_node_export_is_an_authorized_excel_download_with_commune_filter()
     {
         var operation = Spec.GetProperty("paths").GetProperty("/api/v1/iot/nodes/export").GetProperty("get");

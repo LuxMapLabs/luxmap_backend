@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LuxMap.Modules.WorkOrders;
+using LuxMap.Modules.Assets.Maintenance;
 using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
@@ -23,6 +24,14 @@ public sealed class WorkOrderSchemaFilter : ISchemaFilter
             concrete.Properties["final_cv_state"] = WireValues(false, "on", "off");
         if (context.Type == typeof(PolePhotoDecisionRequest))
             concrete.Properties["decision"] = WireValues(false, "confirm", "reject");
+        if (context.Type == typeof(WorkOrderAssetItem) || context.Type == typeof(MaintenanceTargetDetails))
+            concrete.Properties["asset_kind"] = WireValues(false, "cabinet", "iot_node");
+        if (context.Type == typeof(MaintenanceTarget))
+        {
+            concrete.Properties["asset_kind"] = WireValues(false, "cabinet", "iot_node");
+            concrete.Required = new HashSet<string> { "asset_kind", "asset_id" };
+            concrete.AdditionalPropertiesAllowed = false;
+        }
         if (context.Type == typeof(CreateWorkOrderRequest))
         {
             foreach (var name in new[] { "work_order_id", "wo_status", "cluster_id", "priority_score" }) concrete.Properties.Remove(name);
@@ -30,21 +39,28 @@ public sealed class WorkOrderSchemaFilter : ISchemaFilter
             concrete.Properties["commune_id"] = new OpenApiSchema
             {
                 Type = JsonSchemaType.String,
-                Description = "Survey only (required): the anchor commune. Rejected for inspection and repair, whose commune comes from the faults or segment.",
+                Description = "Survey only (required): the anchor commune. Rejected for all other kinds, whose commune comes from their faults, segment or maintenance assets.",
+            };
+            concrete.Properties["asset_targets"] = new OpenApiSchema
+            {
+                Type = JsonSchemaType.Array, MinItems = 1, MaxItems = 200,
+                Items = context.SchemaGenerator.GenerateSchema(typeof(MaintenanceTarget), context.SchemaRepository),
+                Description = "Maintenance only: 1..200 distinct cabinet/node targets in one commune, in request order. Poles/fixtures forbidden; cannot accompany commune_id, fault_ids, segment_id, segment_ids or pole_ids, even null. Immutable after create.",
             };
             concrete.Description = "WO-5 (provisional): repair requires fault_ids; inspection requires fault_ids OR segment_id; "
                 + "survey (BE-15, provisional) requires commune_id and an ordered segment_ids; "
-                + "pole_gps_update (WO-POLE-GPS PG-2, provisional) requires segment_id and 1..200 pole_ids on it. Server-owned fields are rejected.";
+                + "pole_gps_update (WO-POLE-GPS PG-2, provisional) requires segment_id and 1..200 pole_ids on it; maintenance (AM-B, provisional) requires asset_targets only. Server-owned fields are rejected.";
         }
         if (context.Type == typeof(PatchWorkOrderRequest))
         {
-            foreach (var name in new[] { "commune_id", "wo_status", "assigned_to", "fault_ids", "task_kind", "segment_id", "segment_ids", "pole_ids" }) concrete.Properties.Remove(name);
+            foreach (var name in new[] { "commune_id", "wo_status", "assigned_to", "fault_ids", "task_kind", "segment_id", "segment_ids", "pole_ids", "asset_targets" }) concrete.Properties.Remove(name);
             concrete.Properties["title"] = new OpenApiSchema { Type = JsonSchemaType.String, MinLength = 1, MaxLength = 200 };
             foreach (var name in new[] { "due_date", "scheduled_date" }) concrete.Properties[name] = new OpenApiSchema
             {
                 Type = JsonSchemaType.String | JsonSchemaType.Null, Format = "date", Description = "Absent preserves; null clears.",
             };
         }
+        if (context.Type == typeof(FollowUpWorkOrderRequest)) concrete.Properties.Remove("asset_targets");
         if (context.Type == typeof(AssignWorkOrderRequest))
         {
             concrete.Properties["assigned_to"] = new OpenApiSchema { Type = JsonSchemaType.String | JsonSchemaType.Null };
@@ -57,9 +73,13 @@ public sealed class WorkOrderSchemaFilter : ISchemaFilter
             {
                 Type = JsonSchemaType.Array,
                 Items = context.SchemaGenerator.GenerateSchema(typeof(FaultOutcomeRequest), context.SchemaRepository),
-                Description = "Required exactly once per linked fault for inspection; forbidden for repair or segment-only inspection.",
+                Description = "Required exactly once per linked fault for inspection; forbidden for maintenance, repair, survey, GPS or segment-only inspection.",
             };
-            concrete.Properties["report_note"] = new OpenApiSchema { Type = JsonSchemaType.String, MinLength = 10 };
+            concrete.Properties["report_note"] = new OpenApiSchema
+            {
+                Type = JsonSchemaType.String, MinLength = 10,
+                Description = "Trimmed report, at least 10 characters. Maintenance: at most 2000; first completion copies it into every target's immutable visit log. Return/recompletion changes only the work-order report.",
+            };
             concrete.Properties["pole_locations"] = new OpenApiSchema
             {
                 Type = JsonSchemaType.Array,

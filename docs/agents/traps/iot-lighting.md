@@ -5,6 +5,16 @@ Tra cứu tách từ `CLAUDE.md` (20/10/2026). Đọc trước khi thiết bị 
 **Phát hiện tự động từ IoT phải truy vết phiên bản firmware**, cùng yêu cầu model/artifact ở core (BE-34, ERD Q8).
 Không thay yêu cầu này bằng một version ứng dụng chung.
 
+## ASSET-MAINTENANCE B — hai đường xoá node (09/12/2026)
+
+`IActiveAssetMaintenanceLookup` khai ở Assets, WorkOrders hiện thực, IOT không thêm ref WorkOrders.
+Inventory `IotNodeRegistryService.DeleteAsync` và Bridge `IotRegistrationStore.DetachNodeAsync(deleteNode:true)`
+đều gọi guard **sau** shared node row lock và **trước** mọi save/thu hồi nguồn/MQTT/đóng lịch sử. Guard theo target xã,
+không theo parent assignee; target chưa release (kể cả done/return) → 409 ASSET_IN_USE. Tạo/log mới dùng đúng node lock rồi
+đọc lại active node; xoá thắng race thì tạo/log trả 404, tạo thắng thì xoá bị giữ. Test khoá dùng FOR NO KEY UPDATE.
+Target/log trỏ retained identity Restrict, không active node: sau verify/cancel vẫn xoá node được theo các luật sẵn có,
+GET targets/history còn ID/xã/deleted_at. `ForContext` truyền cùng lookup không giữ request DbContext.
+
 ## Phase 2-A — một module IOT, hai đường thiết bị còn tồn tại (15/11/2026)
 
 - `IotModule` sở hữu entity/config/registry/lighting/MQTT/job của project Telemetry cũ và cả Bridge diagnostics;

@@ -42,8 +42,10 @@ public sealed class DeviceRegistryTests(AssetImportFixture fixture, DeviceProbeF
         [
             "cabinet_id", "commune_id", "credential_set_at", "data_source", "has_credential", "last_report_at", "node_id",
             "node_role", "relays", "supports_remote_control", "updated_at",
+            // ASSET-MAINTENANCE C (AM-C1, AM-C6): register fields and the derived maintenance calendar.
+            "install_date", "maintenance_interval_months", "last_maintained_at", "next_maintenance_due", "maintenance_status",
         ];
-        Assert.Equal(expected, node.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal([.. expected.Order(StringComparer.Ordinal)], node.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(cabinet, node.GetProperty("cabinet_id").GetString());
         Assert.Equal(fixture.CommuneId, node.GetProperty("commune_id").GetString());
         Assert.False(node.GetProperty("has_credential").GetBoolean());

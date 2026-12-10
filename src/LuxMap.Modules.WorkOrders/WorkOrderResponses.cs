@@ -1,4 +1,5 @@
 using LuxMap.Modules.WorkOrders.Entities;
+using LuxMap.Modules.Assets.Maintenance;
 using LuxMap.Shared.Contracts.Enums;
 
 namespace LuxMap.Modules.WorkOrders;
@@ -12,6 +13,7 @@ public record WorkOrderItem
     public required string Title { get; init; }
     public required string CommuneId { get; init; }
     public TaskKind TaskKind { get; init; }
+    public MaintenanceTarget[] AssetTargets { get; init; } = [];
     public string? SegmentId { get; init; }
     public string? ClusterId { get; init; }
     /// <summary>The work order this one followed up; NULL for the first step of a chain (drift FR-2).</summary>
@@ -54,6 +56,7 @@ public sealed record WorkOrderDetail : WorkOrderItem
 {
     /// <summary>SELF-SIGNED BE-15, pending FW: ordered survey targets.</summary>
     public string[] SegmentIds { get; init; } = [];
+    public string[] MaintenanceIds { get; init; } = [];
     public string? Note { get; init; }
     public string? ReviewNote { get; init; }
     public string? ReportNote { get; init; }

@@ -19,6 +19,8 @@ public sealed class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrder>
             // WO-POLE-GPS PG-1/PG-2: one road, no cluster, never a step of a chain.
             table.HasCheckConstraint("ck_work_order_pole_gps_target",
                 "task_kind <> 'pole_gps_update' OR (segment_id IS NOT NULL AND cluster_id IS NULL AND parent_work_order_id IS NULL)");
+            table.HasCheckConstraint("ck_work_order_maintenance_target",
+                "task_kind <> 'maintenance' OR (segment_id IS NULL AND cluster_id IS NULL AND parent_work_order_id IS NULL AND root_work_order_id IS NULL)");
             table.HasCheckConstraint("ck_work_order_title_not_blank", "btrim(title) <> ''");
             table.HasCheckConstraint("ck_work_order_assignee_matches_status", "(wo_status = 'open' AND assigned_to IS NULL) OR (wo_status IN ('assigned','in_progress','done','verified') AND assigned_to IS NOT NULL) OR wo_status = 'cancelled'");
             table.HasCheckConstraint("ck_work_order_assigned_at_matches", "(assigned_to IS NULL) = (assigned_at IS NULL)");
