@@ -1,14 +1,14 @@
 ---
 ticket: SEGMENT-PROXIMITY
 title: Chọn tuyến để giao phiếu — xếp tuyến gần trước và hiện khoảng cách
-status: blocked        # chờ Mỹ chốt D-1…D-8 (results/SEGMENT-PROXIMITY-p1.md)
+status: ready          # D-1…D-8 Mỹ chốt 10/12/2026; phase 2 chưa bắt đầu
 phase: 1
 owner: claude
 branch: docs/SEGMENT-PROXIMITY
 contract_refs:
   - "mục 5.3 — GET /api/v1/assets/segments"
   - "mục 5.3.1 — SegmentListItem"
-depends_on: [D-1, D-2, D-3, D-4, D-5, D-6, D-7, D-8]
+depends_on: []
 ---
 
 ## Bối cảnh
@@ -24,7 +24,7 @@ Hiện `GET /assets/segments` chỉ lọc `commune_id[]`, `missing_geometry`, ph
 - `src/LuxMap.Modules.Assets/Crud/` — `AssetsController`, `AssetCrudService` (`ListSegmentsAsync`, `ListAsync`, `SegmentRow`), `AssetContracts`
 - `src/LuxMap.Modules.WorkOrders/WorkOrderAgenda.cs` — tiền lệ đo khoảng cách tới tuyến, tuyến chưa hình xếp cuối
 
-## Đề xuất đặc tả (chỉ hiện thực sau khi D-item được chốt)
+## Đặc tả (Mỹ chốt D-1…D-8 theo đề xuất, 10/12/2026 — drift SEGMENT-PROXIMITY)
 
 ### 1. Hình dạng (D-1)
 

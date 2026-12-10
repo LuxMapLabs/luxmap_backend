@@ -4,7 +4,7 @@ phase: 1
 agent: claude
 branch: docs/SEGMENT-PROXIMITY
 date: 2026-12-10
-status: done           # khảo sát xong; ticket chờ D-item
+status: done           # khảo sát xong; D-item đã chốt 10/12/2026
 ---
 
 ## Đã làm gì
@@ -92,7 +92,9 @@ hình neo là hằng **chưa đo**.
 | `.ai/results/SEGMENT-PROXIMITY-p1.md` | File này |
 | `tracking.html` | Một dòng: Phase 1 xong, chờ D-item |
 
-## D-item — cần Mỹ chốt
+## D-item — đã chốt
+
+**Mỹ ký cả tám theo hướng đề xuất (in đậm), 10/12/2026**, trả lời trong chat. Đăng ký ở `docs/contract-drift.md`, mục SEGMENT-PROXIMITY.
 
 | # | Câu hỏi | Các hướng (**đậm** = đề xuất) | Ảnh hưởng nếu chọn sai |
 |---|---|---|---|
@@ -109,7 +111,7 @@ Chưa hỏi nhưng ghi để biết: khoảng cách là đường chim bay — h
 
 ## Lệch Contract phát hiện được
 
-Không có ở phase này. Drift `SEGMENT-PROXIMITY` sẽ đăng ký ở phase 2 cùng code.
+Drift SEGMENT-PROXIMITY (SP-1…SP-8): quyết định đã ký, code chưa viết.
 
 ## Chưa làm / cố ý bỏ
 

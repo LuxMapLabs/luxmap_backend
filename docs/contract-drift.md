@@ -3796,3 +3796,28 @@ Trạng thái và sự cố đã công bố không tự thu hồi.
 **Impact / rollback:** thay đổi response dạng thêm, client cũ bỏ qua được; bỏ lookup và hai trường để rollback ứng dụng, không có dữ liệu hay migration cần hoàn tác.
 
 **Phải báo:** WP5 / WP6 về hai trường mới và giới hạn theo quyền đọc phiếu; chưa báo.
+
+## SEGMENT-PROXIMITY — xếp tuyến gần tuyến đã chọn, kèm khoảng cách (10/12/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Phản hồi hội đồng Review 1: giao việc theo khu vực liền nhau; ticket `SEGMENT-PROXIMITY` |
+| **Decision maker** | **Mỹ (Dylan), 10/12/2026** — ký D-1…D-8 của `.ai/results/SEGMENT-PROXIMITY-p1.md` theo đề xuất |
+| **Chạm API** | **Có**, cộng thêm: `GET /api/v1/assets/segments` nhận `near_segment_id` (lặp được) và `radius_m`; `SegmentListItem` thêm `distance_m` (`double \| null`). Không gửi tham số mới thì kết quả và thứ tự như cũ. Không đổi capability, schema hay migration |
+| **Nền** | **SELF-SIGNED**, nền tạm tới FW kế tiếp, chưa lên Contract. Im lặng 3 ngày làm việc = **ESCALATE** |
+| **Trạng thái** | **Code chưa viết** (phase 2). Đặc tả đầy đủ: `.ai/tasks/SEGMENT-PROXIMITY.md` |
+
+| Mã | Quyết định |
+|---|---|
+| SP-1 | Mở rộng danh sách tuyến hiện có, không thêm endpoint |
+| SP-2 | `distance_m` là khoảng cách ngắn nhất giữa **hai đường** trên EPSG:3405 (đường chim bay), không phải tâm–tâm |
+| SP-3 | Nhiều tuyến đã chọn → lấy nhỏ nhất |
+| SP-4 | Tuyến đã chọn không nằm trong `items` / `total`. Thứ tự `distance_m` (null cuối), `created_at`, `length(segment_id)`, `segment_id` |
+| SP-5 | Tuyến chưa hình: không có `radius_m` → xếp cuối với `null`; có `radius_m` → bị loại. Tuyến **đã chọn** chưa hình → 409 `SEGMENT_GEOMETRY_REQUIRED`, `details.segment_ids` |
+| SP-6 | Một tuyến đã chọn không tồn tại hoặc ngoài phạm vi xã → 404 `ASSET_NOT_FOUND` cả request. `commune_id` chỉ lọc kết quả |
+| SP-7 | `radius_m` tuỳ chọn, không mặc định, `0 < radius_m ≤ 50000`, cần `near_segment_id`; tối đa 200 tuyến đã chọn; sai → 400 `VALIDATION_FAILED`. Mục tiêu < 500 ms với 2 000 tuyến |
+| SP-8 | Drift SELF-SIGNED, sinh lại OpenAPI cùng code, không sửa Contract hợp nhất ở ticket này |
+
+**Impact / rollback:** response thêm field, client cũ bỏ qua được; bỏ hai tham số và field để quay lui, không có dữ liệu cần hoàn tác.
+
+**Phải báo:** WP5, cùng lúc có code. Chưa báo.
