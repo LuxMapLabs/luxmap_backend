@@ -50,4 +50,4 @@ chạy riêng lớp: 20/20 xanh — chập chờn. Storage còn đúng một tes
 
 - WP5: dùng endpoint mới, bỏ `within_days: 30` và bộ lọc client ở card Quản lý (D-9). Chưa báo.
 - `.env` của worktree tạo từ `.env.example` (gitignore).
-- Chưa push, chưa mở PR.
+- Push và mở PR vào `dev` (Dylan duyệt 10/12/2026); chờ review, chưa merge.
