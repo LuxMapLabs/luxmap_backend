@@ -93,6 +93,39 @@ public sealed class IotNodeImportReaderTests
         Assert.All(rows, row => Assert.Null(row.Error));
     }
 
+    [Fact]
+    public void Warranty_numeric_text_is_not_an_excel_date()
+    {
+        using var file = new MemoryStream();
+        file.Write(IotImportWorkbook.Create(
+            [["server", "FDR-1", "P1", "5", "100", "500", "0", "2028-12-10"]], headers: [.. IotImportWorkbook.Headers, "warranty_expiry"]));
+        file.Position = 0;
+        using (var book = SpreadsheetDocument.Open(file, true))
+        {
+            var cell = book.WorkbookPart!.WorksheetParts.Single().Worksheet!.Descendants<Cell>().Single(c => c.CellReference == "H2");
+            cell.DataType = CellValues.InlineString; cell.CellValue = null;
+            cell.InlineString = new InlineString(new Text("47000"));
+            book.WorkbookPart.WorksheetParts.Single().Worksheet!.Save();
+        }
+        file.Position = 0;
+        Assert.Equal("warranty_expiry", Assert.Single(IotNodeImportReader.Read(file).Rows).Error!.Field);
+    }
+
+    [Theory]
+    [InlineData("2028-12-10", true)]
+    [InlineData("47000", true)]
+    [InlineData("47000.5", false)]
+    [InlineData("10/12/2028", false)]
+    [InlineData("2028-02-30", false)]
+    public void Optional_warranty_accepts_only_iso_text_or_integral_excel_dates(string date, bool valid)
+    {
+        using var file = new MemoryStream(IotImportWorkbook.Create(
+            [["server", "FDR-1", "P1", "5", "100", "500", "0", date]], headers: [.. IotImportWorkbook.Headers, "warranty_expiry"]));
+        var row = Assert.Single(IotNodeImportReader.Read(file).Rows);
+        if (valid) { Assert.Null(row.Error); Assert.NotNull(row.Request.WarrantyExpiry); }
+        else Assert.Equal("warranty_expiry", row.Error!.Field);
+    }
+
     [Theory]
     [InlineData("0", "100", "0.2", "nominal_voltage")]
     [InlineData("5", "NaN", "0.2", "nominal_current_ma")]
@@ -147,11 +180,11 @@ public sealed partial class IotDiagnosticsTests
         Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync("/api/v1/iot/servers", new {
             server_id = server, commune_id = fixture.CommuneId, location = new { lat = 13.5, lng = 109.5 },
         })).StatusCode);
-        string[] Row(string feeder, string device) => [server, feeder, device, "5", "100", "500", "0.2"];
+        string[] Row(string feeder, string device) => [server, feeder, device, "5", "100", "500", "0.2", "2028-12-10"];
         var devicePrefix = "import-" + Guid.NewGuid().ToString("N");
         var d1 = devicePrefix + "-1";
         var d2 = devicePrefix + "-2";
-        var bytes = IotImportWorkbook.Create([Row(first, d1), Row("FDR-missing", devicePrefix + "-3"), Row(second, d2), Row(first, devicePrefix + "-4")]);
+        var bytes = IotImportWorkbook.Create([Row(first, d1), Row("FDR-missing", devicePrefix + "-3"), Row(second, d2), Row(first, devicePrefix + "-4")], headers: [.. IotImportWorkbook.Headers, "warranty_expiry"]);
         const string path = "/api/v1/iot/nodes/import";
         using (var deniedFile = IotImportWorkbook.Upload(bytes))
             Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsync(path, deniedFile)).StatusCode);
@@ -167,12 +200,42 @@ public sealed partial class IotDiagnosticsTests
         Assert.Equal("ASSET_NOT_FOUND", items[1].GetProperty("error").GetProperty("code").GetString());
         Assert.Equal("VALIDATION_FAILED", items[3].GetProperty("error").GetProperty("code").GetString());
         Assert.Equal(new[] { d1, d2 }, bridge.Devices);
-        using var retry = IotImportWorkbook.Upload(IotImportWorkbook.Create([Row(first, d1), Row(second, d2)]));
+        var firstNode = items[0].GetProperty("node_id").GetString()!;
+        async Task<(DateOnly? Expiry, DateTime Stamp)> Warranty() => await fixture.QueryAsync(async db =>
+        {
+            var node = await db.Set<LuxMap.Modules.IOT.Entities.IotNode>().IgnoreQueryFilters().SingleAsync(n => n.NodeId == firstNode);
+            return (node.WarrantyExpiry, node.UpdatedAt);
+        });
+        Assert.Equal(new DateOnly(2028, 12, 10), (await Warranty()).Expiry);
+        using var retry = IotImportWorkbook.Upload(IotImportWorkbook.Create([Row(first, d1)[..7], Row(second, d2)[..7]]));
         var retried = await (await admin.PostAsync(path, retry)).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(0, retried.GetProperty("created").GetInt32());
         Assert.Equal(2, retried.GetProperty("existing").GetInt32());
         Assert.Equal(items[0].GetProperty("node_id").GetString(), retried.GetProperty("items")[0].GetProperty("node_id").GetString());
         Assert.Equal(2, await fixture.QueryAsync(db => db.Set<LuxMap.Modules.IOT.Entities.IotNode>().IgnoreQueryFilters().CountAsync(n => n.CabinetId == cabinet)));
+        var oldWarranty = await Warranty();
+        async Task Reimport(string date)
+        {
+            var row = Row(first, d1); row[7] = date;
+            using var file = IotImportWorkbook.Upload(IotImportWorkbook.Create([row], headers: [.. IotImportWorkbook.Headers, "warranty_expiry"]));
+            using var response = await admin.PostAsync(path, file);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(1, body.GetProperty("existing").GetInt32());
+            Assert.Equal(0, body.GetProperty("failed").GetInt32());
+        }
+        await Reimport(""); Assert.Equal(oldWarranty, await Warranty());
+        await Reimport("2029-01-01"); Assert.Equal(new DateOnly(2029, 1, 1), (await Warranty()).Expiry);
+        var updatedWarranty = await Warranty();
+        await Reimport("2029-01-01"); Assert.Equal(updatedWarranty, await Warranty());
+        // The source PUT does not own the date: refused by name, never silently ignored (ASSET-MAINTENANCE D-5).
+        using var sourcePut = await admin.PutAsJsonAsync("/api/v1/iot/nodes/" + firstNode, new {
+            server_id = server, feeder_id = first, device_id = d1, nominal_voltage = 5, nominal_current_ma = 100,
+            nominal_power_mw = 500, radius_km = 0.2, warranty_expiry = "2030-01-01",
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, sourcePut.StatusCode);
+        Assert.Equal("warranty_expiry", (await sourcePut.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("error").GetProperty("details").GetProperty("field").GetString());
+        Assert.Equal(updatedWarranty, await Warranty());
         using var invalid = IotImportWorkbook.Upload([1, 2, 3]);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync(path, invalid)).StatusCode);
         using var wrongType = IotImportWorkbook.Upload(bytes, "example.csv");

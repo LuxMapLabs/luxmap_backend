@@ -244,6 +244,14 @@ public sealed class IotRegistrationStore(
         Func<string, bool, CancellationToken, Task<string>> ensureGatewayRoute, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // A warranty update touches an existing public node: keep the shared node → feeder lock order.
+        IotNode? warrantyNode = null;
+        if (request.WarrantyExpiry is not null)
+        {
+            var (_, candidates) = await sources.LinksAsync(db, [profile.FeederId], ct);
+            if (candidates.TryGetValue(profile.FeederId, out var candidate))
+                warrantyNode = await LightingCommandService.LockDeviceAsync(db, candidate.NodeId, ct);
+        }
         // The feeder serializes repeat registrations. A new node row is private to this transaction.
         var feeder = await FeederControllerBinding.LockFeederAsync(db, profile.FeederId, ct);
         if (feeder.CabinetId is null)
@@ -253,6 +261,7 @@ public sealed class IotRegistrationStore(
         {
             CabinetId = feeder.CabinetId, DataSource = request.DataSource, SupportsRemoteControl = request.SupportsRemoteControl,
             InstallDate = request.InstallDate, MaintenanceIntervalMonths = request.MaintenanceIntervalMonths,
+            WarrantyExpiry = request.WarrantyExpiry,
         };
 
         var (settings, links) = await sources.LinksAsync(db, [profile.FeederId], ct);
@@ -267,7 +276,23 @@ public sealed class IotRegistrationStore(
                  existing.Profile.LampCountCalibration != profile.LampCountCalibration) ||
                 node.DataSource != request.DataSource || node.SupportsRemoteControl != request.SupportsRemoteControl)
                 throw Conflict();
-            return (existing.NodeId, await ensureGatewayRoute(feeder.CommuneId, true, ct), false);
+            var warrantyChanged = false;
+            if (request.WarrantyExpiry is { } expiry)
+            {
+                // The source changed while acquiring locks; retry rather than invert the lock order.
+                if (warrantyNode?.NodeId != existing.NodeId) throw Conflict();
+                if (warrantyNode.WarrantyExpiry != expiry)
+                {
+                    warrantyNode.WarrantyExpiry = expiry;
+                    warrantyNode.UpdatedAt = UtcMicrosecondClock.UtcNow();
+                    await SaveAsync(ct);
+                    warrantyChanged = true;
+                }
+            }
+            var gateway = await ensureGatewayRoute(feeder.CommuneId, true, ct);
+            // Nothing else on this path is committed: only a changed date is worth keeping.
+            if (warrantyChanged) await transaction.CommitAsync(ct);
+            return (existing.NodeId, gateway, false);
         }
 
         // One physical MQTT device per bridge origin, including server aliases on the same VPS.

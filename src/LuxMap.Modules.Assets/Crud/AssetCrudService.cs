@@ -163,6 +163,7 @@ public sealed class AssetCrudService(
         var dates = await maintenance.DatesAsync(MaintenanceAssetKind.Cabinet, result.Items.Select(i => i.CabinetId).ToArray(), ct);
         var mounted = await devices.DevicesAsync([.. result.Items.Select(item => item.CabinetId)], ct);
         var galleries = await photos.CabinetsAsync([.. result.Items.Select(item => item.CabinetId)], ct);
+        var window = warranty.Window();
 
         return result with
         {
@@ -170,7 +171,7 @@ public sealed class AssetCrudService(
             {
                 var gallery = galleries.GetValueOrDefault(item.CabinetId) ?? [];
                 var date = dates.GetValueOrDefault(item.CabinetId) ?? new(null, null, MaintenanceStatus.Unknown);
-                return item with { LastMaintainedAt = date.LastMaintainedAt, NextMaintenanceDue = date.NextMaintenanceDue,
+                return item with { WarrantyStatus = window.Classify(item.WarrantyExpiry), LastMaintainedAt = date.LastMaintainedAt, NextMaintenanceDue = date.NextMaintenanceDue,
                     MaintenanceStatus = date.MaintenanceStatus, IotNodeIds = mounted.GetValueOrDefault(item.CabinetId) ?? [], PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) };
             })],
         };
@@ -293,7 +294,7 @@ public sealed class AssetCrudService(
         var gallery = (await photos.CabinetsAsync([cabinetId], ct)).GetValueOrDefault(cabinetId) ?? [];
         return new CabinetDetail
         {
-            Cabinet = item with { LastMaintainedAt = date.LastMaintainedAt, NextMaintenanceDue = date.NextMaintenanceDue, MaintenanceStatus = date.MaintenanceStatus, IotNodeIds = mounted.GetValueOrDefault(cabinetId) ?? [], PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) },
+            Cabinet = item with { WarrantyStatus = warranty.Window().Classify(item.WarrantyExpiry), LastMaintainedAt = date.LastMaintainedAt, NextMaintenanceDue = date.NextMaintenanceDue, MaintenanceStatus = date.MaintenanceStatus, IotNodeIds = mounted.GetValueOrDefault(cabinetId) ?? [], PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) },
             AssetPhotos = gallery,
             GeomWkt = Wkt(extra.Geom),
             CreatedAt = extra.CreatedAt,
@@ -313,6 +314,7 @@ public sealed class AssetCrudService(
         {
             ExternalRef = request.ExternalRef,
             CabinetName = request.CabinetName!,
+            WarrantyExpiry = request.WarrantyExpiry,
             CommuneId = communeId,
             Geom = geometry,
             DataSource = request.DataSource!.Value,
@@ -350,6 +352,8 @@ public sealed class AssetCrudService(
         var unit = AssetRegisterInput.Unit(request.ManagingUnit, cabinet.ManagingUnit);
         var capacity = AssetRegisterInput.Capacity(request.RatedCapacityKva, cabinet.RatedCapacityKva);
         var interval = AssetRegisterInput.Interval(request.MaintenanceIntervalMonths, cabinet.MaintenanceIntervalMonths);
+        var expiry = AssetRegisterInput.Date(request.WarrantyExpiry, cabinet.WarrantyExpiry, "warranty_expiry");
+        cabinet.WarrantyExpiry = expiry;
         cabinet.InstallDate = installDate;
         cabinet.ManagingUnit = unit;
         cabinet.RatedCapacityKva = capacity;
@@ -1503,6 +1507,7 @@ public sealed class AssetCrudService(
             RatedCapacityKva = cabinet.RatedCapacityKva,
             MaintenanceIntervalMonths = cabinet.MaintenanceIntervalMonths,
             ExternalRef = cabinet.ExternalRef,
+            WarrantyExpiry = cabinet.WarrantyExpiry,
             CabinetName = cabinet.CabinetName,
             CommuneId = cabinet.CommuneId,
             CommuneName = dbContext.Set<AdministrativeUnit>().Where(unit => unit.CommuneId == cabinet.CommuneId).Select(unit => unit.Name).FirstOrDefault()!,

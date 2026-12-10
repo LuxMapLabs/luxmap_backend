@@ -262,6 +262,32 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
         return csv ? Csv(body.Items, "warranty", body.Today) : body;
     }
 
+    /// <summary>Warranty inventory of fixtures in service, cabinets and IoT nodes, with counts split by source.</summary>
+    /// <remarks>Includes every data source by default. Counts ignore asset_kind and status. within_days changes the expiring window (default 90).</remarks>
+    [HttpGet("asset-warranty")]
+    [Authorize(Policy = LuxMapPolicies.ReadStatistics)]
+    [ProducesResponseType<AssetWarrantyList>(StatusCodes.Status200OK, "application/json")]
+    [CsvExport]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status413PayloadTooLarge)]
+    public async Task<ActionResult<AssetWarrantyList>> AssetWarrantyAsync(
+        [FromQuery(Name = "asset_kind")] string? assetKind,
+        [FromQuery] string? status,
+        [FromQuery(Name = "commune_id")] string[]? communeId,
+        [FromQuery(Name = "data_source")] string? dataSource,
+        [FromQuery(Name = "within_days")] int? withinDays,
+        [FromQuery] string? format, PageQuery page, CancellationToken ct)
+    {
+        var csv = CsvExport.IsRequested(format);
+        var body = await service.AssetWarrantyAsync(new AssetWarrantyQuery(
+            WireEnum.ParseCsv<WarrantyAssetKind>(assetKind, "asset_kind"),
+            WireEnum.ParseCsv<WarrantyStatus>(status, "status"),
+            CommuneFilter.Narrow(scopeAccessor.Scope, communeId),
+            WireEnum.ParseCsv<DataSource>(dataSource, "data_source"), withinDays), csv ? null : page.ToPageRequest(), ct);
+        return csv ? Csv(body.Items, "asset-warranty", body.Today) : body;
+    }
+
     private FileContentResult Csv<T>(IReadOnlyCollection<T> rows, string name, DateTime asOf)
         => Csv(rows, name, DateOnly.FromDateTime(asOf));
 

@@ -162,6 +162,7 @@ public sealed class ElectricalCabinetConfiguration : IEntityTypeConfiguration<El
     {
         builder.ToTable("electrical_cabinet");
         builder.HasKey(cabinet => cabinet.CabinetId);
+        builder.Property(cabinet => cabinet.WarrantyExpiry).HasColumnType("date");
 
         builder.Property(cabinet => cabinet.CabinetId).HasPrefixedId(PrefixedIds.ElectricalCabinet);
         builder.Property(cabinet => cabinet.CabinetName).HasColumnType("text").IsRequired();

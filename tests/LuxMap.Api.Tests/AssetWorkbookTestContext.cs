@@ -103,7 +103,7 @@ public abstract class AssetWorkbookTestContext(AssetImportFixture fixture) : IAs
         var segments = await db.Set<RoadSegment>().IgnoreQueryFilters().Where(x => x.CommuneId == Commune).ToListAsync();
         result.AddRange(segments.Select(x => $"S/{x.SegmentId}/{x.SegmentName}/{x.Geom?.AsText()}/{x.UpdatedAt:O}/{x.UpdatedBy}/{x.DataSource}"));
         var cabinets = await db.Set<ElectricalCabinet>().IgnoreQueryFilters().Where(x => x.CommuneId == Commune).ToListAsync();
-        result.AddRange(cabinets.Select(x => $"C/{x.CabinetId}/{x.CabinetName}/{x.Geom.AsText()}/{x.UpdatedAt:O}/{x.UpdatedBy}/{x.DataSource}"));
+        result.AddRange(cabinets.Select(x => $"C/{x.CabinetId}/{x.CabinetName}/{x.Geom.AsText()}/{x.WarrantyExpiry}/{x.UpdatedAt:O}/{x.UpdatedBy}/{x.DataSource}"));
         var feeders = await db.Set<Feeder>().IgnoreQueryFilters().Where(x => x.CommuneId == Commune).ToListAsync();
         result.AddRange(feeders.Select(x => $"F/{x.FeederId}/{x.FeederName}/{x.Geom?.AsText()}/{x.CabinetId}/{x.CabinetSource}/{x.UpdatedAt:O}/{x.UpdatedBy}"));
         var poles = await db.Set<Pole>().IgnoreQueryFilters().Where(x => x.CommuneId == Commune).ToListAsync();

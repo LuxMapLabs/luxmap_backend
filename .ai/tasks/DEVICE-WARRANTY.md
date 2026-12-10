@@ -1,7 +1,7 @@
 ---
 ticket: DEVICE-WARRANTY
 title: Bảo hành tủ điện và node IoT, danh sách bảo hành gộp ba loại tài sản
-status: in_progress    # D-1…D-10 chốt 10/12/2026 theo đề xuất
+status: review         # D-1…D-10 chốt 10/12/2026; phase 2 xong, chưa push
 phase: 2
 owner: codex
 branch: feat/DEVICE-WARRANTY   # từ origin/dev 7098a40

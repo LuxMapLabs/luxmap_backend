@@ -40,13 +40,9 @@ public sealed class MaintenanceWorkOrderMigrationTests(AssetImportFixture fixtur
         var user = new LuxMap.Modules.Identity.Entities.AppUser { Username = "maintenance-b-schema", Email = "maintenance-b-schema@example.invalid",
             FullName = "Schema", PasswordAlgorithm = "unused", Role = UserRole.Manager };
         db.AddRange(home, foreign, user); await db.SaveChangesAsync();
-        var cabinet = new ElectricalCabinet { CommuneId = home.CommuneId, CabinetName = "Schema cabinet", DataSource = DataSource.Field,
-            Geom = new Point(106, 10) { SRID = 4326 } };
-        var otherCabinet = new ElectricalCabinet { CommuneId = foreign.CommuneId, CabinetName = "Foreign cabinet", DataSource = DataSource.Field,
-            Geom = new Point(106, 10) { SRID = 4326 } };
-        db.AddRange(cabinet, otherCabinet); await db.SaveChangesAsync();
-        var node = new IotNode { CommuneId = home.CommuneId, CabinetId = cabinet.CabinetId, DataSource = DataSource.Simulated };
-        db.Add(node); await db.SaveChangesAsync();
+        var cabinet = await OldSchemaDevice.CabinetAsync(db, home.CommuneId, "Schema cabinet", DataSource.Field);
+        var otherCabinet = await OldSchemaDevice.CabinetAsync(db, foreign.CommuneId, "Foreign cabinet", DataSource.Field);
+        var node = await OldSchemaDevice.NodeAsync(db, home.CommuneId, cabinet.CabinetId, DataSource.Simulated);
         var history = new AssetMaintenance { CommuneId = home.CommuneId, AssetKind = MaintenanceAssetKind.Cabinet, CabinetId = cabinet.CabinetId,
             PerformedAt = DateTime.UtcNow.AddDays(-1), PerformedBy = user.UserId, Note = "C history must survive B", DataSource = DataSource.Field };
         db.Add(history); await db.SaveChangesAsync();

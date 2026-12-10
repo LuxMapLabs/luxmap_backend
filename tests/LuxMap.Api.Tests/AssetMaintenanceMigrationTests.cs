@@ -284,10 +284,9 @@ public sealed class AssetMaintenanceMigrationTests(AssetImportFixture fixture)
         var user = new AppUser { Username = "pole-maintenance-user", Email = "pole-maintenance@luxmap.local", FullName = "Pole maintenance",
             PasswordAlgorithm = "unused", Role = UserRole.Manager };
         db.AddRange(home, foreign, user); await db.SaveChangesAsync();
-        var cabinet = new ElectricalCabinet { CommuneId = home.CommuneId, CabinetName = "pole maintenance schema", DataSource = DataSource.Field,
-            Geom = new Point(106, 10) { SRID = 4326 } };
+        var cabinet = await OldSchemaDevice.CabinetAsync(db, home.CommuneId, "pole maintenance schema", DataSource.Field);
         var pole = new Pole { CommuneId = home.CommuneId, DataSource = DataSource.Field };
-        db.AddRange(cabinet, pole); await db.SaveChangesAsync();
+        db.Add(pole); await db.SaveChangesAsync();
         // The current AssetMaintenance model has pole_id; insert old history using only old columns.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO asset_maintenance (asset_kind,cabinet_id,commune_id,performed_at,performed_by,note,data_source)

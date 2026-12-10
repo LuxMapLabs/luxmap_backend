@@ -250,12 +250,12 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
     }
 
     [Fact]
-    public void Iot_node_registration_only_exposes_seven_fields()
+    public void Iot_node_registration_exposes_the_source_fields_and_warranty()
     {
         var fields = Schema("RegisterNodeRequest").GetProperty("properties").EnumerateObject()
             .Select(p => p.Name).Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(new[] { "device_id", "feeder_id", "nominal_current_ma",
-            "nominal_power_mw", "nominal_voltage", "radius_km", "server_id" }, fields);
+            "nominal_power_mw", "nominal_voltage", "radius_km", "server_id", "warranty_expiry" }, fields);
     }
 
     [Fact]

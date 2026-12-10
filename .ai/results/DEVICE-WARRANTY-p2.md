@@ -1,0 +1,50 @@
+# DEVICE-WARRANTY — kết quả phase 2 (10/12/2026)
+
+Codex (gpt-6.1-sol) viết phần lớn code rồi hết hạn mức trước khi báo cáo; Claude đọc diff, sửa, rebase, test và phá thử.
+
+## Đã làm
+
+- `warranty_expiry` + `warranty_status` cho tủ và node: POST / PUT / đọc, workbook tài sản, CSV / GeoJSON tủ, Excel node.
+- `GET /api/v1/statistics/asset-warranty` (`AssetWarranty.cs`), `counts` tách theo `(asset_kind, data_source)`.
+  Vị từ `status` trong SQL dùng chung với `/statistics/warranty` (`WarrantyStatusFilter`); endpoint cũ giữ hành vi.
+- Migration `AddDeviceWarrantyExpiry` (hai cột `date NULL`, Down từ chối khi còn ngày), template, OpenAPI (v1.26),
+  drift DW-1…DW-5, `erd.md`, traps `assets.md`.
+
+## Rebase (D-1)
+
+PR #351 và #352 vào `dev` giữa chừng → rebase lên `8d7e5a1`, sinh lại migration và snapshot. Theo khuôn #351:
+
+- PUT đi qua `AssetRegisterInput.Date(value, current, "warranty_expiry")`.
+- `PUT /iot/nodes/{id}` có `warranty_expiry` → 400 (như `install_date`).
+- #351 thay `request with { … }` trong `RegisterNodeAsync` bằng bản chép tay; auto-merge làm rơi `WarrantyExpiry`.
+  Test nạp Excel bắt được, đã sửa.
+- Hai test migration của #351 ghi tủ / node bằng entity hiện tại trên lược đồ cũ → dùng SQL (`OldSchemaDevice`).
+
+## Sửa khi đọc diff
+
+- Đăng ký lại node: chỉ commit khi ngày thật sự đổi (đường này trước nay rollback).
+- Bỏ đường đọc ô không trim trong Excel node.
+- Thêm test POST tủ / node, và test `commune_id` thu hẹp với tài khoản mọi xã (trước đó bỏ bộ lọc mà test vẫn xanh).
+
+## Phá thử (`DeviceWarranty*`, 18 test)
+
+| Phá | Test đỏ |
+|---|---|
+| PUT vắng thành xoá | `Put_absent_keeps_null_clears…(cabinet)` |
+| `end <= last` → `end < last` | `Five_edges_match_Classify…` (0 và 90) |
+| Bỏ lọc `commune_id` sau phép hợp | `Every_union_source_respects_scope…` |
+
+Khôi phục: 18/18 xanh. Spec ghi "bỏ lọc xã ở một nguồn": lọc nằm sau phép hợp (cộng query filter toàn cục), nên phá ở đó.
+
+## Test
+
+`dotnet build LuxMap.slnx`: 0 lỗi, 4 cảnh báo `NU1903` có sẵn. Test chạy trên PostGIS riêng mỗi lượt.
+Trên `dev` `8d7e5a1`: Shared 456, Persistence 47, IotBridge 23 xanh; Api 2417 xanh / 2 đỏ / 7 bỏ qua; Storage 89 xanh / 1 đỏ.
+Ba test đỏ đỏ y như vậy trên `origin/dev` sạch (hai test work-order theo mốc ID cột, một test khung hình VFR trên máy Mac này).
+@@FINAL@@
+
+## Còn lại
+
+- WP5: dùng endpoint mới, bỏ `within_days: 30` và bộ lọc client ở card Quản lý (D-9). Chưa báo.
+- `.env` của worktree tạo từ `.env.example` (gitignore).
+- Chưa push, chưa mở PR.

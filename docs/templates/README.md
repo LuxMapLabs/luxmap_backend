@@ -33,7 +33,7 @@ Sheet vắng bỏ qua; không có sheet tài sản → lỗi. Sheet khác như `
 | Sheet | Header đúng thứ tự template (`*` bắt buộc có) |
 |---|---|
 | `Tuyến đường` | `external_ref`*, `segment_name`*, `road_class`*, `length_m`, `geom_wkt`, `action` |
-| `Tủ điện` | `external_ref`*, `cabinet_name`*, `geom_wkt`*, `action` |
+| `Tủ điện` | `external_ref`*, `cabinet_name`*, `geom_wkt`*, `warranty_expiry`, `action` |
 | `Mạch điện` | `external_ref`*, `feeder_name`*, `cabinet_external_ref`, `cabinet_source`, `action` — **không** `geom_wkt` (WB-21) |
 | `Cột điện` | `external_ref`*, `segment_external_ref`, `feeder_external_ref`, `feeder_source`, `geom_wkt`, `near_sensitive_poi`, `note`, `initial_status`, `action` |
 | `Bóng đèn` | `pole_external_ref`*, `fixture_type`*, `power_source`*, `lamp_watt`*, `install_date`*, `lamp_count`, `removed_date`, `warranty_expiry`, `note` |
@@ -359,6 +359,9 @@ Trụ là **tài sản**, có hay không có thiết bị IoT đều tồn tại
 | `geom_wkt` | **Có** | Point | Vị trí trụ — **bắt buộc** (CAB-1): trụ là thứ đứng cạnh chụp được |
 | `data_source` | **Có** | enum | `field` / `public_imagery` / `calibration_rig` / `simulated` |
 
+`warranty_expiry` tuỳ chọn, ngày `YYYY-MM-DD`; workbook nhận ngày Excel nguyên. Ô trống / thiếu cột giữ hạn đã lưu.
+Xoá hạn bằng `PUT /assets/cabinets/{id}` với `warranty_expiry: null`. Dòng `action=delete` bỏ qua hạn.
+
 ## `feeders.csv`
 
 | Cột | Bắt buộc | Kiểu | Ràng buộc |
@@ -512,3 +515,9 @@ endpoint thật, sau khi bổ sung ba trường đầu:
 
 **BE-39 phải xử lý bốn trường này trước khi seed**, nếu không bộ mock nạp lên sẽ không dựng lại
 được đúng thứ FE đang code theo.
+
+## Excel node IoT (DEVICE-WARRANTY, SELF-SIGNED)
+
+Sheet `Nodes` thêm cột tuỳ chọn `warranty_expiry` sau `radius_km`; `Details` cũng có cột này.
+Ngày đúng `yyyy-MM-dd` hoặc ô số ngày Excel nguyên; công thức / ngày sai là lỗi dòng.
+Ô trống / file cũ không có cột giữ hạn; nạp lại cập nhật cả node đã đăng ký. Tối đa 100 dòng mỗi lần nạp.

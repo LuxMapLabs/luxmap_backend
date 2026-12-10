@@ -23,6 +23,9 @@ public sealed record IotNodeItem
     public DateTime? LastMaintainedAt { get; init; }
     public DateOnly? NextMaintenanceDue { get; init; }
     public LuxMap.Modules.Assets.Entities.MaintenanceStatus MaintenanceStatus { get; init; }
+    public DateOnly? WarrantyExpiry { get; init; }
+    public WarrantyStatus WarrantyStatus { get; init; } = WarrantyStatus.Unknown;
+
     public required string NodeId { get; init; }
 
     public required string? CabinetId { get; init; }
@@ -70,6 +73,8 @@ public sealed class CreateIotNodeRequest
     public JsonElement InstallDate { get; init; }
     /// <summary>1..120 months; omitted PUT keeps it; null clears it.</summary>
     public JsonElement MaintenanceIntervalMonths { get; init; }
+    public DateOnly? WarrantyExpiry { get; init; }
+
     /// <summary>The cabinet the device is mounted in (CAB-3). A cabinet may carry multiple devices.</summary>
     [Required]
     [MaxLength(32)]
@@ -92,6 +97,9 @@ public sealed class UpdateIotNodeRequest
     public JsonElement InstallDate { get; init; }
     /// <summary>1..120 months; omitted PUT keeps it; null clears it.</summary>
     public JsonElement MaintenanceIntervalMonths { get; init; }
+    /// <summary>Absent keeps the date; null clears it; otherwise YYYY-MM-DD.</summary>
+    public JsonElement WarrantyExpiry { get; init; }
+
     [Required]
     public DataSource? DataSource { get; init; }
 

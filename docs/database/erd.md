@@ -120,6 +120,7 @@ erDiagram
     }
 
     electrical_cabinet {
+        date warranty_expiry "nullable — DEVICE-WARRANTY"
         text cabinet_id PK "MỚI (Q10) — CAB-001"
         text cabinet_name
         text commune_id FK
@@ -158,6 +159,7 @@ erDiagram
         text last_sweep_id FK
     }
     iot_node {
+        date warranty_expiry "nullable — DEVICE-WARRANTY"
         text node_id PK "SỬA: + cabinet_id, - geom"
         text cabinet_id FK "BẮT BUỘC, nhiều node / tủ (CAB-MN-1)"
         text credential_hash "nullable — SHA-256 hex của bí mật thiết bị (LIGHT-CTRL 2a)"
@@ -474,3 +476,9 @@ CHECK `ck_repair_evidence_fault_no_pole` (`fault_id IS NULL OR pole_id IS NULL`)
 `fk_repair_evidence_pole_same_commune` `(pole_id, commune_id) → pole(pole_id, commune_id)` ON DELETE RESTRICT tái dùng
 `ak_pole_photo_target`, không thêm alternate key EF cho Pole.CommuneId. Index đầy đủ `ix_repair_evidence_pole_id`.
 `Down()` từ chối nếu còn liên kết cột, giữ dữ liệu để rollback ứng dụng với schema cộng thêm. SELF-SIGNED, nền tạm tới FW.
+
+### DEVICE-WARRANTY (10/12/2026, SELF-SIGNED)
+
+`electrical_cabinet.warranty_expiry` và `iot_node.warranty_expiry`: `date NULL`, không default / backfill / index.
+`NULL` là chưa biết. Trạng thái tính lúc đọc bằng `WarrantyWindow`, không lưu, không job/xoá khi hết hạn (D-R16).
+Migration `AddDeviceWarrantyExpiry`; Down từ chối khi một trong hai bảng còn ngày. Không đổi quan hệ / bảng / PLAN chép DB.

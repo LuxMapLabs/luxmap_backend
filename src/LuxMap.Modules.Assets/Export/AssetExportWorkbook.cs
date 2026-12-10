@@ -64,7 +64,7 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
             [ImportKind.Segments] = segments.Where(x => Include("segments", x.SegmentId, x.CommuneId, x.ExternalRef))
                 .Select(x => new object?[] { x.ExternalRef, x.SegmentName, WireEnum.Name(x.RoadClass), x.LengthM, x.Geom?.AsText() }).ToList(),
             [ImportKind.Cabinets] = cabinets.Where(x => Include("cabinets", x.CabinetId, x.CommuneId, x.ExternalRef))
-                .Select(x => new object?[] { x.ExternalRef, x.CabinetName, x.Geom.AsText() }).ToList(),
+                .Select(x => new object?[] { x.ExternalRef, x.CabinetName, x.Geom.AsText(), x.WarrantyExpiry }).ToList(),
             [ImportKind.Feeders] = feeders.Where(x => Include("feeders", x.FeederId, x.CommuneId, x.ExternalRef))
                 .Select(x => new object?[] { x.ExternalRef, x.FeederName,
                     x.CabinetId is null ? null : cabinetRefs.GetValueOrDefault(x.CabinetId),
@@ -153,6 +153,7 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
                 ["Nạp lại dùng một data_source; tài sản khác nguồn sẽ theo nguồn chọn khi upload (bộ đèn có sẵn không sửa)."],
                 ["Nguồn: field / public_imagery / calibration_rig / simulated. Testbed không bao giờ chọn field."],
                 ["Dòng 1 là header; giữ nguyên tên cột. Không đặt commune_id hoặc data_source trong sheet."],
+                ["warranty_expiry của tủ: trống / thiếu cột giữ hạn đã lưu; xoá hạn qua form. Dòng delete bỏ qua hạn."],
                 ["Ngày YYYY-MM-DD hoặc ngày Excel nguyên. Mã cha lấy từ dropdown; mỗi tài sản một dòng."],
                 ["Bóng đèn nhận cả bộ đã tháo (removed_date). Chỉ một bộ đang dùng trên mỗi cột."],
                 ["data_source", "segments", "cabinets", "poles", "fixtures"] ];
