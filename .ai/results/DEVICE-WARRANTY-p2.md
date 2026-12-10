@@ -41,7 +41,10 @@ Khôi phục: 18/18 xanh. Spec ghi "bỏ lọc xã ở một nguồn": lọc n�
 `dotnet build LuxMap.slnx`: 0 lỗi, 4 cảnh báo `NU1903` có sẵn. Test chạy trên PostGIS riêng mỗi lượt.
 Trên `dev` `8d7e5a1`: Shared 456, Persistence 47, IotBridge 23 xanh; Api 2417 xanh / 2 đỏ / 7 bỏ qua; Storage 89 xanh / 1 đỏ.
 Ba test đỏ đỏ y như vậy trên `origin/dev` sạch (hai test work-order theo mốc ID cột, một test khung hình VFR trên máy Mac này).
-@@FINAL@@
+
+Sau khi rebase lên `dev` `4b33092` (PR #353 sửa hai test mốc ID cột): Api 2418 xanh / 1 đỏ / 7 bỏ qua. Test đỏ là
+`SurveyProcessingTests.Expired_lease_is_reclaimed_with_a_new_attempt` (vùng không đụng tới, xanh ở lượt đầy đủ trước đó);
+chạy riêng lớp: 20/20 xanh — chập chờn. Storage còn đúng một test VFR đỏ như trên.
 
 ## Còn lại
 
