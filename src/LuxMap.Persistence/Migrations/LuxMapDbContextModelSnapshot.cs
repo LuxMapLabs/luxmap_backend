@@ -257,8 +257,18 @@ namespace LuxMap.Persistence.Migrations
                     b.HasIndex("PoleId", "CommuneId")
                         .HasDatabaseName("ix_asset_maintenance_pole_id_commune_id");
 
+                    b.HasIndex("WorkOrderId", "CabinetId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_asset_maintenance_wo_cabinet")
+                        .HasFilter("work_order_id IS NOT NULL AND cabinet_id IS NOT NULL");
+
                     b.HasIndex("WorkOrderId", "CommuneId")
                         .HasDatabaseName("ix_asset_maintenance_work_order");
+
+                    b.HasIndex("WorkOrderId", "NodeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_asset_maintenance_wo_node")
+                        .HasFilter("work_order_id IS NOT NULL AND node_id IS NOT NULL");
 
                     b.HasIndex("CommuneId", "PerformedAt", "MaintenanceId")
                         .IsDescending(false, true, false)
@@ -5201,6 +5211,8 @@ namespace LuxMap.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_work_order_completed", "wo_status NOT IN ('done','verified') OR (completed_at IS NOT NULL AND report_note IS NOT NULL)");
 
+                            t.HasCheckConstraint("ck_work_order_maintenance_target", "task_kind <> 'maintenance' OR (segment_id IS NULL AND cluster_id IS NULL AND parent_work_order_id IS NULL AND root_work_order_id IS NULL)");
+
                             t.HasCheckConstraint("ck_work_order_materials_note_not_blank", "materials_note IS NULL OR btrim(materials_note) <> ''");
 
                             t.HasCheckConstraint("ck_work_order_materials_used_not_blank", "materials_used IS NULL OR btrim(materials_used) <> ''");
@@ -5213,11 +5225,90 @@ namespace LuxMap.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_work_order_survey_target", "task_kind <> 'survey' OR (segment_id IS NULL AND cluster_id IS NULL)");
 
-                            t.HasCheckConstraint("ck_work_order_task_kind", "\"task_kind\" IN ('inspection', 'repair', 'survey', 'pole_gps_update')");
+                            t.HasCheckConstraint("ck_work_order_task_kind", "\"task_kind\" IN ('inspection', 'repair', 'survey', 'pole_gps_update', 'maintenance')");
 
                             t.HasCheckConstraint("ck_work_order_title_not_blank", "btrim(title) <> ''");
 
                             t.HasCheckConstraint("ck_work_order_wo_status", "\"wo_status\" IN ('open', 'assigned', 'in_progress', 'done', 'verified', 'cancelled')");
+                        });
+
+                    b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.WorkOrders.Entities.WorkOrderAssetTarget", b =>
+                {
+                    b.Property<string>("WorkOrderId")
+                        .HasColumnType("text")
+                        .HasColumnName("work_order_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("AssetKind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("asset_kind");
+
+                    b.Property<string>("CabinetId")
+                        .HasColumnType("text")
+                        .HasColumnName("cabinet_id");
+
+                    b.Property<string>("CommuneId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("commune_id");
+
+                    b.Property<string>("NodeId")
+                        .HasColumnType("text")
+                        .HasColumnName("node_id");
+
+                    b.Property<DateTime?>("ReleasedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("released_at");
+
+                    b.HasKey("WorkOrderId", "Position")
+                        .HasName("pk_work_order_asset_target");
+
+                    b.HasIndex("CommuneId")
+                        .HasDatabaseName("ix_wo_asset_target_commune_id");
+
+                    b.HasIndex("CabinetId", "CommuneId")
+                        .HasDatabaseName("ix_wo_asset_target_cabinet_commune");
+
+                    b.HasIndex("NodeId", "CommuneId")
+                        .HasDatabaseName("ix_wo_asset_target_node_commune");
+
+                    b.HasIndex("WorkOrderId", "CabinetId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_wo_asset_target_order_cabinet")
+                        .HasFilter("cabinet_id IS NOT NULL");
+
+                    b.HasIndex("WorkOrderId", "CommuneId")
+                        .HasDatabaseName("ix_wo_asset_target_work_order_commune");
+
+                    b.HasIndex("WorkOrderId", "NodeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_wo_asset_target_order_node")
+                        .HasFilter("node_id IS NOT NULL");
+
+                    b.HasIndex(new[] { "CabinetId" }, "ux_wo_asset_target_cabinet_active")
+                        .IsUnique()
+                        .HasDatabaseName("ux_wo_asset_target_cabinet_active")
+                        .HasFilter("cabinet_id IS NOT NULL AND released_at IS NULL");
+
+                    b.HasIndex(new[] { "NodeId" }, "ux_wo_asset_target_node_active")
+                        .IsUnique()
+                        .HasDatabaseName("ux_wo_asset_target_node_active")
+                        .HasFilter("node_id IS NOT NULL AND released_at IS NULL");
+
+                    b.ToTable("work_order_asset_target", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_wo_asset_target_kind", "asset_kind IN ('cabinet','iot_node')");
+
+                            t.HasCheckConstraint("ck_wo_asset_target_position", "position >= 0");
+
+                            t.HasCheckConstraint("ck_wo_asset_target_reference", "(asset_kind = 'cabinet' AND cabinet_id IS NOT NULL AND node_id IS NULL) OR (asset_kind = 'iot_node' AND node_id IS NOT NULL AND cabinet_id IS NULL)");
                         });
 
                     b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
@@ -7749,6 +7840,31 @@ namespace LuxMap.Persistence.Migrations
                         .HasPrincipalKey("WorkOrderId", "CommuneId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_work_order_work_order_root_work_order_id_commune_id");
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.WorkOrders.Entities.WorkOrderAssetTarget", b =>
+                {
+                    b.HasOne("LuxMap.Persistence.AdministrativeUnit", null)
+                        .WithMany()
+                        .HasForeignKey("CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_work_order_asset_target_administrative_unit_commune_id");
+
+                    b.HasOne("LuxMap.Modules.Assets.Entities.ElectricalCabinet", null)
+                        .WithMany()
+                        .HasForeignKey("CabinetId", "CommuneId")
+                        .HasPrincipalKey("CabinetId", "CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_work_order_asset_target_electrical_cabinet_cabinet_id_commu");
+
+                    b.HasOne("LuxMap.Modules.WorkOrders.Entities.WorkOrder", null)
+                        .WithMany()
+                        .HasForeignKey("WorkOrderId", "CommuneId")
+                        .HasPrincipalKey("WorkOrderId", "CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_work_order_asset_target_work_order_work_order_id_commune_id");
                 });
 
             modelBuilder.Entity("LuxMap.Modules.WorkOrders.Entities.WorkOrderAttachment", b =>

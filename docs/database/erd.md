@@ -78,11 +78,26 @@ Migration `AddPoleVideoColumns` (chỉ thêm; `Down()` từ chối khi đã có 
 Thêm tám cột register nullable và `asset_maintenance` ở Assets (AM-C1…AM-C10 SELF-SIGNED);
 [đặc tả C](../asset-maintenance.md). Maintenance là sự kiện con người, append-only, không version thuật toán.
 C3 (Mỹ ký addendum 09/12) thêm `pole_id`, mở CHECK thành typed XOR cabinet/node/pole, FK ghép cùng xã Restrict; node trỏ retained identity, không giữ active node khỏi bị xoá.
-FK WO optional chỉ ở DB trong C; chưa có writer liên kết phiếu. Không đổi enum hoặc workflow WorkOrders/Sync.
+FK WO optional chỉ ở DB trong C; Run B bên dưới thêm writer done, không đổi các migration C.
 Last/due/status/feeder count tính lúc đọc, không có cột aggregate. Cột lấy thời điểm muộn hơn giữa repair của #348 và MAX log,
 nguồn `repair|maintenance|null`, WO ID chỉ khi repair thắng; không sao repair vào log. Cột không có interval/due.
 Migration mới `AddPoleAssetMaintenance`: FK DB-only `(pole_id, commune_id)` → pole Restrict dùng lại `ak_pole_photo_target`,
 index dẫn đầu xã, Down từ chối khi còn log cột, không xoá unique đích dùng chung. Rollback không xoá dữ liệu để ép Down.
+
+## Bổ sung ASSET-MAINTENANCE B (09/12/2026, Mỹ duyệt D-items và addendum chỉ tủ/node)
+
+`task_kind` có giá trị thứ năm `maintenance` (**BREAKING enum**, AM-B1…10 SELF-SIGNED).
+`work_order_asset_target` ở WorkOrders: PK `(work_order_id,position)`, `position >= 0`, `commune_id`,
+`asset_kind=cabinet|iot_node`, nullable `cabinet_id`/`node_id` typed XOR, nullable `released_at`.
+Implement ICommuneScoped + IAudited; release thay đổi nên không immutable. FKs Restrict `(work_order_id,commune_id)` → WO,
+`(cabinet_id,commune_id)` → cabinet, `(node_id,commune_id)` → retained identity (FK node chỉ ở DB), và HasCommuneReference.
+Giữ index xã đầy đủ; index ghép WO/xã, cabinet/xã, node/xã; unique mỗi WO×target và partial unique mỗi asset chưa release.
+CHECK WO maintenance không segment/cluster/parent/root. Cross-row maintenance-only, ≥1 target, không fault/pole/segment links
+được canh ở service (không thêm cross-table trigger). Tủ và node là hai tài sản độc lập; cột/bóng không là mục tiêu.
+Done đầu ghi N immutable log + WO + một audit snapshot N log + notice/receipt trong cùng SaveChanges/transaction;
+unique `(work_order_id,cabinet_id)` / `(work_order_id,node_id)` trên log có filter cả hai NOT NULL.
+Return/recomplete giữ log đầu; verify/cancel mới release. Xoá node kiểm target chưa release ở cả hai đường dưới khoá node;
+identity sống lâu hơn active node. Migration mới `AddMaintenanceWorkOrders`, Down từ chối data/audit B trước mọi DROP, giữ C.
 
 ## ERD
 
@@ -182,9 +197,18 @@ erDiagram
         jsonb settings "ISO, shutter, fps, EIS/HDR tắt..."
     }
     work_order {
-        text work_order_id PK "SỬA: task_kind + survey"
+        text work_order_id PK "SỬA: task_kind + maintenance"
         text task_kind
         bigint capture_profile_id FK "survey"
+    }
+    work_order_asset_target {
+        text work_order_id PK,FK "Run B: maintenance only"
+        int position PK "0-based request order"
+        text commune_id FK
+        text asset_kind "cabinet | iot_node"
+        text cabinet_id FK "nullable XOR node_id"
+        text node_id FK "nullable, retained identity"
+        timestamptz released_at "nullable; verify/cancel only"
     }
     work_order_segment {
         text work_order_id PK "MỚI (Q6)"
@@ -362,7 +386,7 @@ erDiagram
     electrical_cabinet |o--o{ asset_maintenance : "XOR node / pole, Restrict"
     iot_node_identity |o--o{ asset_maintenance : "lịch sử thiết bị, Restrict"
     pole |o--o{ asset_maintenance : "C3: lịch sử cột, Restrict"
-    work_order |o--o{ asset_maintenance : "optional, cùng xã, C chưa ghi"
+    work_order |o--o{ asset_maintenance : "B: first done, một WO x target"
     road_segment |o--o{ pole : "chưa phân tuyến khi null"
     feeder ||--o{ pole : ""
     pole ||--o{ fixture : ""
@@ -370,6 +394,9 @@ erDiagram
     iot_node ||--o{ feeder_control : ""
     feeder ||--o| feeder_control : ""
     capture_profile ||--o{ work_order : ""
+    work_order ||--o{ work_order_asset_target : "maintenance, cùng xã Restrict"
+    electrical_cabinet |o--o{ work_order_asset_target : "XOR node, Restrict"
+    iot_node_identity |o--o{ work_order_asset_target : "DB-only FK, Restrict"
     work_order ||--o{ work_order_segment : ""
     road_segment ||--o{ work_order_segment : ""
     work_order ||--o{ survey_sweep : "khảo sát lại"

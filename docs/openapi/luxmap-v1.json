@@ -20277,6 +20277,80 @@
         "x-luxmap-client": "shared"
       }
     },
+    "/api/v1/work-orders/{id}/assets": {
+      "get": {
+        "tags": [
+          "WorkOrders"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/PageQuery"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrderAssetItemPagedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrderAssetItemPagedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrderAssetItemPagedResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:read_work_orders",
+        "x-luxmap-roles": [
+          "superior",
+          "manager",
+          "field_engineer",
+          "system_admin"
+        ],
+        "x-luxmap-client": "shared"
+      }
+    },
     "/api/v1/work-orders/{id}/assignee": {
       "put": {
         "tags": [
@@ -21177,6 +21251,12 @@
           },
           "task_kind": {
             "$ref": "#/components/schemas/TaskKind"
+          },
+          "asset_targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceTarget"
+            }
           },
           "segment_id": {
             "type": "string",
@@ -23412,7 +23492,8 @@
         "properties": {
           "report_note": {
             "minLength": 10,
-            "type": "string"
+            "type": "string",
+            "description": "Trimmed report, at least 10 characters. Maintenance: at most 2000; first completion copies it into every target's immutable visit log. Return/recompletion changes only the work-order report."
           },
           "materials_used": {
             "type": "string",
@@ -23423,7 +23504,7 @@
             "items": {
               "$ref": "#/components/schemas/FaultOutcomeRequest"
             },
-            "description": "Required exactly once per linked fault for inspection; forbidden for repair or segment-only inspection."
+            "description": "Required exactly once per linked fault for inspection; forbidden for maintenance, repair, survey, GPS or segment-only inspection."
           },
           "pole_locations": {
             "minItems": 1,
@@ -24095,6 +24176,15 @@
             },
             "nullable": true
           },
+          "asset_targets": {
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceTarget"
+            },
+            "description": "Maintenance only: 1..200 distinct cabinet/node targets in one commune, in request order. Poles/fixtures forbidden; cannot accompany commune_id, fault_ids, segment_id, segment_ids or pole_ids, even null. Immutable after create."
+          },
           "assigned_to": {
             "type": "string",
             "nullable": true
@@ -24121,11 +24211,11 @@
           },
           "commune_id": {
             "type": "string",
-            "description": "Survey only (required): the anchor commune. Rejected for inspection and repair, whose commune comes from the faults or segment."
+            "description": "Survey only (required): the anchor commune. Rejected for all other kinds, whose commune comes from their faults, segment or maintenance assets."
           }
         },
         "additionalProperties": false,
-        "description": "WO-5 (provisional): repair requires fault_ids; inspection requires fault_ids OR segment_id; survey (BE-15, provisional) requires commune_id and an ordered segment_ids; pole_gps_update (WO-POLE-GPS PG-2, provisional) requires segment_id and 1..200 pole_ids on it. Server-owned fields are rejected."
+        "description": "WO-5 (provisional): repair requires fault_ids; inspection requires fault_ids OR segment_id; survey (BE-15, provisional) requires commune_id and an ordered segment_ids; pole_gps_update (WO-POLE-GPS PG-2, provisional) requires segment_id and 1..200 pole_ids on it; maintenance (AM-B, provisional) requires asset_targets only. Server-owned fields are rejected."
       },
       "CurrentUserResponse": {
         "type": "object",
@@ -27128,6 +27218,26 @@
           "overdue"
         ],
         "type": "string"
+      },
+      "MaintenanceTarget": {
+        "required": [
+          "asset_kind",
+          "asset_id"
+        ],
+        "type": "object",
+        "properties": {
+          "asset_kind": {
+            "enum": [
+              "cabinet",
+              "iot_node"
+            ],
+            "type": "string"
+          },
+          "asset_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "MapBounds": {
         "type": "object",
@@ -30818,6 +30928,12 @@
             "items": {
               "$ref": "#/components/schemas/WorkOrderDetail"
             }
+          },
+          "maintenance_assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderAssetItem"
+            }
           }
         },
         "additionalProperties": false
@@ -31105,7 +31221,8 @@
           "inspection",
           "repair",
           "survey",
-          "pole_gps_update"
+          "pole_gps_update",
+          "maintenance"
         ],
         "type": "string"
       },
@@ -31971,6 +32088,106 @@
         },
         "additionalProperties": false
       },
+      "WorkOrderAssetItem": {
+        "required": [
+          "asset_id",
+          "commune_id"
+        ],
+        "type": "object",
+        "properties": {
+          "asset_kind": {
+            "enum": [
+              "cabinet",
+              "iot_node"
+            ],
+            "type": "string"
+          },
+          "asset_id": {
+            "type": "string"
+          },
+          "commune_id": {
+            "type": "string"
+          },
+          "data_source": {
+            "$ref": "#/components/schemas/DataSource"
+          },
+          "cabinet_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "cabinet_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "location": {
+            "$ref": "#/components/schemas/AssetLocation"
+          },
+          "install_date": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "last_maintained_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "next_maintenance_due": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_status": {
+            "$ref": "#/components/schemas/MaintenanceStatus"
+          },
+          "deleted_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "work_order_id": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkOrderAssetItemPagedResult": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderAssetItem"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "WorkOrderAssignee": {
         "type": "object",
         "properties": {
@@ -32056,6 +32273,12 @@
           },
           "task_kind": {
             "$ref": "#/components/schemas/TaskKind"
+          },
+          "asset_targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceTarget"
+            }
           },
           "segment_id": {
             "type": "string",
@@ -32173,6 +32396,12 @@
             "nullable": true
           },
           "segment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maintenance_ids": {
             "type": "array",
             "items": {
               "type": "string"
@@ -32336,6 +32565,12 @@
           },
           "task_kind": {
             "$ref": "#/components/schemas/TaskKind"
+          },
+          "asset_targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceTarget"
+            }
           },
           "segment_id": {
             "type": "string",

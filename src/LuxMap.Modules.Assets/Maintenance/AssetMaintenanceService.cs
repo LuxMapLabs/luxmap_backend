@@ -18,7 +18,7 @@ using Npgsql;
 
 namespace LuxMap.Modules.Assets.Maintenance;
 
-public sealed class AssetMaintenanceService(LuxMapDbContext db, IMaintenanceNodeLookup nodes,
+public sealed partial class AssetMaintenanceService(LuxMapDbContext db, IMaintenanceNodeLookup nodes,
     ICurrentActorAccessor actor, ICommuneScopeAccessor scope, IAuditTrail audit, TimeProvider clock, WarrantyOptions calendar)
 {
     private static LuxMapException Missing() => new(ErrorCodes.AssetNotFound, HttpStatusCode.NotFound,

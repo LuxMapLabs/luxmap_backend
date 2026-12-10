@@ -25,6 +25,7 @@ public sealed class WorkOrdersModule : ILuxMapModule
         services.AddScoped<IFaultInspectionLookup>(provider => provider.GetRequiredService<WorkOrderFaultEligibility>());
         services.AddScoped<SchedulingSuggestionService>();
         services.AddScoped<WorkOrderService>();
+        services.AddScoped<LuxMap.Modules.Assets.Maintenance.IActiveAssetMaintenanceLookup, ActiveAssetMaintenanceLookup>();
         services.AddScoped<SurveyRecurringService>();
         services.AddScoped<WorkOrderPoleService>();
         services.AddScoped<LuxMap.Modules.Assets.IPoleMaintenanceLookup, PoleMaintenanceLookup>();

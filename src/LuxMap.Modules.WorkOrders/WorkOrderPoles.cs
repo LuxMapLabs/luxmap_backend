@@ -108,11 +108,11 @@ public sealed class WorkOrderPoleService(LuxMapDbContext db)
     internal IQueryable<WorkOrderPoleCoverage> CoveredPoles(IQueryable<WorkOrder> orders) =>
         from p in db.Set<Pole>()
         from w in orders
-        where (p.SegmentId != null && (w.TaskKind != TaskKind.PoleGpsUpdate && w.SegmentId == p.SegmentId
+        where w.TaskKind != TaskKind.Maintenance && ((p.SegmentId != null && ((w.TaskKind == TaskKind.Inspection || w.TaskKind == TaskKind.Repair) && w.SegmentId == p.SegmentId
                 || db.Set<WorkOrderSegment>().Any(s => s.WorkOrderId == w.WorkOrderId && s.SegmentId == p.SegmentId)))
             || db.Set<WorkOrderPoleTarget>().Any(t => t.WorkOrderId == w.WorkOrderId && t.PoleId == p.PoleId)
             || (from link in db.Set<WorkOrderFault>() join fault in db.Set<Fault>() on link.FaultId equals fault.FaultId
-                where link.WorkOrderId == w.WorkOrderId && fault.PoleId == p.PoleId select link).Any()
+                where link.WorkOrderId == w.WorkOrderId && fault.PoleId == p.PoleId select link).Any())
         select new WorkOrderPoleCoverage { Pole = p, Order = w };
 
     public async Task<PagedResult<WorkOrderPole>> PolesAsync(string id, PageRequest page, CancellationToken ct)

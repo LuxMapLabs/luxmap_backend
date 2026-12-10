@@ -7,6 +7,7 @@ namespace LuxMap.Modules.Assets.Maintenance;
 /// <summary>Scalar active-node metadata on the caller's context, so the combined due query stays in SQL.</summary>
 public interface IMaintenanceNodeLookup
 {
+    IQueryable<MaintenanceNodeIdentity> Identities(LuxMapDbContext db);
     IQueryable<MaintenanceAssetRow> Query(LuxMapDbContext db);
     /// <summary>Scope check, shared device row lock, then fresh metadata. Caller owns the transaction.</summary>
     Task<MaintenanceAssetRow> LockAsync(LuxMapDbContext db, string nodeId, CancellationToken ct);

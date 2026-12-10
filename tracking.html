@@ -72,7 +72,28 @@
     Api 2338 pass, chỉ còn 2 lỗi có sẵn trên dev (mã cột cố định khi chạy chung) + ffmpeg VFR local.
     Phá thử: bỏ log → đỏ; log luôn thắng → đỏ; hoà cho log → đỏ; bỏ chốt Down → đỏ. OpenAPI sinh lại, lint hợp lệ.</p>
     <p><strong>Còn lại:</strong> WP5 / WP6 xác nhận (lưu ý <code>last_maintained_at</code> của cột đổi nghĩa, AM-C9);
-    Run B (task_kind <code>maintenance</code>, đồng bộ offline); cột Excel cho trường mới. Chưa push.</p>
+    Run B đã code trong card kế tiếp, chờ owner kiểm Docker/PostGIS; cột Excel cho trường mới. Chưa push.</p>
+  </div>
+
+  <div class="card" id="asset-maintenance-b">
+    <strong>ASSET-MAINTENANCE · Phase 2 Run B (B1 + B2) · đã kiểm 10/12/2026</strong>
+    <p><span class="tag t-doing">Đã test trên PostGIS · chờ WP5/WP6 xác nhận task_kind thứ năm · chưa push</span>
+    <strong>BREAKING:</strong> task_kind thứ năm <code>maintenance</code>; chỉ tủ và IoT node theo addendum cuối.
+    Ordered link/active uniqueness, create/batch/lifecycle, một log mỗi WO×target ở done đầu cùng save/audit/transaction,
+    giữ log khi return/recomplete; optional observation; guard hai đường xoá node; list/detail/agenda/assets, notice và stats;
+    default sync bundle đủ assets, push start/complete/replay. Không đổi categories suggestions, không sửa fixture.</p>
+    <p><strong>Files:</strong> WorkOrders, Assets maintenance/port/config, IOT deletion/node lookup, Sync bundle, Statistics,
+    migration mới <code>20261209153950_AddMaintenanceWorkOrders</code> + snapshot, OpenAPI filter/generator, copy PLAN,
+    API/schema/concurrency/offline tests, drift AM-B1…10, API notes, state machines, ERD và traps.</p>
+    <p><strong>Kiểm tra (owner, 10/12/2026):</strong> build 0 lỗi; full <code>dotnet test LuxMap.slnx</code> trên PostGIS thật:
+    Api 2374 pass / 2 fail / 7 skip, Storage 89 pass / 1 fail, Shared 456, Persistence 47, IotBridge 23. 3 lỗi đều có sẵn từ trước
+    (2 <code>WorkOrderTests</code> trùng ID cột khi chạy cả bộ, 1 ffmpeg 9.1), không liên quan phần B. OpenAPI đã export → generator → Redocly lint hợp lệ.
+    Phá thử 4/4 đỏ rồi khôi phục: bỏ cả hai lớp chặn đích không phải tủ/node, tắt chốt xoá node đang có phiếu, ghi log mọi lần done,
+    bỏ chốt <code>Down()</code>. Migration Up/Down đã đọc, không Drop/Alter ngoài yêu cầu.</p>
+    <p><strong>Còn lại:</strong> owner chạy PostGIS tests/break-tests và OpenAPI export/generator/lint, HTTP/client acceptance WP5/WP6.
+    Consumer phải hiểu enum mới và cache maintenance_assets. Không stage/commit/push trong lượt này (yêu cầu người dùng).
+    Commit dự kiến B1 <code>feat(work-orders): add maintenance asset targets and lifecycle</code>,
+    B2 <code>feat(sync): pack and replay asset maintenance work</code>; chưa thực hiện.</p>
   </div>
 
   <div class="card" id="pole-last-maintenance">

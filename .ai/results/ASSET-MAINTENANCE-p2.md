@@ -228,9 +228,178 @@ Break-tests (each restored with `cp`, then 45/45 pass again):
 - 📌 **Remaining assumptions:** no unsigned D-item was selected. C uses the signed recommendations. Runtime acceptance and consumer
   rollout remain unproven; the optional WO FK is documented as migration-only to satisfy this run's stricter source scope.
 
-## Run B
+## Run B — B1 + B2 (audit completed 10/12/2026)
 
-Not performed or authorized in this run. Append its evidence here only after its own execution.
+Resumed the usage-limited, uncommitted Run B on `feat/ASSET-MAINTENANCE`, HEAD `9a25827`.
+Read AGENTS.md (still a symlink), sources/task/commands, Phase 1 §§3.3/5/5.1/5.2 and signed decisions,
+this handoff, applicable regional traps, current source and the complete tracked/untracked Run B diff.
+Mỹ's final addendum is decisive: **cabinet/node only**. No poles/fixtures, engineer-created orders,
+automatic maintenance scheduler, new suggestion category or new capability. API additions remain SELF-SIGNED pending FW.
+
+**No test execution, Docker, database apply, staging, commit, push or git-history mutation.**
+The earlier C/C3 owner outputs below are historical evidence and are not Run B test results.
+
+### Checklist audit — implemented in the working tree
+
+| Requirement | Implementation and coverage |
+|---|---|
+| D-4 A, creation/validation | Manager-only existing create/batch endpoints; explicit maintenance branch; 1..200 distinct ordered cabinet/node targets, typed strict item shape, reject poles/fixtures and wrong IDs, forbidden commune/fault/segment/pole/server-owned keys including null, active visible targets, same commune and existing eligible assignee/date/title rules. PATCH targets/kind immutable; batch union locks and indexed all-or-nothing errors. `WorkOrderMaintenance.cs`, Requests/Service and API/concurrency tests. |
+| D-5, inventory boundaries | Existing C register/editor routes retained. B's scalar target reads/default bundle include current cabinet/node maintenance metadata; map pole/segment payloads and fixture dates retain their meanings. |
+| D-6, lifecycle/case | Standalone case, empty fault/pole/segment targets, no incoming/outgoing follow-up. Existing assign/reassign/unassign, cancellation request/reset, start/complete/return/verify/cancel flow. Maintenance Act scopes WO before locking, reloads and rechecks assignee/status after lock. |
+| D-7 A, same save | First done stages one immutable visit per target, then WO, one WorkOrder/Completed audit containing every log snapshot, notices and any sync receipt in the same SaveChanges/transaction. Performer is assigned engineer; time equals effective normalized completion; source/commune copied per locked asset. Return/recomplete retain original IDs/time/source/note/performer. No logs at start or verify; fresh visit needs a new WO. Assets staging performs no save/audit of its own. |
+| D-8, uniqueness | Ordered `work_order_asset_target` typed XOR, Restrict same-commune FKs, scope/audit markers, full commune index, per-order target uniques and per-asset unreleased uniques. Done/return retain reservations; verify/cancel release. Separate log unique indexes enforce one WO×cabinet/node visit. Named unique conflicts roll back before returning 409; sync receipt uniqueness stays owned by Sync. |
+| D-9, evidence/exclusions | Optional WO-level observation through existing image pipeline/replay; before/after/pole_id rejected. No required image, pole photo/video target, PDF, sweep/lux publication, fixture edit, fault/status publication or feeder-repair effects. |
+| D-10, node lifecycle | Both inventory DeleteAsync and Bridge DetachNodeAsync(deleteNode:true) invoke the Assets port implemented by WorkOrders after the shared node lock, before source/MQTT/history side effects. Unreleased targets block deletion even at done/return. New targets/logs require active nodes; closed targets/logs retain identity after deletion. Reader keeps id/commune/deleted_at/last time without fabricating current source/location/register data. |
+| Reads/notifications | List/detail/agenda expose ordered asset_targets; detail adds first-done maintenance_ids; paged GET /work-orders/{id}/assets scopes the parent first, other kinds return empty, maintenance /poles empty. Agenda uses first asset location or null and no fictitious road. Existing notice types/recipients label maintenance bảo trì. |
+| Statistics/D-13 | Explicit fifth-kind rank for JSON/CSV; commune/all counts include maintenance, segment-filtered counts exclude asset-only work; repair timeliness remains repair-only. Shared dispatch/recurrence load counts maintenance; preview still rejects it and five suggestion categories are unchanged. |
+| Sync bundle | Default snapshot includes caller assigned/in_progress maintenance even with zero segments, plus **all** ordered maintenance_assets without page truncation. Same context/REPEATABLE READ snapshot as existing parts. Named segment bundles remain segment-only. Done/reassigned/cancelled/foreign work disappears; return reappears. |
+| Sync push | Existing start/complete call the same Act as HTTP, with per-op capability and atomic UUID/type/entity receipt. Replay/twin batches cannot add visits; failure blocks later steps on that WO only. No create/manual-history op or engineer create capability. Binary observation upload remains between synced start and completion. |
+| Every TaskKind site | Grepped source excluding historical migrations/bin/obj. Enum/mapping, create/target branches, FollowUpKinds, evidence kinds, notice switch, statistics rank, agenda and pole coverage account for maintenance. Survey ingest/recurrence/photo-copy, repair lookups/timeliness/feeder repair, GPS attachment, scheduling and dispatch paths retain their explicit kind restrictions. |
+| Publication/docs/copy | Typed narrow cabinet/node OpenAPI target schema, fifth TaskKind, target route, PATCH/completion constraints; generator summaries cover assets/agenda/poles/lifecycle/batch/sync/stats/delete paths. AM-B1…10, README/API notes, ERD, regional traps, state machines and tracking updated. Copy PLAN targets follow WO/assets/retained identity with selected-parent closure; test written. No generated JSON/Contract edit. |
+
+Most runtime work was already present in the interrupted run. This continuation completed the audit, added missing lifecycle,
+closed-node-deletion, detached/foreign target-reader and independent audit-only Down coverage; corrected stale offline-shape
+and three-kind documentation; clarified OpenAPI completion/agenda/poles descriptions and removed unused new test imports.
+No unrelated production refactor, dependency/configuration change, or old migration edit was needed.
+
+### Migration review
+
+Read both methods of **20261209153950_AddMaintenanceWorkOrders** and its Designer/snapshot diff.
+Up adds the target table, requested indexes, raw retained-node same-commune Restrict FK, maintenance invariants and fifth-kind
+CHECK replacement. The requested CHECK replacement is the only drop in Up: **no unrequested DropIndex/DropColumn/AlterColumn
+or physical xmin**. All existing C/C3 columns, history triggers/FKs and indexes are preserved.
+Down first refuses maintenance WO/target or nested before/after maintenance audit data, then removes only B objects and
+restores the four-kind CHECK. It never rewrites history to force rollback. The added migration test independently exercises
+the audit-only guard for both before_state and after_state, as well as ordinary data refusal. Not applied here.
+
+### Tests written/compiled, NOT RUN
+
+- `WorkOrderMaintenanceTests.cs`: creation/shape/roles/scope, ordered paging, first done and one audit/source per target,
+  return/recomplete, reservations/release, optional observation, both node delete guards, retained identity,
+  cross-commune conflict, cancellation/reschedule/reassignment and execution/review role rules, deletion after cancellation.
+- `WorkOrderMaintenanceConcurrencyTests.cs`: reverse-order creates/batches, explicit shared asset locks with FOR NO KEY UPDATE,
+  stale assignee recheck, deletion/source races, concurrent completions, refused shared save rolling back order/log/audit/notice/receipt.
+- `WorkOrderMaintenanceReadTests.cs`: list/agenda target metadata/location including detached first target, foreign parent and
+  nonmaintenance reader behavior, JSON/CSV stats, unchanged suggestions, shared load and default bundle > ordinary page size.
+- `WorkOrderMaintenanceSyncTests.cs`: maintenance-only/named/reassigned/done/returned bundles, concurrent replay and wrong op key,
+  capability rejection per operation, dependent failure isolation, refusal of offline creation.
+- `MaintenanceWorkOrderMigrationTests.cs`: isolated C preservation/up/down/reapply, model/catalog/CHECK/FK/index/unique probes,
+  target/log uniqueness and lossy rollback refusal including before/after audit-only guards.
+- Updated OpenApiSpecTests, latest C catalog expectations, direct service constructor and FK-safe WorkOrderTests teardown;
+  copy-plan test covers retained identity and selected-parent closure.
+
+No passing test count is claimed. Even Python unit tests were not run. Owner must execute all integration, regression and
+independent break-tests on disposable PostGIS hosts; no live database or client behavior was verified here.
+
+### Real terminal evidence — this continuation
+
+```text
+$ git branch --show-current
+feat/ASSET-MAINTENANCE
+$ git rev-parse --short HEAD
+9a25827
+$ ls -l AGENTS.md
+lrwxr-xr-x@ 1 nhm809  staff  9 Dec  9 19:01 AGENTS.md -> CLAUDE.md
+```
+
+The initial incremental solution build returned exit 0, 0 warnings/errors (1.84 s). After adding the new test coverage,
+the full affected test assembly recompiled and exposed an existing warning in unchanged HEAD source:
+
+```text
+$ dotnet build --disable-build-servers --no-restore -m:1 -p:UseSharedCompilation=false
+.../tests/LuxMap.Api.Tests/CabinetMultiNodeMigrationTests.cs(41,47): warning EF1002
+Build succeeded.
+    1 Warning(s)
+    0 Error(s)
+Time Elapsed 00:00:08.83
+```
+
+`git show HEAD:tests/LuxMap.Api.Tests/CabinetMultiNodeMigrationTests.cs` confirms the warned registry-owned interpolated
+SqlQueryRaw statement predates this diff; it was not changed as part of B.
+Final rebuild after unused-import cleanup also exited 0: 1 existing warning, 0 errors, 00:00:08.19
+(`/private/tmp/asset-maintenance-b-final-build.log`). No tests were invoked by either build.
+
+A temporary console probe under `/private/tmp/asset-maintenance-query`, referencing the built application and actual module
+catalog/persistence/node adapter, generated SQL and schemas without opening its unused localhost:1 connection.
+It rendered the production due query, parent/target join, retained identity lookup, production CoveredPoles query, B Up/Down
+SQL, model/snapshot comparison and production Swagger schema filters. This is a manual metadata/translation check, **not a test run**.
+
+```text
+$ dotnet /private/tmp/asset-maintenance-query/bin/Debug/net10.0/query.dll
+[exit 0; SQL/schema output redirected to /private/tmp/asset-maintenance-b-probe.log]
+Pending model changes: False
+Migration: 20261209153950_AddMaintenanceWorkOrders
+Up includes node-target FK and both log uniqueness indexes: True
+Down guard precedes DROP TABLE: True
+Up has unrequested drops/alters or xmin: False
+Enum TaskKind: inspection,repair,survey,pole_gps_update,maintenance
+Schema MaintenanceTarget: asset_kind,asset_id
+MaintenanceTarget allowed enum: cabinet,iot_node
+Schema PatchWorkOrderRequest: title,due_date,scheduled_date,materials_note
+Schema SyncBundle: generated_at,segment_ids,segments,poles,open_faults,work_orders,maintenance_assets
+```
+
+SQL also contains scoped parent/target predicates, numeric-width-safe WO ordering then target position, retained-identity-only
+projection, and an explicit maintenance exclusion in production pole coverage. Up/Down scripts are at
+`/private/tmp/asset-maintenance-b-{up,down}.sql`; neither was applied. Schema filtering verified the new WorkOrderAssetItem
+scalar fields and detail's asset_targets/maintenance_ids; it does not prove route export or consumer generation.
+
+```text
+$ Swagger__Enabled=true Cors__AllowedOrigins__0=https://localhost:3000 dotnet swagger tofile --output /private/tmp/asset-maintenance-b-openapi.json src/LuxMap.Api/bin/Debug/net10.0/LuxMap.Api.dll v1
+[no output; stalled, interrupted with Ctrl-C; exit 130, not success]
+$ python3 -m py_compile scripts/copy_dev_to_supabase.py scripts/tests/test_asset_maintenance_copy_plan.py docs/openapi/tools/gen_consolidated_spec.py
+[no output; exit 0]
+$ git diff --check
+[no output; exit 0]
+$ git diff --cached --stat
+[no output]
+$ git diff --name-only -- docs/api-contract-v1.1.md docs/openapi/luxmap-v1.json docs/openapi/luxmap-v1.5.json
+[no output]
+```
+
+### Owner verification / open questions
+
+1. Run the compiled maintenance/WorkOrder/OpenAPI/migration/sync/stats tests plus copy-plan tests, then required full suites
+   with Docker/PostGIS. Run independent guard break-tests (each unique/FK/scope/audit/staging/delete path, lock/recheck,
+   bundle inclusion/replay) and restore with cp/touch/rebuild. Tests must use isolated test hosts, never luxmap_dev.
+2. Export actual raw OpenAPI, generate the consolidated spec and lint; review all semantic changes and WP5/WP6 enum/cache/types.
+   The CLI stall here means no full export/lint success is claimed; production schema-filter generation alone passed.
+3. Exercise actual Manager create/assign → offline engineer start/optional observation/complete → Manager return/recomplete/verify,
+   verify replacement bundle cleanup and both node deletion paths. Review migration apply/down/reapply and SQL performance.
+4. Review and stage/commit only when the owner chooses. No staging, commit or push was performed here.
+
+- ✅ **Verified:** solution and test-source compilation, production SQL/schema rendering, no pending model changes,
+  B Up/Down source/script review, Python syntax, whitespace and empty index/generated-spec diff.
+- ⚠️ **Could not verify:** tests/break-tests, live HTTP/DB/catalog/concurrency/rollback behavior, query performance,
+  full OpenAPI export/generator/lint, Web/Android acceptance. Build has one pre-existing EF1002 warning.
+- 📌 **Open questions:** none about the signed Run B requirements; remaining work is owner runtime verification and consumer rollout.
+
+
+### Run B — owner verification (10/12/2026)
+
+Codex wrote tests but could not run them (no Docker). Owner run on the worktree, HEAD `9a25827` plus the uncommitted Run B diff:
+
+```
+dotnet test LuxMap.slnx --disable-build-servers
+  IotBridge   Passed 23     Shared Passed 456     Persistence Passed 47
+  Storage     Failed 1, Passed 89   (ffmpeg VFR, local ffmpeg 9.1 — pre-existing)
+  Api         Failed 2, Passed 2374, Skipped 7, Total 2383
+              (the same 2 WorkOrderTests as on plain dev 7098a40: reserved POLE IDs taken in a full local run; pass alone)
+```
+
+Migration `AddMaintenanceWorkOrders` Up()/Down() read: only drop is the widened `ck_work_order_task_kind`; `Down()` refuses while maintenance orders, targets or audits exist.
+OpenAPI exported → `gen_consolidated_spec.py` → Redocly lint valid.
+
+Break-tests (restored with `cp`, files compared):
+
+| Broken | Red |
+|---|---|
+| Both layers rejecting non-cabinet/node targets (kind check + `CAB-`/`NODE-` prefix check) removed | `WorkOrderTests.Maintenance_shape_validation_rejects_nonassets_duplicates_foreign_targets_and_immutable_edits` |
+| `RequireNodeDeletableAsync` never blocks | `WorkOrderTests.Maintenance_node_delete_guards_both_routes_until_verify_then_retains_target_identity` |
+| Logs written on every done, not first only | `WorkOrderTests.Maintenance_first_done_writes_every_target_in_one_audit_and_recompletion_preserves_…` |
+| `Down()` guard turned into a NOTICE | `MaintenanceWorkOrderMigrationTests.Maintenance_schema_preserves_C_enforces_typed_scope_and_uniques_and_refuses_…` |
+
+Note: removing only the kind check left the shape test green because the id-prefix check rejects `POLE-…` independently; the two layers are redundant by design.
 
 ## Run C3 — poles in maintenance history (09/12/2026)
 

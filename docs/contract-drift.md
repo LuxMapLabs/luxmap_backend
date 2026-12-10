@@ -1,5 +1,29 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## ASSET-MAINTENANCE B — phiếu bảo trì tủ và node (09/12/2026)
+
+**Mỹ ký D-1…D-13 và addendum cuối “Chỉ tủ và node”; API SELF-SIGNED, nền tạm tới FW.**
+**BREAKING:** `task_kind` thêm giá trị **thứ năm `maintenance`** bên cạnh `inspection|repair|survey|pole_gps_update`.
+Đây là thay đổi enum công bố trong OpenAPI; WP5/WP6 phải cập nhật enum/nhánh xử lý/cache trước khi dùng phiếu bảo trì.
+Không tăng version hay sửa Contract trong lượt này. Im lặng với thay đổi API vẫn là ESCALATE.
+
+| Mã | Quyết định đã ký, áp dụng cho B |
+|---|---|
+| AM-B1 | `POST /work-orders` và `/batch` nhận maintenance: 1..200 cặp `asset_targets[{asset_kind,asset_id}]` tủ/node không trùng, giữ thứ tự. Cấm cột/bóng (400), kể cả gửi ID cột/bóng với kind tủ/node. Suy một xã từ tài sản; thiếu/ngoài scope/đã xoá→404, thấy được nhưng khác xã→409 `CROSS_COMMUNE_REFERENCE`. Cấm commune/fault/segment/pole fields kể cả null, ID/status/cluster/priority do server sở hữu. PATCH không sửa targets/kind. Batch nguyên tử, lỗi có `details.index`. |
+| AM-B2 | Giữ capability: Manager tạo/assign online, Field Engineer được giao start/complete offline (D-4 A). Lifecycle chung, standalone `case_id=self`, không cha/gốc/follow-up; không tác động fault, pole status, fixture, feeder repair hay lệnh điện. Không thêm capability/op_type/job/category gợi ý. |
+| AM-B3 | D-7 A: done **đầu tiên** tạo đúng một `asset_maintenance` mỗi WO×target, `client_op_id=null`, `work_order_id` do server gắn. Giờ thực hiện = completed_at chuẩn hoá, performer = actor kỹ sư, note = report trim 10..2000. Source/xã từ từng tài sản hiện tại dưới khoá, node chỉ calibration_rig/simulated. Phiếu, N log, **một** audit WorkOrder/Completed chứa snapshot N log, notification và sync receipt (nếu có) trong cùng SaveChanges/transaction. Không N audit riêng cho N log. |
+| AM-B4 | Return giữ log đầu, giữ reservation; recomplete chỉ sửa báo cáo/completed_at của WO, không sửa/thêm log. Thăm lại thật = WO mới. Verify/cancel nhả targets, không xoá log. Hai partial unique log indexes là chốt một WO×tủ/node. |
+| AM-B5 | D-8: một WO maintenance chưa release cho mỗi tài sản; tủ và node gắn trên tủ là hai tài sản riêng. `work_order_asset_target` có typed XOR, thứ tự và release, FKs Restrict cùng xã, index xã đầy đủ và partial uniques cabinet/node chưa release. Conflict→409 `ASSET_ALREADY_IN_MAINTENANCE`; done vẫn giữ reservation. |
+| AM-B6 | D-9: ảnh evidence observation **tuỳ chọn cấp WO**, cấm before/after/pole_id. Không bắt ảnh sau, không publish ảnh/trạng thái cột, không PDF attachment bảo trì. JPEG/retry/scope/assignee/in_progress giữ luật evidence hiện có. |
+| AM-B7 | D-10: target/log mới cần active node. Cả DELETE inventory và DELETE `/iot/nodes/{nodeId}` kiểm chưa release dưới cùng khoá node **trước** thu hồi MQTT/nguồn/ghi lịch sử. Bị giữ→409 `ASSET_IN_USE`. Đóng phiếu cho phép xoá node active theo luật cũ; target/log giữ FK tới retained identity. Read target node đã xoá giữ id/xã/deleted_at và last visit; metadata hiện tại không còn (source/location/register/cabinet null), không bịa toạ độ/nguồn. |
+| AM-B8 | List/detail/agenda thêm `asset_targets` theo request order (`[]` loại khác); detail thêm `maintenance_ids` theo target order, giữ lần done đầu. GET `/work-orders/{id}/assets` ReadWorkOrders, paged theo position, kiểm parent commune+assignee trước; loại khác rỗng, maintenance `/poles` rỗng. Agenda maintenance nhóm xã, location mục tiêu đầu hoặc null. Notification gọi đúng “bảo trì”; status stats JSON/CSV có nhóm maintenance sau GPS, chỉ xuất nhóm có dữ liệu; repair timeliness không đổi. Maintenance vẫn tính tải kỹ sư của dispatch/recurrence; preview không nhận maintenance, năm category suggestions không đổi. |
+| AM-B9 | Default sync bundle chứa maintenance assigned/in_progress của caller và đủ `maintenance_assets[]` (scalar GET assets + work_order_id/position), cùng REPEATABLE READ snapshot, không credentials. Maintenance-only bundle có segment_ids rỗng. Named segment bundle giữ phạm vi cũ, maintenance_assets rỗng. Snapshot thay cache: done/đổi người/xã/cancel biến mất, return xuất hiện lại. Push tái dùng start/complete, kiểm capability mỗi op + UUID replay nguyên tử; không create WO/manual-history op. Ảnh vẫn upload ngoài JSON giữa start và complete. |
+| AM-B10 | Migration mới `20261209153950_AddMaintenanceWorkOrders`; node-target FK DB-only `fk_wo_asset_target_node_same_commune` tới identity, không thêm project ref ngược. Giữ FK history→WO của C. Down từ chối khi còn WO bảo trì/target/audit có kind maintenance, trước mọi DROP; không relabel/xoá lịch sử để rollback. Copy PLAN thêm target sau WO/assets/identity, giữ closure qua identity. App rollback giữ schema và phải hiểu fifth kind khi đã có dữ liệu. |
+
+[Đặc tả và rollout WP5/WP6](asset-maintenance.md#maintenance-work-orders--run-b).
+AM-B1 supersedes dòng ghi chú “Run B có thể nhắm cột” trong AM-C10/addendum cũ; **Run B không nhận cột/bóng**.
+Chưa xác nhận consumer rollout; bằng chứng build và giới hạn test ở tracking/result, không coi SELF-SIGNED là Contract đã hợp nhất.
+
 ## ASSET-MAINTENANCE — sổ tài sản và lịch sử bảo trì C (09/12/2026)
 
 **Mỹ duyệt toàn bộ đề xuất Phase 1 ngày 09/12/2026; bề mặt API SELF-SIGNED, nền tạm tới FW.**
@@ -17,7 +41,7 @@ Không tăng version Contract trong lượt này; im lặng với thay đổi AP
 | AM-C7 | Migration `AddAssetRegisterAndMaintenanceHistory`; rollback từ chối nếu còn trường đăng ký mới có giá trị, log hoặc audit bảo trì. Rollback app giữ schema cộng thêm. Copy PLAN giữ lịch sử node đã xoá qua identity; bỏ dòng có performer/cha không thuộc tập được chép, không đổi attribution. Không job tự tạo phiếu hay import/export Excel. C3 mở rộng pole-last-maintenance theo AM-C9. |
 | AM-C8 | **C3 — Mỹ ký addendum “Cách A” 09/12/2026.** Manual POST/history nhận `asset_kind=pole`; `asset_maintenance` thêm nullable `pole_id`, typed XOR tủ/node/cột, FK `(pole_id, commune_id)` → pole Restrict chỉ ở DB, dùng lại `ak_pole_photo_target` (không biến xã của cột thành key EF), index dẫn đầu xã và giữ index xã đầy đủ. Copy source từ cột dưới khoá, giữ các luật Manager, audit, bất biến, idempotency. Migration mới `20261209143231_AddPoleAssetMaintenance`; không sửa migration C1. Down từ chối nếu còn dòng/tham chiếu cột, giữ nguyên log tủ/node khi được rollback. |
 | AM-C9 | **Thay nghĩa `last_maintained_at` của PR #348 / PLM:** ở chi tiết map, danh sách/chi tiết inventory cột, lấy thời điểm muộn hơn giữa repair hợp lệ theo `IPoleMaintenanceLookup` và `MAX(performed_at)` lịch sử cột. Thêm `last_maintenance_source=repair|maintenance|null`; `last_maintenance_work_order_id` chỉ có khi repair thắng. Hoà thời điểm giữ repair; không nguồn thì cả ba null. Giữ nguyên phạm vi xã và bộ lọc người được giao của repair; log tay chỉ theo xã. Không sao repair vào log. Giữ nguyên port materialized của #348 và source WorkOrders: một query tập hợp mỗi nguồn cho toàn trang (hai query, không N+1), hợp kết quả ở Assets. |
-| AM-C10 | Cột **không** có `maintenance_interval_months`, không nằm trong `/assets/maintenance-due` (`asset_kind=pole` → 400), không thêm vào GeoJSON bbox/sync. Run B chỉ ghi chú có thể nhắm cột sau; không đổi `task_kind`, WorkOrders hay Sync trong C3. |
+| AM-C10 | Cột **không** có `maintenance_interval_months`, không nằm trong `/assets/maintenance-due` (`asset_kind=pole` → 400), không thêm vào GeoJSON bbox/sync. Ghi chú Run B có thể nhắm cột đã bị addendum cuối và AM-B1 huỷ; B chỉ tủ/node; không đổi `task_kind`, WorkOrders hay Sync trong C3. |
 
 WP5 cần editor trường mới, history/due và UUID retry; WP6 có thể đọc trường cộng thêm ở inventory/history.
 Bridge/source POST/PUT `/iot/nodes` từ chối hai trường register node (kể cả null) bằng 400 + `details.field`,

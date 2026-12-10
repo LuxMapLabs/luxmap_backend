@@ -36,7 +36,7 @@ namespace LuxMap.Modules.IOT.Registry;
 /// </para>
 /// </remarks>
 public sealed class IotNodeRegistryService(
-    LuxMapDbContext db, TimeProvider clock, LightingCommandService lighting, Mqtt.IMqttBrokerAdmin broker, IFeederSourceLookup sources, AssetMaintenanceService maintenance)
+    LuxMapDbContext db, TimeProvider clock, LightingCommandService lighting, Mqtt.IMqttBrokerAdmin broker, IFeederSourceLookup sources, AssetMaintenanceService maintenance, IActiveAssetMaintenanceLookup activeMaintenance)
 {
     /// <summary>Relays a pilot device may number. The CHECK only asks <c>relay_no &gt; 0</c>; this keeps a typo off the table.</summary>
     public const int MaxRelayNo = 32;
@@ -129,6 +129,7 @@ public sealed class IotNodeRegistryService(
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var node = await lighting.LockDeviceAsync(nodeId, ct);
+        await activeMaintenance.RequireNodeDeletableAsync(db, nodeId, ct);
         if (await db.Set<IotSourceRegistration>().AnyAsync(s => s.NodeId == nodeId, ct) ||
             await db.Set<LightingCommand>().AnyAsync(c => c.NodeId == nodeId, ct))
             throw new LuxMapException(ErrorCodes.AssetInUse, HttpStatusCode.Conflict,

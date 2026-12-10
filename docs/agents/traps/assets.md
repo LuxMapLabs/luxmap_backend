@@ -18,6 +18,11 @@
   FK `fk_asset_maintenance_pole_pole_id_commune_id` chỉ ở DB, dùng lại `ak_pole_photo_target` như ảnh cột;
   không khai principal key ở EF (nếu khai, `Pole.CommuneId` thành key property và phá hành vi `CommuneWriteGuard`).
   Catalog test canh FK này; migration Down không được xoá unique đích dùng chung.
+- Run B chỉ target tủ/node; manual history vẫn nhận pole. Assets `StageWorkOrderAsync` chỉ stage log, không save/audit riêng:
+  caller WorkOrders giữ WO lock và save N log cùng một audit Completed. Return/recomplete không sửa log đầu (D-7 A).
+  Source lấy từ từng asset dưới cùng khoá, không suy node source từ cabinet. Hai unique WO×target không chặn các manual visits riêng.
+- Metadata target đã xoá node: retained identity chỉ có id/xã/deleted_at; không bịa source/cabinet/location/register từ history.
+  Last visit vẫn đọc MAX theo identity; due/status không có interval hiện tại nên null/unknown. Reader batch mọi target.
 - Due list hợp tủ/node trước filter/count/page; không ghép hai trang. Trong UNION, enum **hằng** có thể ra integer dù enum cột
   lịch sử lưu text; so trực tiếp hai expression đó sinh SQL `text = integer`. So typed XOR refs trong query ngày, kiểm SQL render
   và test chạy PostGIS. `MAX(performed_at)` → múi giờ agenda → ngày → cộng tháng lịch; không cộng ngày cố định hay thay last bằng install.

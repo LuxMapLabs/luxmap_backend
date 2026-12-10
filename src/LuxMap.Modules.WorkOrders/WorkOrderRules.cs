@@ -5,7 +5,7 @@ namespace LuxMap.Modules.WorkOrders;
 
 public static class WorkOrderRules
 {
-    /// <summary>Only inspection and repair carry faults; a survey finds them and a pole_gps_update has none (WO-POLE-GPS PG-1).</summary>
+    /// <summary>Only inspection and repair carry faults; survey, pole_gps_update and maintenance have none (WO-POLE-GPS PG-1).</summary>
     public static bool Eligible(TaskKind kind, FaultStatus status)
         => kind is TaskKind.Inspection or TaskKind.Repair && FaultStatusSets.IsOpen(status)
             && (kind == TaskKind.Inspection || status != FaultStatus.Detected);
@@ -43,7 +43,8 @@ public static class WorkOrderRules
     {
         TaskKind.Survey => [TaskKind.Inspection, TaskKind.Repair],
         TaskKind.Inspection => [TaskKind.Repair],
-        _ => [],
+        TaskKind.Maintenance or TaskKind.Repair or TaskKind.PoleGpsUpdate => [],
+        _ => throw new ArgumentOutOfRangeException(nameof(parent)),
     };
 
     public static string[] AllowedActions(WorkOrderStatus status, UserRole? role, bool assigned, TaskKind kind,

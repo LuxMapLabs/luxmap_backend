@@ -151,7 +151,7 @@ public sealed class AssetMaintenanceMigrationTests(AssetImportFixture fixture)
             SELECT indexname AS "Value" FROM pg_indexes WHERE tablename = 'asset_maintenance' ORDER BY indexname
             """).ToArrayAsync();
         Assert.Equal(new[] { "ix_asset_maintenance_cabinet_time", "ix_asset_maintenance_commune_id", "ix_asset_maintenance_commune_time",
-            "ix_asset_maintenance_node_time", "ix_asset_maintenance_performed_by", "ix_asset_maintenance_pole_id_commune_id", "ix_asset_maintenance_pole_time", "ix_asset_maintenance_work_order", "pk_asset_maintenance", "ux_asset_maintenance_client_op" }, indexes);
+            "ix_asset_maintenance_node_time", "ix_asset_maintenance_performed_by", "ix_asset_maintenance_pole_id_commune_id", "ix_asset_maintenance_pole_time", "ix_asset_maintenance_work_order", "pk_asset_maintenance", "ux_asset_maintenance_client_op", "ux_asset_maintenance_wo_cabinet", "ux_asset_maintenance_wo_node" }, indexes);
         Assert.Equal(1, await db.Database.SqlQuery<int>($"""
             SELECT count(*)::int AS "Value" FROM pg_indexes WHERE indexname = 'ix_asset_maintenance_commune_id' AND indexdef NOT LIKE '%WHERE%'
             """).SingleAsync());

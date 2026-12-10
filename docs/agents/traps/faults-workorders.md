@@ -2,6 +2,29 @@
 
 Tra cứu tách từ `CLAUDE.md` (20/10/2026). Đọc trước khi sự cố, phiếu công việc, audit, thông báo, job nền, đồng bộ offline. Luật chung cho mọi ticket nằm ở `CLAUDE.md`.
 
+## ASSET-MAINTENANCE B — locks, logs và mọi kênh (09/12/2026)
+
+- `Maintenance` là fifth TaskKind, chỉ cabinet/node. Khi thêm/sửa kind phải grep toàn `src` (ngoài migration lịch sử):
+  create/batch, FollowUpKinds, AllowedKinds, notice label, statistics rank, agenda/poles, preview/suggestions, sync bundle/push.
+  Maintenance không dùng fault/pole/survey target; không suy kind lạ thành survey/inspection. Preview vẫn whitelist cũ.
+- `work_order_asset_target` scope xã + audit, parent WO có thêm assignee filter. Mọi reader phải lọc parent trước;
+  active-target lookup lúc xoá node **không** dùng assignee filter (kỹ sư khác vẫn giữ tài sản).
+- Create batch: fault locks ordinal → **toàn bộ** node targets ordinal → toàn bộ cabinet targets ordinal, trước per-item saves;
+  không khoá node/cabinet theo thứ tự item. Một WO: scope cả tập trước, node rồi cabinet; lấy metadata lại dưới khoá.
+  Lifecycle maintenance: lookup WO có scope → lock WO → Reload → kiểm lại parent scope, owner và status → locks tài sản.
+  Reload tự nó **không** áp query filters; không dùng entity track cũ để quyết định sau khi chờ.
+- Done đầu stage N AMT + WO + **một** WorkOrder/Completed audit snapshot N log + notices + sync receipt trong một save/transaction.
+  Assets staging không save/audit riêng. Unique WO×cabinet/node ở log và unique unreleased targets là backstops có tên.
+  Rollback trước query khi bắt conflict. Không bắt nhầm `pk_sync_operation` — để Sync xử lý op type/entity replay.
+- D-7 A: return không xoá log, recomplete không ghi lại source/time/performer/note và không tăng số lần bảo trì.
+  Verify/cancel mới release, done vẫn chặn tạo trùng/xoá node. WO mới cho chuyến mới. Không tác động fixture/fault/status/feeder repair.
+- Optional observation evidence cấp WO; cấm pole_id/before/after; không chép sang pole gallery. JPEG/replay giữ luật cũ.
+- `/assets` targets và default bundle dùng cùng reader/DbContext; batch metadata/calendar/history queries, kể cả retained nodes,
+  không query từng target. Default bundle **không phân trang/cắt** targets; named segment bundle không lôi maintenance vào.
+  Push dùng đúng Act và UUID/type/entity receipts cũ; không nới capability create cho engineer.
+- Down migration B kiểm WO/target/audit kind maintenance trước DROP, giữ C. Node-target FK raw SQL
+  `fk_wo_asset_target_node_same_commune` không có trong snapshot; catalog test phải giữ nó. History→WO FK của C không đổi.
+
 ## Năm quy tắc chốt ở BE-18 — sự cố
 
 **1. Cột trên fault chỉ giữ quyết định MỚI NHẤT; audit giữ chuỗi.**
@@ -408,7 +431,7 @@ Lịch có audit nội bộ `SurveyRecurringSchedule`, action `Created` / `Detai
 ## WO-POLE-GPS — lệnh "Cập nhật vị trí cột" (13/11/2026, drift PG-1…PG-13)
 
 - **Mục tiêu nằm ở `work_order_pole_target`, không ở `segment_id`.** Lệnh `pole_gps_update` vẫn lưu `segment_id` (lọc, agenda, gói sync cần), nên
-  `WorkOrderPoleService.Targets` phải **bỏ nhánh "cả tuyến"** cho loại này (`w.TaskKind != TaskKind.PoleGpsUpdate`) và chỉ nhận cột qua bảng mục tiêu.
+  `WorkOrderPoleService.Targets` phải **bỏ nhánh "cả tuyến"** cho loại này (whitelist `inspection|repair`; maintenance bị loại khỏi toàn bộ coverage) và chỉ nhận cột qua bảng mục tiêu.
   Bỏ điều kiện đó thì `/poles` trả cả tuyến — `A_pole_gps_order_names_its_poles_and_its_pole_list_is_only_those` đỏ.
 - **Toạ độ kỹ sư báo KHÔNG chạm `pole.geom` ở `complete`**; chỉ `verify` ghi, qua `PoleRelocation` của Assets (đúng luật `PUT …/location`: hành lang,
   một audit `pole / relocated` mỗi cột thật sự đổi). Không chép phép đo hay kiểm hành lang sang WorkOrders.

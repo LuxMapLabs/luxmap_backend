@@ -122,6 +122,11 @@ PLAN = [
     ("fault_cluster", IN_COMMUNES, "cluster_id"),
     # A follow-up work order points at its parent and root: roots first, then by creation time.
     ("work_order", IN_COMMUNES, "root_work_order_id IS NOT NULL, created_at, work_order_id"),
+    ("work_order_asset_target", f"{IN_COMMUNES}"
+     f" AND work_order_id IN (SELECT work_order_id FROM public.work_order WHERE {IN_COMMUNES})"
+     f" AND (cabinet_id IS NULL OR cabinet_id IN (SELECT cabinet_id FROM public.electrical_cabinet WHERE {IN_COMMUNES}))"
+     f" AND (node_id IS NULL OR node_id IN (SELECT node_id FROM public.iot_node_identity WHERE {IN_COMMUNES}))",
+     "work_order_id, position"),
     # C history: omit visits by accounts outside the selected account set (never invent attribution).
     # Retained identities keep deleted-device history in the copy; active iot_node is deliberately not joined.
     ("asset_maintenance", f"{IN_COMMUNES} AND performed_by IN {COPIED_USERS}"

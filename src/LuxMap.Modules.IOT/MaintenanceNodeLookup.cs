@@ -11,6 +11,9 @@ namespace LuxMap.Modules.IOT;
 
 public sealed class MaintenanceNodeLookup : IMaintenanceNodeLookup
 {
+    public IQueryable<MaintenanceNodeIdentity> Identities(LuxMapDbContext db)
+        => db.Set<IotNodeIdentity>().AsNoTracking().Select(i => new MaintenanceNodeIdentity { NodeId = i.NodeId, CommuneId = i.CommuneId, DeletedAt = i.DeletedAt });
+
     public IQueryable<MaintenanceAssetRow> Query(LuxMapDbContext db)
         => from node in db.Set<IotNode>().AsNoTracking()
            join cabinet in db.Set<ElectricalCabinet>() on node.CabinetId equals cabinet.CabinetId into cabinets

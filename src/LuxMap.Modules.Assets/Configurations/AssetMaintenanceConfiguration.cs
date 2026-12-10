@@ -24,6 +24,10 @@ public sealed class AssetMaintenanceConfiguration : IEntityTypeConfiguration<Ass
             t.HasCheckConstraint("ck_asset_maintenance_time",
                 "isfinite(performed_at) AND isfinite(created_at) AND performed_at <= created_at + interval '5 minutes'");
         });
+        b.HasIndex(x => new { x.WorkOrderId, x.CabinetId }).IsUnique()
+            .HasFilter("work_order_id IS NOT NULL AND cabinet_id IS NOT NULL").HasDatabaseName("ux_asset_maintenance_wo_cabinet");
+        b.HasIndex(x => new { x.WorkOrderId, x.NodeId }).IsUnique()
+            .HasFilter("work_order_id IS NOT NULL AND node_id IS NOT NULL").HasDatabaseName("ux_asset_maintenance_wo_node");
         b.HasKey(x => x.MaintenanceId);
         b.Property(x => x.MaintenanceId).HasPrefixedId(PrefixedIds.AssetMaintenance);
         b.Property(x => x.CreatedAt).HasDefaultValueSql("now()");

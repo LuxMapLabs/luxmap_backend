@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using LuxMap.Modules.WorkOrders.Entities;
 
 namespace LuxMap.Modules.WorkOrders;
@@ -15,12 +16,21 @@ public sealed class CreateWorkOrderRequest
 {
     [Required] public TaskKind? TaskKind { get; init; }
     [Required, StringLength(200, MinimumLength = 1)] public string Title { get; init; } = null!;
-    public string[]? FaultIds { get; init; }
-    public string? SegmentId { get; init; }
+    private string[]? faultIds;
+    [JsonIgnore] public bool HasFaultIds { get; private set; }
+    public string[]? FaultIds { get => faultIds; init { faultIds = value; HasFaultIds = true; } }
+    private string? segmentId;
+    [JsonIgnore] public bool HasSegmentId { get; private set; }
+    public string? SegmentId { get => segmentId; init { segmentId = value; HasSegmentId = true; } }
     /// <summary>SELF-SIGNED BE-15: ordered survey routes; commune_id is the explicit anchor.</summary>
-    public string[]? SegmentIds { get; init; }
+    private string[]? segmentIds;
+    [JsonIgnore] public bool HasSegmentIds { get; private set; }
+    public string[]? SegmentIds { get => segmentIds; init { segmentIds = value; HasSegmentIds = true; } }
     /// <summary>WO-POLE-GPS PG-2: the poles of a pole_gps_update order, all on <see cref="SegmentId"/>; forbidden for other kinds.</summary>
-    public string[]? PoleIds { get; init; }
+    private string[]? poleIds;
+    [JsonIgnore] public bool HasPoleIds { get; private set; }
+    public string[]? PoleIds { get => poleIds; init { poleIds = value; HasPoleIds = true; } }
+    public JsonElement AssetTargets { get; init; }
     public string? AssignedTo { get; init; }
     public DateOnly? DueDate { get; init; }
     public DateOnly? ScheduledDate { get; init; }
@@ -47,6 +57,7 @@ public sealed class PatchWorkOrderRequest
     public JsonElement SegmentId { get; init; }
     public JsonElement SegmentIds { get; init; }
     public JsonElement PoleIds { get; init; }
+    public JsonElement AssetTargets { get; init; }
 }
 
 public sealed class AssignWorkOrderRequest
@@ -83,6 +94,7 @@ public sealed class StartWorkOrderRequest
 /// <summary>Body of <c>POST /work-orders/{id}/follow-up</c>; the targets come from the parent (drift FR-2).</summary>
 public sealed class FollowUpWorkOrderRequest
 {
+    public JsonElement AssetTargets { get; init; }
     [Required] public TaskKind? TaskKind { get; init; }
     /// <summary>Defaults to the parent's title.</summary>
     [StringLength(200, MinimumLength = 1)] public string? Title { get; init; }

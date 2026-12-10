@@ -65,7 +65,7 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
         => Spec.GetProperty("components").GetProperty("schemas").GetProperty(name);
 
     [Fact]
-    public void Asset_maintenance_C_publishes_typed_registers_history_and_due_without_a_new_work_order_kind()
+    public void Asset_maintenance_publishes_typed_registers_history_due_and_the_signed_work_order_kind()
     {
         foreach (var name in new[] { "CreateCabinetRequest", "UpdateCabinetRequest", "CreatePoleRequest", "UpdatePoleRequest", "CreateIotNodeRequest", "UpdateIotNodeRequest" })
         {
@@ -99,7 +99,22 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
         var due = paths.GetProperty("/api/v1/assets/maintenance-due").GetProperty("get");
         Assert.Equal("cap:manage_assets", due.GetProperty("x-luxmap-capability").GetString());
         Assert.Contains(due.GetProperty("parameters").EnumerateArray(), p => p.GetProperty("name").GetString() == "page_size");
-        Assert.Equal(new[] { "inspection", "repair", "survey", "pole_gps_update" }, Schema("TaskKind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+        Assert.Equal(new[] { "inspection", "repair", "survey", "pole_gps_update", "maintenance" }, Schema("TaskKind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+    }
+
+    [Fact]
+    public void Maintenance_targets_and_bundle_are_explicit_and_the_target_capability_is_unchanged()
+    {
+        var target = Schema("MaintenanceTarget");
+        Assert.Equal(new[] { "cabinet", "iot_node" }, target.GetProperty("properties").GetProperty("asset_kind").GetProperty("enum").EnumerateArray().Select(x => x.GetString()));
+        Assert.False(target.GetProperty("additionalProperties").GetBoolean());
+        var body = Schema("CreateWorkOrderRequest").GetProperty("properties").GetProperty("asset_targets");
+        Assert.Equal(1, body.GetProperty("minItems").GetInt32()); Assert.Equal(200, body.GetProperty("maxItems").GetInt32());
+        Assert.False(Schema("PatchWorkOrderRequest").GetProperty("properties").TryGetProperty("asset_targets", out _));
+        Assert.True(Schema("WorkOrderItem").GetProperty("properties").TryGetProperty("asset_targets", out _));
+        Assert.True(Schema("WorkOrderDetail").GetProperty("properties").TryGetProperty("maintenance_ids", out _));
+        Assert.True(Schema("SyncBundle").GetProperty("properties").TryGetProperty("maintenance_assets", out _));
+        Assert.Equal("cap:read_work_orders", Spec.GetProperty("paths").GetProperty("/api/v1/work-orders/{id}/assets").GetProperty("get").GetProperty("x-luxmap-capability").GetString());
     }
 
     [Fact]

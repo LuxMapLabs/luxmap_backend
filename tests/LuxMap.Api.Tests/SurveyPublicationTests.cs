@@ -715,7 +715,10 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
             new LuxMap.Modules.Survey.Processing.SurveyCorridor(Options.Create(new LuxMap.Modules.Survey.Processing.SurveyProcessingOptions())), new AuditTrail(db, new Correlation())),
         new RepairStatusPublisher(db),
         new LampStatePublisher(db, new AuditTrail(db, new Correlation()), new Actor(user), Options.Create(new SurveyReviewOptions())),
-        new WorkOrderFaultEligibility(db, new CitizenFaultLookup(db)));
+        new WorkOrderFaultEligibility(db, new CitizenFaultLookup(db)),
+        new LuxMap.Modules.Assets.Maintenance.AssetMaintenanceService(db, new LuxMap.Modules.IOT.MaintenanceNodeLookup(),
+            new Actor(user), new Scope([a, b]), new AuditTrail(db, new Correlation()), TimeProvider.System,
+            new LuxMap.Modules.Assets.Warranty.WarrantyOptions()));
 
     private async Task VerifyOrder()
     {

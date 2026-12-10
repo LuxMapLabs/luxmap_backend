@@ -10,7 +10,7 @@ public enum CancellationRequestStatus { None, Pending, Rejected }
 /// <c>PoleGpsUpdate</c> (drift WO-POLE-GPS PG-1): stick QR labels on chosen poles and take their GPS. A single stage — never in a
 /// follow-up chain — and it carries no faults. Appended last: the statistics order kinds explicitly, not by declaration.
 /// </remarks>
-public enum TaskKind { Inspection, Repair, Survey, PoleGpsUpdate }
+public enum TaskKind { Inspection, Repair, Survey, PoleGpsUpdate, Maintenance }
 public enum InspectionOutcome { FaultPresent, FaultAbsent, Inconclusive }
 
 public class WorkOrder : ICommuneScoped, IAssigneeScoped, IAudited

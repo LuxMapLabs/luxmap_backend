@@ -48,3 +48,32 @@ class AssetMaintenanceCopyPlanTests(unittest.TestCase):
                                                       {"asset_maintenance_id_seq": 1000000}))
         self.assertEqual(1, len(module["unsafe_sequences"]({"asset_maintenance_id_seq": (999999, True)},
                                                          {"asset_maintenance_id_seq": 1000000})))
+
+
+    def test_work_order_targets_keep_parent_closure_and_deleted_node_identity(self):
+        module = runpy.run_path(str(Path(__file__).resolve().parents[1] / "copy_dev_to_supabase.py"))
+        plan = module["PLAN"]
+        tables = [table for table, _, _ in plan]
+        self.assertGreater(tables.index("work_order_asset_target"), tables.index("work_order"))
+        self.assertGreater(tables.index("work_order_asset_target"), tables.index("iot_node_identity"))
+        predicate, order = {table: (predicate, order) for table, predicate, order in plan}["work_order_asset_target"]
+        self.assertEqual("work_order_id, position", order)
+        with sqlite3.connect(":memory:") as db:
+            db.execute("ATTACH DATABASE ':memory:' AS public")
+            db.executescript("""
+                CREATE TABLE public.electrical_cabinet(cabinet_id TEXT, commune_id TEXT);
+                CREATE TABLE public.iot_node_identity(node_id TEXT, commune_id TEXT);
+                CREATE TABLE public.work_order(work_order_id TEXT, commune_id TEXT);
+                CREATE TABLE public.work_order_asset_target(work_order_id TEXT, position INT,
+                    commune_id TEXT, cabinet_id TEXT, node_id TEXT);
+                INSERT INTO public.electrical_cabinet VALUES ('cabinet','COM-001'),('foreign','COM-999');
+                INSERT INTO public.iot_node_identity VALUES ('deleted','COM-001'),('foreign-node','COM-999');
+                INSERT INTO public.work_order VALUES ('order','COM-001');
+                INSERT INTO public.work_order_asset_target VALUES
+                    ('order',0,'COM-001','cabinet',NULL),('order',1,'COM-001',NULL,'deleted'),
+                    ('order',2,'COM-001','missing',NULL),('order',3,'COM-001','foreign',NULL),
+                    ('missing',0,'COM-001','cabinet',NULL),('order',4,'COM-001',NULL,'missing'),
+                    ('order',5,'COM-001',NULL,'foreign-node'),('foreign',0,'COM-999','foreign',NULL);
+            """)
+            kept = list(db.execute(f"SELECT work_order_id, position FROM public.work_order_asset_target WHERE {predicate} ORDER BY {order}"))
+            self.assertEqual([("order", 0), ("order", 1)], kept)
