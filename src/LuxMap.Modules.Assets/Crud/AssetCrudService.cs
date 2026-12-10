@@ -47,11 +47,55 @@ public sealed class AssetCrudService(
     /// <c>true</c> keeps only segments with no drawn route yet (ROAD-SEGMENT-GEOM-NULL RG-5), the work list for whoever draws them; <c>false</c> is
     /// no restriction. Applied BEFORE the total and the page, like <c>missing_location</c> on poles.
     /// </param>
+    /// <param name="nearby">
+    /// SEGMENT-PROXIMITY: when set, the OTHER roads come nearest first with their distance, instead of in creation order.
+    /// </param>
     public Task<PagedResult<SegmentListItem>> ListSegmentsAsync(
-        IReadOnlyList<string>? communes, PageRequest page, bool missingGeometry, CancellationToken ct)
+        IReadOnlyList<string>? communes, PageRequest page, bool missingGeometry, SegmentNearby? nearby, CancellationToken ct)
     {
+        if (nearby is not null) return ListNearbySegmentsAsync(communes, page, missingGeometry, nearby, ct);
+
         System.Linq.Expressions.Expression<Func<RoadSegment, bool>>? filter = missingGeometry ? segment => segment.Geom == null : null;
         return ListAsync(communes, page, (RoadSegment segment) => segment.SegmentId, SegmentRow, filter, ct);
+    }
+
+    private async Task<PagedResult<SegmentListItem>> ListNearbySegmentsAsync(
+        IReadOnlyList<string>? communes, PageRequest page, bool missingGeometry, SegmentNearby nearby, CancellationToken ct)
+    {
+        var picked = nearby.SegmentIds;
+
+        // Through the commune query filter only: commune_id narrows the results, never which roads may be picked (SP-6).
+        var anchors = await dbContext.Set<RoadSegment>().AsNoTracking()
+            .Where(segment => picked.Contains(segment.SegmentId))
+            .Select(segment => new { segment.SegmentId, segment.Geom })
+            .ToListAsync(ct);
+
+        var unseen = picked.Except(anchors.Select(anchor => anchor.SegmentId), StringComparer.Ordinal).ToArray();
+        if (unseen.Length > 0) throw SegmentNearby.NotFound(unseen);
+
+        var undrawn = anchors.Where(anchor => anchor.Geom is null).Select(anchor => anchor.SegmentId).ToArray();
+        if (undrawn.Length > 0) throw SegmentNearby.NoGeometry(undrawn);
+
+        var candidates = dbContext.Set<RoadSegment>().AsNoTracking().Where(segment => !picked.Contains(segment.SegmentId));
+        if (communes is not null) candidates = candidates.Where(segment => communes.Contains(segment.CommuneId));
+        if (missingGeometry) candidates = candidates.Where(segment => segment.Geom == null);
+
+        var ranked = nearby.Rank(candidates, SegmentNearby.Merge(anchors.Select(anchor => anchor.Geom!)));
+        var total = await ranked.CountAsync(ct);
+        var slice = await ranked.Skip(page.Skip).Take(page.PageSize).ToListAsync(ct);
+
+        var ids = slice.Select(row => row.SegmentId).ToArray();
+        var rows = await dbContext.Set<RoadSegment>().AsNoTracking()
+            .Where(segment => ids.Contains(segment.SegmentId))
+            .Select(SegmentRow)
+            .ToDictionaryAsync(row => row.SegmentId, ct);
+
+        // A road deleted between the two reads simply drops off this page.
+        var items = slice.Where(row => rows.ContainsKey(row.SegmentId))
+            .Select(row => rows[row.SegmentId] with { DistanceM = row.Metres })
+            .ToList();
+
+        return PagedResult<SegmentListItem>.From(page, total, items);
     }
 
     public async Task<PagedResult<FeederListItem>> ListFeedersAsync(
