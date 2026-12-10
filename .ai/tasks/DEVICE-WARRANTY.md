@@ -1,17 +1,15 @@
 ---
 ticket: DEVICE-WARRANTY
 title: Bảo hành tủ điện và node IoT, danh sách bảo hành gộp ba loại tài sản
-status: blocked        # chờ Mỹ chốt D-1…D-10 ở results/DEVICE-WARRANTY-p1.md
-phase: 1
-owner: claude
+status: in_progress    # D-1…D-10 chốt 10/12/2026 theo đề xuất
+phase: 2
+owner: codex
 branch: feat/DEVICE-WARRANTY   # từ origin/dev 7098a40
 contract_refs:
   - "mục 0 — snake_case, phân trang, ngày YYYY-MM-DD"
   - "mục 3.3 — lưu trữ và cảnh báo hết bảo hành (D-R16)"
   - "drift BE-31 W-1…W-7, CAB-1…CAB-8, WB-12…WB-21, ASSET-IMPORT-SYNC, IOT-NODE-EXPORT-1"
-depends_on:
-  - "D-1 — thứ tự với PR #351 (feat/ASSET-MAINTENANCE, chưa merge)"
-  - "D-10 — duyệt migration"
+depends_on: []         # D-1: làm trên origin/dev, không chờ PR #351; D-10: migration đã duyệt
 ---
 
 ## Bối cảnh
@@ -28,7 +26,7 @@ giám sát đang dùng endpoint đó nên **giữ nguyên**. Dashboard Quản l�
 - `Modules.Statistics/{StatisticsController,StatisticsService,StatisticsContracts}.cs`
 - `Modules.Assets/{Crud,Import,Export}`, `Modules.IOT/{Registry,IotNodeImport.cs,IotNodeExport.cs,IotRegistrationStore.cs}`
 
-## Yêu cầu (theo đề xuất D-item; chốt khác thì sửa mục này trước khi code)
+## Yêu cầu (D-1…D-10 đã chốt đúng như dưới đây)
 
 1. `warranty_expiry` nullable (`date`) trên `electrical_cabinet` và `iot_node`: tạo, sửa, chi tiết / danh sách, Excel nạp và xuất.
 2. `GET /api/v1/statistics/asset-warranty`: danh sách gộp `fixture | cabinet | iot_node`, số đếm theo trạng thái, `format=csv`.
@@ -123,12 +121,12 @@ giám sát đang dùng endpoint đó nên **giữ nguyên**. Dashboard Quản l�
 
 - Không sửa, rebase, push hay merge PR #351 / nhánh `feat/ASSET-MAINTENANCE`; không dựng nhánh chồng lên nó.
 - Không đổi `GET /api/v1/statistics/warranty`.
-- Không tạo migration trước khi D-10 được ký.
+- Chỉ tạo đúng một migration `AddDeviceWarrantyExpiry` (D-10).
 - Không viết lại luật bảo hành ngoài `WarrantyWindow` và helper lọc dùng chung.
 - Không sửa `docs/api-contract-v1.1.md`.
 - Không chạy test trên `luxmap_dev`. Stage theo đường dẫn tường minh. Không trailer `Co-Authored-By`. Không push khi chưa hỏi.
 - Không thêm: job nhắc hạn, thông báo, bảo hành cột / mạch, trường `install_date` (thuộc #351), lọc `segment_id` ở danh sách gộp.
 
-## Phase 1 dừng ở đâu
+## Phase
 
-Đã dừng: chỉ spec và D-item, không code, không migration.
+Phase 1 (spec, D-item) xong. Phase 2: hiện thực theo mục Yêu cầu; kết quả ghi `results/DEVICE-WARRANTY-p2.md`.

@@ -83,6 +83,8 @@ superiorDashboardSaga.ts:64:        within_days: 90,
 
 ## D-item — cần Mỹ chốt
 
+**Đã chốt 10/12/2026:** Mỹ trả lời *"Sign all"* — D-1…D-10 theo cột *Đề xuất*.
+
 | # | Câu hỏi | Các hướng | Đề xuất | Chọn sai thì |
 |---|---|---|---|---|
 | **D-1** | Thứ tự với PR #351 (chưa merge; trùng entity, contracts, service, snapshot, spec) | (a) làm trên `origin/dev` ngay, bên merge sau tự hoà giải; (b) chờ #351 | **(a)**. #351 đang bị giữ chờ client, không nên chặn yêu cầu này theo. Giá phải trả: #351 phải rebase và **sinh lại snapshot** (EF vẫn apply migration cũ ngày hơn, vì xét từng migration chưa chạy). Nếu #351 vào `dev` trước phase 2 thì rebase lên đó và dùng khuôn `AssetRegisterInput` | (a): mất công rebase PR 99 file. (b): WP5 chờ không hạn |
