@@ -42,6 +42,11 @@ public class ElectricalCabinet : ICommuneScoped, IExternallyReferenced, IUpdateS
     /// <summary>Field cabinets and the testbed cabinet must stay apart all the way to the statistics.</summary>
     public DataSource DataSource { get; set; }
 
+    public DateOnly? InstallDate { get; set; }
+    public string? ManagingUnit { get; set; }
+    public double? RatedCapacityKva { get; set; }
+    public int? MaintenanceIntervalMonths { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }

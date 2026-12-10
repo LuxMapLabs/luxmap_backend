@@ -75,6 +75,29 @@ public sealed class JsonElementFieldSchemaFilter : ISchemaFilter
             return;
         }
 
+        // ASSET-MAINTENANCE C: typed nullable register keys with presence-aware PUT semantics.
+        var cabinetRegister = context.Type == typeof(CreateCabinetRequest) || context.Type == typeof(UpdateCabinetRequest);
+        var poleRegister = context.Type == typeof(CreatePoleRequest) || context.Type == typeof(UpdatePoleRequest);
+        var nodeRegister = context.Type == typeof(LuxMap.Modules.IOT.Registry.CreateIotNodeRequest)
+            || context.Type == typeof(LuxMap.Modules.IOT.Registry.UpdateIotNodeRequest);
+        if (cabinetRegister || poleRegister || nodeRegister)
+        {
+            foreach (var (name, type, format) in new[]
+            {
+                ("install_date", JsonSchemaType.String, "date"), ("managing_unit", JsonSchemaType.String, (string?)null),
+                ("rated_capacity_kva", JsonSchemaType.Number, "double"), ("maintenance_interval_months", JsonSchemaType.Integer, "int32"),
+            })
+            {
+                if (!concrete.Properties.TryGetValue(name, out var property) || property is not OpenApiSchema field) continue;
+                field.Type = type | JsonSchemaType.Null;
+                field.Format = format;
+                field.Description = "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.";
+                if (name == "managing_unit") { field.MaxLength = 256; field.Description += " Trimmed; blank clears."; }
+                if (name == "maintenance_interval_months") { field.Minimum = "1"; field.Maximum = "120"; }
+                if (name == "rated_capacity_kva") { field.ExclusiveMinimum = "0"; field.Description += " Finite and strictly positive."; }
+            }
+        }
+
         // POLE-SEGMENT-NULL: a plain nullable string on create, so the spec has to say what absent / null / blank mean.
         if (context.Type == typeof(CreatePoleRequest) && concrete.Properties.TryGetValue("segment_id", out var created) && created is OpenApiSchema segment)
         {

@@ -537,7 +537,8 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
     private PoleDetailService Detail(LuxMapDbContext db, string[]? ids = null)
         => new(db, new SurveyMediaAccess(db, new Scope(ids ?? [a, b])),
             new LuxMap.Modules.Assets.Warranty.WarrantyCalendar(new(), TimeProvider.System),
-            new LuxMap.Modules.WorkOrders.PoleMaintenanceLookup(db, new LuxMap.Modules.WorkOrders.WorkOrderPoleService(db)),
+            new LuxMap.Modules.Assets.Maintenance.PoleMaintenanceReader(db,
+                new LuxMap.Modules.WorkOrders.PoleMaintenanceLookup(db, new LuxMap.Modules.WorkOrders.WorkOrderPoleService(db))),
             Options.Create(new LuxProtocolOptions()));
 
     /// <summary>
@@ -714,7 +715,10 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
             new LuxMap.Modules.Survey.Processing.SurveyCorridor(Options.Create(new LuxMap.Modules.Survey.Processing.SurveyProcessingOptions())), new AuditTrail(db, new Correlation())),
         new RepairStatusPublisher(db),
         new LampStatePublisher(db, new AuditTrail(db, new Correlation()), new Actor(user), Options.Create(new SurveyReviewOptions())),
-        new WorkOrderFaultEligibility(db, new CitizenFaultLookup(db)));
+        new WorkOrderFaultEligibility(db, new CitizenFaultLookup(db)),
+        new LuxMap.Modules.Assets.Maintenance.AssetMaintenanceService(db, new LuxMap.Modules.IOT.MaintenanceNodeLookup(),
+            new Actor(user), new Scope([a, b]), new AuditTrail(db, new Correlation()), TimeProvider.System,
+            new LuxMap.Modules.Assets.Warranty.WarrantyOptions()));
 
     private async Task VerifyOrder()
     {

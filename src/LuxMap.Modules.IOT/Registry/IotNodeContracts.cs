@@ -18,6 +18,11 @@ namespace LuxMap.Modules.IOT.Registry;
 /// </remarks>
 public sealed record IotNodeItem
 {
+    public DateOnly? InstallDate { get; init; }
+    public int? MaintenanceIntervalMonths { get; init; }
+    public DateTime? LastMaintainedAt { get; init; }
+    public DateOnly? NextMaintenanceDue { get; init; }
+    public LuxMap.Modules.Assets.Entities.MaintenanceStatus MaintenanceStatus { get; init; }
     public required string NodeId { get; init; }
 
     public required string? CabinetId { get; init; }
@@ -59,8 +64,12 @@ public sealed record IotNodeRelay
 }
 
 /// <summary><c>POST /assets/iot-nodes</c>. The commune is copied from the cabinet, never sent.</summary>
-public sealed record CreateIotNodeRequest
+public sealed class CreateIotNodeRequest
 {
+    /// <summary>Nullable register value: omitted PUT keeps it; null clears it.</summary>
+    public JsonElement InstallDate { get; init; }
+    /// <summary>1..120 months; omitted PUT keeps it; null clears it.</summary>
+    public JsonElement MaintenanceIntervalMonths { get; init; }
     /// <summary>The cabinet the device is mounted in (CAB-3). A cabinet may carry multiple devices.</summary>
     [Required]
     [MaxLength(32)]
@@ -77,8 +86,12 @@ public sealed record CreateIotNodeRequest
 /// <c>PUT /assets/iot-nodes/{id}</c> — full replacement of what is editable. The cabinet and the commune are not: moving a device
 /// is removing it and registering it again, which also forces its relays to be wired again in the new cabinet.
 /// </summary>
-public sealed record UpdateIotNodeRequest
+public sealed class UpdateIotNodeRequest
 {
+    /// <summary>Nullable register value: omitted PUT keeps it; null clears it.</summary>
+    public JsonElement InstallDate { get; init; }
+    /// <summary>1..120 months; omitted PUT keeps it; null clears it.</summary>
+    public JsonElement MaintenanceIntervalMonths { get; init; }
     [Required]
     public DataSource? DataSource { get; init; }
 

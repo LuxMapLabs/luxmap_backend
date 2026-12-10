@@ -58,7 +58,7 @@ flowchart TB
     F(("Fault<br/>fault"))
 
     WO -- "survey work order in_progress:<br/>accepts video uploads" --> SW
-    WO -- "any work order in_progress:<br/>assigned engineer photographs poles" --> PP
+    WO -- "work order in_progress with pole targets:<br/>assigned engineer photographs poles" --> PP
     SW -- "accepted → publish<br/>(newer observations only)" --> PCS
     PP -- "confirm → publish<br/>(newer photos only)" --> PCS
     PP -- "confirm off → confirmed (CV) *" --> F
@@ -130,7 +130,8 @@ stateDiagram-v2
 
 ## 2. Work order — `wo_status`
 
-Three kinds (`task_kind`): `inspection`, `repair`, `survey` (night survey) — one state machine for all three.
+Five kinds (`task_kind`): `inspection`, `repair`, `survey` (night survey), `pole_gps_update`, and `maintenance`
+(cabinet/node only, AM-B SELF-SIGNED) — one state machine for all five.
 
 ```mermaid
 stateDiagram-v2
@@ -177,6 +178,11 @@ stateDiagram-v2
 - `verified` and `cancelled` set `closed_at` and **release** every fault link — those faults can join another order.
 - A repair order takes `confirmed` / `in_progress` faults. A repair following a verified survey also confirms the matching `detected` faults as it is created. A QR-origin fault must first pass an inspection, or be matched by the parent survey's finding (WSR-5). An inspection order takes any open fault. A survey order has no fault links.
 - A survey order accepts video uploads only while `in_progress` (see section 3).
+- A maintenance order targets cabinets and/or IoT nodes in one commune; Manager creates/assigns online, the assigned engineer
+  starts/completes offline. The first `complete` appends one visit per target with the WO, one audit and notices in the same
+  save/transaction. Optional `observation` evidence belongs to the order; no pole photos or `after` requirement. `return` and
+  recompletion retain the first visit facts. Only `verify`/`cancel` release targets; there is no follow-up or fault/fixture/status
+  publication. See [maintenance workflow](asset-maintenance.md#maintenance-work-orders--run-b) for shapes and offline cache rules.
 - The `work_order_overdue` job (BE-26) flags overdue `open | assigned | in_progress` orders — a notification only, it
   **never** changes the status.
 
@@ -486,7 +492,7 @@ never ranked by brightness). When passes disagree between ON and OFF, the pole i
 
 ## 10. Pole photo in a work order — AI ON / OFF, Manager confirmation
 
-The **assigned** engineer photographs a pole of a work order that is `in_progress` (any of the three kinds; the pole must be
+The **assigned** engineer photographs a pole of a work order that is `in_progress` (a kind with pole targets; maintenance is excluded; the pole must be
 in the WO-12 set). There is no status column: the state is derived from `cv_state` (the AI result, written once when the
 photo arrives) and `decision` (the Manager's decision). "Awaiting review" is **`decision = null`** on the wire, not a status
 value.

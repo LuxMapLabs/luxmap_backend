@@ -1704,6 +1704,598 @@
         "x-luxmap-client": "shared"
       }
     },
+    "/api/v1/assets/maintenance": {
+      "post": {
+        "tags": [
+          "AssetMaintenance"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssetMaintenanceRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssetMaintenanceRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssetMaintenanceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:manage_assets",
+        "x-luxmap-roles": [
+          "manager"
+        ],
+        "x-luxmap-client": "shared"
+      },
+      "get": {
+        "tags": [
+          "AssetMaintenance"
+        ],
+        "parameters": [
+          {
+            "name": "asset_kind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "cabinet",
+                "iot_node",
+                "pole"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "query",
+            "description": "Requires asset_kind. A typed cabinet/node ID for due queries; history also accepts a pole ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commune_id",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "data_source",
+            "in": "query",
+            "description": "CSV field,public_imagery,calibration_rig,simulated; filters before count/page. Nodes only use calibration_rig or simulated.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "work_order_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "performed_by",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "schema": {
+              "type": "string",
+              "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "schema": {
+              "type": "string",
+              "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "performed_at",
+                "-performed_at",
+                "created_at",
+                "-created_at"
+              ],
+              "type": "string",
+              "default": "-performed_at"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Pagination; out-of-range values are clamped.",
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "Pagination; out-of-range values are clamped.",
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItemPagedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItemPagedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItemPagedResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:read_network",
+        "x-luxmap-roles": [
+          "superior",
+          "manager",
+          "field_engineer",
+          "system_admin"
+        ],
+        "x-luxmap-client": "shared"
+      }
+    },
+    "/api/v1/assets/maintenance/{maintenanceId}": {
+      "get": {
+        "tags": [
+          "AssetMaintenance"
+        ],
+        "parameters": [
+          {
+            "name": "maintenanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^AMT-[0-9]{6,}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMaintenanceItem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:read_network",
+        "x-luxmap-roles": [
+          "superior",
+          "manager",
+          "field_engineer",
+          "system_admin"
+        ],
+        "x-luxmap-client": "shared"
+      }
+    },
+    "/api/v1/assets/maintenance-due": {
+      "get": {
+        "tags": [
+          "AssetMaintenance"
+        ],
+        "parameters": [
+          {
+            "name": "asset_kind",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "cabinet",
+                "iot_node"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "query",
+            "description": "Requires asset_kind. A typed cabinet/node ID for due queries; history also accepts a pole ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commune_id",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "data_source",
+            "in": "query",
+            "description": "CSV field,public_imagery,calibration_rig,simulated; filters before count/page. Nodes only use calibration_rig or simulated.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cabinet_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "CSV unknown,upcoming,due,overdue; defaults to due,overdue. Missing history/interval is unknown.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "due_from",
+            "in": "query",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "schema": {
+              "type": "string",
+              "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+              "format": "date"
+            }
+          },
+          {
+            "name": "due_to",
+            "in": "query",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "schema": {
+              "type": "string",
+              "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+              "format": "date"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "next_maintenance_due",
+                "-next_maintenance_due",
+                "last_maintained_at",
+                "-last_maintained_at"
+              ],
+              "type": "string",
+              "default": "next_maintenance_due"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Pagination; out-of-range values are clamped.",
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "Pagination; out-of-range values are clamped.",
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceDueItemPagedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceDueItemPagedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceDueItemPagedResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:manage_assets",
+        "x-luxmap-roles": [
+          "manager"
+        ],
+        "x-luxmap-client": "shared"
+      }
+    },
     "/api/v1/assets/export/workbook": {
       "get": {
         "tags": [
@@ -1808,6 +2400,24 @@
             }
           },
           {
+            "name": "near_segment_id",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "radius_m",
+            "in": "query",
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -1836,8 +2446,68 @@
               }
             }
           },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "text/plain": {
                 "schema": {
@@ -19685,6 +20355,80 @@
         "x-luxmap-client": "shared"
       }
     },
+    "/api/v1/work-orders/{id}/assets": {
+      "get": {
+        "tags": [
+          "WorkOrders"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/PageQuery"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrderAssetItemPagedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrderAssetItemPagedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrderAssetItemPagedResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:read_work_orders",
+        "x-luxmap-roles": [
+          "superior",
+          "manager",
+          "field_engineer",
+          "system_admin"
+        ],
+        "x-luxmap-client": "shared"
+      }
+    },
     "/api/v1/work-orders/{id}/assignee": {
       "put": {
         "tags": [
@@ -20586,6 +21330,12 @@
           "task_kind": {
             "$ref": "#/components/schemas/TaskKind"
           },
+          "asset_targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceTarget"
+            }
+          },
           "segment_id": {
             "type": "string",
             "nullable": true
@@ -20904,6 +21654,83 @@
           "lng": {
             "type": "number",
             "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssetMaintenanceItem": {
+        "required": [
+          "asset_id",
+          "commune_id",
+          "maintenance_id",
+          "note",
+          "performed_by",
+          "performed_by_name"
+        ],
+        "type": "object",
+        "properties": {
+          "maintenance_id": {
+            "pattern": "^AMT-[0-9]{6,}$",
+            "type": "string"
+          },
+          "asset_kind": {
+            "$ref": "#/components/schemas/MaintenanceAssetKind"
+          },
+          "asset_id": {
+            "type": "string"
+          },
+          "commune_id": {
+            "type": "string"
+          },
+          "performed_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time"
+          },
+          "performed_by": {
+            "type": "string"
+          },
+          "performed_by_name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "work_order_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "data_source": {
+            "$ref": "#/components/schemas/DataSource"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssetMaintenanceItemPagedResult": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetMaintenanceItem"
+            }
           }
         },
         "additionalProperties": false
@@ -21281,6 +22108,46 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "managing_unit": {
+            "type": "string",
+            "nullable": true
+          },
+          "rated_capacity_kva": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "last_maintained_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "next_maintenance_due": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_status": {
+            "$ref": "#/components/schemas/MaintenanceStatus"
+          },
+          "feeder_count": {
+            "type": "integer",
+            "format": "int32",
+            "readOnly": true
+          },
           "photo_count": {
             "type": "integer",
             "format": "int32"
@@ -22703,7 +23570,8 @@
         "properties": {
           "report_note": {
             "minLength": 10,
-            "type": "string"
+            "type": "string",
+            "description": "Trimmed report, at least 10 characters. Maintenance: at most 2000; first completion copies it into every target's immutable visit log. Return/recompletion changes only the work-order report."
           },
           "materials_used": {
             "type": "string",
@@ -22714,7 +23582,7 @@
             "items": {
               "$ref": "#/components/schemas/FaultOutcomeRequest"
             },
-            "description": "Required exactly once per linked fault for inspection; forbidden for repair or segment-only inspection."
+            "description": "Required exactly once per linked fault for inspection; forbidden for maintenance, repair, survey, GPS or segment-only inspection."
           },
           "pole_locations": {
             "minItems": 1,
@@ -22752,6 +23620,48 @@
         },
         "additionalProperties": false
       },
+      "CreateAssetMaintenanceRequest": {
+        "required": [
+          "asset_id",
+          "asset_kind",
+          "client_op_id",
+          "note",
+          "performed_at",
+          "performed_by"
+        ],
+        "type": "object",
+        "properties": {
+          "asset_kind": {
+            "$ref": "#/components/schemas/MaintenanceAssetKind"
+          },
+          "asset_id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          },
+          "performed_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time"
+          },
+          "performed_by": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string",
+            "description": "Trimmed nonblank maintenance note; immutable after recording."
+          },
+          "client_op_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateCabinetRequest": {
         "required": [
           "cabinet_name",
@@ -22761,6 +23671,34 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "date",
+            "nullable": true
+          },
+          "managing_unit": {
+            "maxLength": 256,
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Trimmed; blank clears.",
+            "nullable": true
+          },
+          "rated_capacity_kva": {
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "type": "number",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Finite and strictly positive.",
+            "format": "double",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "int32",
+            "nullable": true
+          },
           "external_ref": {
             "maxLength": 64,
             "type": "string",
@@ -22914,6 +23852,20 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "int32",
+            "nullable": true
+          },
           "cabinet_id": {
             "maxLength": 32,
             "minLength": 1,
@@ -22998,6 +23950,18 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "date",
+            "nullable": true
+          },
+          "managing_unit": {
+            "maxLength": 256,
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Trimmed; blank clears.",
+            "nullable": true
+          },
           "external_ref": {
             "maxLength": 64,
             "type": "string",
@@ -23290,6 +24254,15 @@
             },
             "nullable": true
           },
+          "asset_targets": {
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceTarget"
+            },
+            "description": "Maintenance only: 1..200 distinct cabinet/node targets in one commune, in request order. Poles/fixtures forbidden; cannot accompany commune_id, fault_ids, segment_id, segment_ids or pole_ids, even null. Immutable after create."
+          },
           "assigned_to": {
             "type": "string",
             "nullable": true
@@ -23316,11 +24289,11 @@
           },
           "commune_id": {
             "type": "string",
-            "description": "Survey only (required): the anchor commune. Rejected for inspection and repair, whose commune comes from the faults or segment."
+            "description": "Survey only (required): the anchor commune. Rejected for all other kinds, whose commune comes from their faults, segment or maintenance assets."
           }
         },
         "additionalProperties": false,
-        "description": "WO-5 (provisional): repair requires fault_ids; inspection requires fault_ids OR segment_id; survey (BE-15, provisional) requires commune_id and an ordered segment_ids; pole_gps_update (WO-POLE-GPS PG-2, provisional) requires segment_id and 1..200 pole_ids on it. Server-owned fields are rejected."
+        "description": "WO-5 (provisional): repair requires fault_ids; inspection requires fault_ids OR segment_id; survey (BE-15, provisional) requires commune_id and an ordered segment_ids; pole_gps_update (WO-POLE-GPS PG-2, provisional) requires segment_id and 1..200 pole_ids on it; maintenance (AM-B, provisional) requires asset_targets only. Server-owned fields are rejected."
       },
       "CurrentUserResponse": {
         "type": "object",
@@ -25371,6 +26344,32 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "last_maintained_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "next_maintenance_due": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_status": {
+            "$ref": "#/components/schemas/MaintenanceStatus"
+          },
           "node_id": {
             "type": "string"
           },
@@ -26192,6 +27191,132 @@
         },
         "additionalProperties": false
       },
+      "MaintenanceAssetKind": {
+        "enum": [
+          "cabinet",
+          "iot_node",
+          "pole"
+        ],
+        "type": "string"
+      },
+      "MaintenanceDueItem": {
+        "required": [
+          "asset_id",
+          "commune_id"
+        ],
+        "type": "object",
+        "properties": {
+          "asset_kind": {
+            "enum": [
+              "cabinet",
+              "iot_node"
+            ],
+            "type": "string"
+          },
+          "asset_id": {
+            "type": "string"
+          },
+          "cabinet_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "commune_id": {
+            "type": "string"
+          },
+          "data_source": {
+            "$ref": "#/components/schemas/DataSource"
+          },
+          "location": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetLocation"
+              }
+            ],
+            "nullable": true
+          },
+          "install_date": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "last_maintained_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "next_maintenance_due": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_status": {
+            "$ref": "#/components/schemas/MaintenanceStatus"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MaintenanceDueItemPagedResult": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceDueItem"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "MaintenanceStatus": {
+        "enum": [
+          "unknown",
+          "upcoming",
+          "due",
+          "overdue"
+        ],
+        "type": "string"
+      },
+      "MaintenanceTarget": {
+        "required": [
+          "asset_kind",
+          "asset_id"
+        ],
+        "type": "object",
+        "properties": {
+          "asset_kind": {
+            "enum": [
+              "cabinet",
+              "iot_node"
+            ],
+            "type": "string"
+          },
+          "asset_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "MapBounds": {
         "type": "object",
         "properties": {
@@ -26581,6 +27706,16 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "managing_unit": {
+            "type": "string",
+            "nullable": true
+          },
           "last_maintained_at": {
             "type": "string",
             "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
@@ -26589,6 +27724,16 @@
           },
           "last_maintenance_work_order_id": {
             "type": "string",
+            "nullable": true
+          },
+          "last_maintenance_source": {
+            "enum": [
+              "repair",
+              "maintenance",
+              null
+            ],
+            "type": "string",
+            "description": "Later of the caller-visible completed repair and MAX pole maintenance performed_at. Repair wins equal timestamps; null without either source.",
             "nullable": true
           },
           "photo_count": {
@@ -26764,6 +27909,13 @@
         },
         "additionalProperties": false
       },
+      "PoleMaintenanceSource": {
+        "enum": [
+          "repair",
+          "maintenance"
+        ],
+        "type": "string"
+      },
       "PoleMapBaseline": {
         "required": [
           "direction"
@@ -26822,6 +27974,16 @@
           },
           "last_maintenance_work_order_id": {
             "type": "string",
+            "nullable": true
+          },
+          "last_maintenance_source": {
+            "enum": [
+              "repair",
+              "maintenance",
+              null
+            ],
+            "type": "string",
+            "description": "Later of the caller-visible completed repair and MAX pole maintenance performed_at. Repair wins equal timestamps; null without either source.",
             "nullable": true
           },
           "power_state": {
@@ -28838,6 +30000,11 @@
           "has_geometry": {
             "type": "boolean"
           },
+          "distance_m": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
           "updated_at": {
             "type": "string",
             "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
@@ -29844,6 +31011,12 @@
             "items": {
               "$ref": "#/components/schemas/WorkOrderDetail"
             }
+          },
+          "maintenance_assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderAssetItem"
+            }
           }
         },
         "additionalProperties": false
@@ -30131,7 +31304,8 @@
           "inspection",
           "repair",
           "survey",
-          "pole_gps_update"
+          "pole_gps_update",
+          "maintenance"
         ],
         "type": "string"
       },
@@ -30220,6 +31394,34 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "date",
+            "nullable": true
+          },
+          "managing_unit": {
+            "maxLength": 256,
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Trimmed; blank clears.",
+            "nullable": true
+          },
+          "rated_capacity_kva": {
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "type": "number",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Finite and strictly positive.",
+            "format": "double",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "int32",
+            "nullable": true
+          },
           "external_ref": {
             "maxLength": 64,
             "type": "string",
@@ -30356,6 +31558,20 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "int32",
+            "nullable": true
+          },
           "data_source": {
             "$ref": "#/components/schemas/DataSource"
           },
@@ -30417,6 +31633,18 @@
         ],
         "type": "object",
         "properties": {
+          "install_date": {
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "date",
+            "nullable": true
+          },
+          "managing_unit": {
+            "maxLength": 256,
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Trimmed; blank clears.",
+            "nullable": true
+          },
           "external_ref": {
             "maxLength": 64,
             "type": "string",
@@ -30943,6 +32171,118 @@
         },
         "additionalProperties": false
       },
+      "WorkOrderAssetItem": {
+        "required": [
+          "asset_id",
+          "commune_id"
+        ],
+        "type": "object",
+        "properties": {
+          "asset_kind": {
+            "enum": [
+              "cabinet",
+              "iot_node"
+            ],
+            "type": "string"
+          },
+          "asset_id": {
+            "type": "string"
+          },
+          "commune_id": {
+            "type": "string"
+          },
+          "data_source": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DataSource"
+              }
+            ],
+            "nullable": true
+          },
+          "cabinet_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "cabinet_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "location": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetLocation"
+              }
+            ],
+            "nullable": true
+          },
+          "install_date": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_interval_months": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "last_maintained_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "next_maintenance_due": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "maintenance_status": {
+            "$ref": "#/components/schemas/MaintenanceStatus"
+          },
+          "deleted_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "work_order_id": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkOrderAssetItemPagedResult": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderAssetItem"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "WorkOrderAssignee": {
         "type": "object",
         "properties": {
@@ -31028,6 +32368,12 @@
           },
           "task_kind": {
             "$ref": "#/components/schemas/TaskKind"
+          },
+          "asset_targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceTarget"
+            }
           },
           "segment_id": {
             "type": "string",
@@ -31145,6 +32491,12 @@
             "nullable": true
           },
           "segment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maintenance_ids": {
             "type": "array",
             "items": {
               "type": "string"
@@ -31308,6 +32660,12 @@
           },
           "task_kind": {
             "$ref": "#/components/schemas/TaskKind"
+          },
+          "asset_targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceTarget"
+            }
           },
           "segment_id": {
             "type": "string",
@@ -31862,6 +33220,9 @@
     },
     {
       "name": "AssetImport"
+    },
+    {
+      "name": "AssetMaintenance"
     },
     {
       "name": "Assets"

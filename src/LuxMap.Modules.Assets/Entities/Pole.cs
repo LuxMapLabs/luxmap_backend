@@ -100,6 +100,10 @@ public class Pole : ICommuneScoped, IExternallyReferenced, IUpdateStamped
     /// </remarks>
     public string? Note { get; set; }
 
+    /// <summary>Installation of the structure, independent of the replaceable fitting's date.</summary>
+    public DateOnly? InstallDate { get; set; }
+    public string? ManagingUnit { get; set; }
+
     /// <summary>
     /// Which of Branch C's three data sources this pole belongs to. Contract section 2.9 registers
     /// the FO-07 calibration rig as ordinary poles on an ordinary segment so the pipeline never

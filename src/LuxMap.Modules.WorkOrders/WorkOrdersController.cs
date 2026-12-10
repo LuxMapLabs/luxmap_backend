@@ -166,6 +166,14 @@ public sealed class WorkOrdersController(WorkOrderService service, WorkOrderPole
         return service.Assignees(communes[0], PageRequest.Create(page.Page), ct);
     }
 
+    /// <summary>Ordered cabinet/node maintenance targets, scoped through the parent; empty for other task kinds.</summary>
+    [HttpGet("{id}/assets")]
+    [Authorize(Policy = LuxMapPolicies.ReadWorkOrders)]
+    [ProducesResponseType<PagedResult<WorkOrderAssetItem>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public Task<PagedResult<WorkOrderAssetItem>> Assets(string id, PageQuery page, CancellationToken ct)
+        => service.AssetsAsync(id, page.ToPageRequest(), ct);
+
     [HttpPost]
     [ProducesResponseType(typeof(WorkOrderDetail), 201)]
     [ProducesResponseType(typeof(ApiErrorResponse), 409)]

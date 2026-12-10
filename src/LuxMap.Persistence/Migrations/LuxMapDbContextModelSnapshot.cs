@@ -24,6 +24,8 @@ namespace LuxMap.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "postgis");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("asset_maintenance_id_seq");
+
             modelBuilder.HasSequence("cabinet_asset_photo_id_seq");
 
             modelBuilder.HasSequence("cabinet_id_seq");
@@ -172,6 +174,134 @@ namespace LuxMap.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_storage_reconciliation_samples", "cardinality(orphan_sample) <= LEAST(orphan_count, 20) AND cardinality(missing_sample) <= LEAST(missing_count, 20)");
                         });
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.Assets.Entities.AssetMaintenance", b =>
+                {
+                    b.Property<string>("MaintenanceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasColumnName("maintenance_id")
+                        .HasDefaultValueSql("luxmap_format_id('AMT', nextval('asset_maintenance_id_seq'), 6)")
+                        .HasAnnotation("LuxMap:PrefixedIdSequence", "asset_maintenance_id_seq");
+
+                    b.Property<string>("AssetKind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("asset_kind");
+
+                    b.Property<string>("CabinetId")
+                        .HasColumnType("text")
+                        .HasColumnName("cabinet_id");
+
+                    b.Property<Guid?>("ClientOpId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_op_id");
+
+                    b.Property<string>("CommuneId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("commune_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("DataSource")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("data_source");
+
+                    b.Property<string>("NodeId")
+                        .HasColumnType("text")
+                        .HasColumnName("node_id");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<DateTime>("PerformedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("performed_at");
+
+                    b.Property<string>("PerformedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("performed_by");
+
+                    b.Property<string>("PoleId")
+                        .HasColumnType("text")
+                        .HasColumnName("pole_id");
+
+                    b.Property<string>("WorkOrderId")
+                        .HasColumnType("text")
+                        .HasColumnName("work_order_id");
+
+                    b.HasKey("MaintenanceId")
+                        .HasName("pk_asset_maintenance");
+
+                    b.HasIndex("ClientOpId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_asset_maintenance_client_op")
+                        .HasFilter("client_op_id IS NOT NULL");
+
+                    b.HasIndex("CommuneId")
+                        .HasDatabaseName("ix_asset_maintenance_commune_id");
+
+                    b.HasIndex("PerformedBy")
+                        .HasDatabaseName("ix_asset_maintenance_performed_by");
+
+                    b.HasIndex("PoleId", "CommuneId")
+                        .HasDatabaseName("ix_asset_maintenance_pole_id_commune_id");
+
+                    b.HasIndex("WorkOrderId", "CabinetId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_asset_maintenance_wo_cabinet")
+                        .HasFilter("work_order_id IS NOT NULL AND cabinet_id IS NOT NULL");
+
+                    b.HasIndex("WorkOrderId", "CommuneId")
+                        .HasDatabaseName("ix_asset_maintenance_work_order");
+
+                    b.HasIndex("WorkOrderId", "NodeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_asset_maintenance_wo_node")
+                        .HasFilter("work_order_id IS NOT NULL AND node_id IS NOT NULL");
+
+                    b.HasIndex("CommuneId", "PerformedAt", "MaintenanceId")
+                        .IsDescending(false, true, false)
+                        .HasDatabaseName("ix_asset_maintenance_commune_time");
+
+                    b.HasIndex("CabinetId", "CommuneId", "PerformedAt", "MaintenanceId")
+                        .IsDescending(false, false, true, false)
+                        .HasDatabaseName("ix_asset_maintenance_cabinet_time");
+
+                    b.HasIndex("CommuneId", "PoleId", "PerformedAt", "MaintenanceId")
+                        .IsDescending(false, false, true, false)
+                        .HasDatabaseName("ix_asset_maintenance_pole_time");
+
+                    b.HasIndex("NodeId", "CommuneId", "PerformedAt", "MaintenanceId")
+                        .IsDescending(false, false, true, false)
+                        .HasDatabaseName("ix_asset_maintenance_node_time");
+
+                    b.ToTable("asset_maintenance", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_asset_maintenance_asset_kind", "\"asset_kind\" IN ('cabinet', 'iot_node', 'pole')");
+
+                            t.HasCheckConstraint("ck_asset_maintenance_data_source", "\"data_source\" IN ('field', 'public_imagery', 'calibration_rig', 'simulated')");
+
+                            t.HasCheckConstraint("ck_asset_maintenance_node_source", "asset_kind <> 'iot_node' OR data_source IN ('calibration_rig','simulated')");
+
+                            t.HasCheckConstraint("ck_asset_maintenance_note", "char_length(btrim(note)) BETWEEN 1 AND 2000");
+
+                            t.HasCheckConstraint("ck_asset_maintenance_target", "(asset_kind = 'cabinet' AND cabinet_id IS NOT NULL AND node_id IS NULL AND pole_id IS NULL) OR (asset_kind = 'iot_node' AND node_id IS NOT NULL AND cabinet_id IS NULL AND pole_id IS NULL) OR (asset_kind = 'pole' AND pole_id IS NOT NULL AND cabinet_id IS NULL AND node_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_asset_maintenance_time", "isfinite(performed_at) AND isfinite(created_at) AND performed_at <= created_at + interval '5 minutes'");
+                        });
+
+                    b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
                 });
 
             modelBuilder.Entity("LuxMap.Modules.Assets.Entities.CabinetAssetPhoto", b =>
@@ -326,6 +456,22 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("geometry(Point,4326)")
                         .HasColumnName("geom");
 
+                    b.Property<DateOnly?>("InstallDate")
+                        .HasColumnType("date")
+                        .HasColumnName("install_date");
+
+                    b.Property<int?>("MaintenanceIntervalMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("maintenance_interval_months");
+
+                    b.Property<string>("ManagingUnit")
+                        .HasColumnType("text")
+                        .HasColumnName("managing_unit");
+
+                    b.Property<double?>("RatedCapacityKva")
+                        .HasColumnType("double precision")
+                        .HasColumnName("rated_capacity_kva");
+
                     b.Property<DateTime>("UpdatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -360,6 +506,12 @@ namespace LuxMap.Persistence.Migrations
 
                     b.ToTable("electrical_cabinet", null, t =>
                         {
+                            t.HasCheckConstraint("ck_cabinet_maintenance_interval", "maintenance_interval_months IS NULL OR maintenance_interval_months BETWEEN 1 AND 120");
+
+                            t.HasCheckConstraint("ck_cabinet_managing_unit", "managing_unit IS NULL OR char_length(btrim(managing_unit)) BETWEEN 1 AND 256");
+
+                            t.HasCheckConstraint("ck_cabinet_rated_capacity", "rated_capacity_kva IS NULL OR (rated_capacity_kva > 0 AND rated_capacity_kva <> 'NaN'::float8 AND rated_capacity_kva <> 'Infinity'::float8 AND rated_capacity_kva <> '-Infinity'::float8)");
+
                             t.HasCheckConstraint("ck_electrical_cabinet_data_source", "\"data_source\" IN ('field', 'public_imagery', 'calibration_rig', 'simulated')");
                         });
 
@@ -630,6 +782,14 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("geometry(Point,4326)")
                         .HasColumnName("geom");
 
+                    b.Property<DateOnly?>("InstallDate")
+                        .HasColumnType("date")
+                        .HasColumnName("install_date");
+
+                    b.Property<string>("ManagingUnit")
+                        .HasColumnType("text")
+                        .HasColumnName("managing_unit");
+
                     b.Property<bool>("NearSensitivePoi")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -686,6 +846,8 @@ namespace LuxMap.Persistence.Migrations
                             t.HasCheckConstraint("ck_pole_feeder_source", "\"feeder_source\" IS NULL OR \"feeder_source\" IN ('verified', 'inferred')");
 
                             t.HasCheckConstraint("ck_pole_feeder_source_matches_feeder", "(feeder_id IS NULL) = (feeder_source IS NULL)");
+
+                            t.HasCheckConstraint("ck_pole_managing_unit", "managing_unit IS NULL OR char_length(btrim(managing_unit)) BETWEEN 1 AND 256");
 
                             t.HasCheckConstraint("ck_pole_note_length", "char_length(note) <= 1000");
                         });
@@ -2059,9 +2221,17 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("firmware_version_id");
 
+                    b.Property<DateOnly?>("InstallDate")
+                        .HasColumnType("date")
+                        .HasColumnName("install_date");
+
                     b.Property<DateTime?>("LastReportAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_report_at");
+
+                    b.Property<int?>("MaintenanceIntervalMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("maintenance_interval_months");
 
                     b.Property<string>("NodeRole")
                         .IsRequired()
@@ -2111,6 +2281,8 @@ namespace LuxMap.Persistence.Migrations
                             t.HasCheckConstraint("ck_iot_node_data_source", "\"data_source\" IN ('field', 'public_imagery', 'calibration_rig', 'simulated')");
 
                             t.HasCheckConstraint("ck_iot_node_data_source_not_field", "data_source IN ('calibration_rig', 'simulated')");
+
+                            t.HasCheckConstraint("ck_iot_node_maintenance_interval", "maintenance_interval_months IS NULL OR maintenance_interval_months BETWEEN 1 AND 120");
 
                             t.HasCheckConstraint("ck_iot_node_node_role", "\"node_role\" IN ('segment_controller')");
                         });
@@ -5039,6 +5211,8 @@ namespace LuxMap.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_work_order_completed", "wo_status NOT IN ('done','verified') OR (completed_at IS NOT NULL AND report_note IS NOT NULL)");
 
+                            t.HasCheckConstraint("ck_work_order_maintenance_target", "task_kind <> 'maintenance' OR (segment_id IS NULL AND cluster_id IS NULL AND parent_work_order_id IS NULL AND root_work_order_id IS NULL)");
+
                             t.HasCheckConstraint("ck_work_order_materials_note_not_blank", "materials_note IS NULL OR btrim(materials_note) <> ''");
 
                             t.HasCheckConstraint("ck_work_order_materials_used_not_blank", "materials_used IS NULL OR btrim(materials_used) <> ''");
@@ -5051,11 +5225,90 @@ namespace LuxMap.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_work_order_survey_target", "task_kind <> 'survey' OR (segment_id IS NULL AND cluster_id IS NULL)");
 
-                            t.HasCheckConstraint("ck_work_order_task_kind", "\"task_kind\" IN ('inspection', 'repair', 'survey', 'pole_gps_update')");
+                            t.HasCheckConstraint("ck_work_order_task_kind", "\"task_kind\" IN ('inspection', 'repair', 'survey', 'pole_gps_update', 'maintenance')");
 
                             t.HasCheckConstraint("ck_work_order_title_not_blank", "btrim(title) <> ''");
 
                             t.HasCheckConstraint("ck_work_order_wo_status", "\"wo_status\" IN ('open', 'assigned', 'in_progress', 'done', 'verified', 'cancelled')");
+                        });
+
+                    b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.WorkOrders.Entities.WorkOrderAssetTarget", b =>
+                {
+                    b.Property<string>("WorkOrderId")
+                        .HasColumnType("text")
+                        .HasColumnName("work_order_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("AssetKind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("asset_kind");
+
+                    b.Property<string>("CabinetId")
+                        .HasColumnType("text")
+                        .HasColumnName("cabinet_id");
+
+                    b.Property<string>("CommuneId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("commune_id");
+
+                    b.Property<string>("NodeId")
+                        .HasColumnType("text")
+                        .HasColumnName("node_id");
+
+                    b.Property<DateTime?>("ReleasedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("released_at");
+
+                    b.HasKey("WorkOrderId", "Position")
+                        .HasName("pk_work_order_asset_target");
+
+                    b.HasIndex("CommuneId")
+                        .HasDatabaseName("ix_wo_asset_target_commune_id");
+
+                    b.HasIndex("CabinetId", "CommuneId")
+                        .HasDatabaseName("ix_wo_asset_target_cabinet_commune");
+
+                    b.HasIndex("NodeId", "CommuneId")
+                        .HasDatabaseName("ix_wo_asset_target_node_commune");
+
+                    b.HasIndex("WorkOrderId", "CabinetId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_wo_asset_target_order_cabinet")
+                        .HasFilter("cabinet_id IS NOT NULL");
+
+                    b.HasIndex("WorkOrderId", "CommuneId")
+                        .HasDatabaseName("ix_wo_asset_target_work_order_commune");
+
+                    b.HasIndex("WorkOrderId", "NodeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_wo_asset_target_order_node")
+                        .HasFilter("node_id IS NOT NULL");
+
+                    b.HasIndex(new[] { "CabinetId" }, "ux_wo_asset_target_cabinet_active")
+                        .IsUnique()
+                        .HasDatabaseName("ux_wo_asset_target_cabinet_active")
+                        .HasFilter("cabinet_id IS NOT NULL AND released_at IS NULL");
+
+                    b.HasIndex(new[] { "NodeId" }, "ux_wo_asset_target_node_active")
+                        .IsUnique()
+                        .HasDatabaseName("ux_wo_asset_target_node_active")
+                        .HasFilter("node_id IS NOT NULL AND released_at IS NULL");
+
+                    b.ToTable("work_order_asset_target", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_wo_asset_target_kind", "asset_kind IN ('cabinet','iot_node')");
+
+                            t.HasCheckConstraint("ck_wo_asset_target_position", "position >= 0");
+
+                            t.HasCheckConstraint("ck_wo_asset_target_reference", "(asset_kind = 'cabinet' AND cabinet_id IS NOT NULL AND node_id IS NULL) OR (asset_kind = 'iot_node' AND node_id IS NOT NULL AND cabinet_id IS NULL)");
                         });
 
                     b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
@@ -5890,7 +6143,7 @@ namespace LuxMap.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_audit_event_before_state_object", "before_state IS NULL OR jsonb_typeof(before_state) = 'object'");
 
-                            t.HasCheckConstraint("ck_audit_event_entity_type", "\"entity_type\" IN ('pole_asset_photo', 'cabinet_asset_photo', 'work_order', 'fault', 'survey_sweep', 'lighting_request', 'lighting_command', 'qr_code', 'citizen_report', 'pole', 'survey_recurring_schedule', 'dashboard_report')");
+                            t.HasCheckConstraint("ck_audit_event_entity_type", "\"entity_type\" IN ('pole_asset_photo', 'cabinet_asset_photo', 'work_order', 'fault', 'survey_sweep', 'lighting_request', 'lighting_command', 'qr_code', 'citizen_report', 'pole', 'survey_recurring_schedule', 'dashboard_report', 'asset_maintenance')");
 
                             t.HasCheckConstraint("ck_audit_event_has_state", "before_state IS NOT NULL OR after_state IS NOT NULL");
                         });
@@ -6169,6 +6422,37 @@ namespace LuxMap.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_artifact_version_metadata", "jsonb_typeof(metadata) = 'object'");
                         });
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.Assets.Entities.AssetMaintenance", b =>
+                {
+                    b.HasOne("LuxMap.Persistence.AdministrativeUnit", null)
+                        .WithMany()
+                        .HasForeignKey("CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_maintenance_administrative_unit_commune_id");
+
+                    b.HasOne("LuxMap.Modules.Identity.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("PerformedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_maintenance_app_user_performed_by");
+
+                    b.HasOne("LuxMap.Modules.Assets.Entities.ElectricalCabinet", null)
+                        .WithMany()
+                        .HasForeignKey("CabinetId", "CommuneId")
+                        .HasPrincipalKey("CabinetId", "CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_asset_maintenance_electrical_cabinet_cabinet_id_commune_id");
+
+                    b.HasOne("LuxMap.Modules.IOT.Entities.IotNodeIdentity", null)
+                        .WithMany()
+                        .HasForeignKey("NodeId", "CommuneId")
+                        .HasPrincipalKey("NodeId", "CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_asset_maintenance_iot_node_identity_node_id_commune_id");
                 });
 
             modelBuilder.Entity("LuxMap.Modules.Assets.Entities.CabinetAssetPhoto", b =>
@@ -7556,6 +7840,31 @@ namespace LuxMap.Persistence.Migrations
                         .HasPrincipalKey("WorkOrderId", "CommuneId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_work_order_work_order_root_work_order_id_commune_id");
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.WorkOrders.Entities.WorkOrderAssetTarget", b =>
+                {
+                    b.HasOne("LuxMap.Persistence.AdministrativeUnit", null)
+                        .WithMany()
+                        .HasForeignKey("CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_work_order_asset_target_administrative_unit_commune_id");
+
+                    b.HasOne("LuxMap.Modules.Assets.Entities.ElectricalCabinet", null)
+                        .WithMany()
+                        .HasForeignKey("CabinetId", "CommuneId")
+                        .HasPrincipalKey("CabinetId", "CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_work_order_asset_target_electrical_cabinet_cabinet_id_commu");
+
+                    b.HasOne("LuxMap.Modules.WorkOrders.Entities.WorkOrder", null)
+                        .WithMany()
+                        .HasForeignKey("WorkOrderId", "CommuneId")
+                        .HasPrincipalKey("WorkOrderId", "CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_work_order_asset_target_work_order_work_order_id_commune_id");
                 });
 
             modelBuilder.Entity("LuxMap.Modules.WorkOrders.Entities.WorkOrderAttachment", b =>

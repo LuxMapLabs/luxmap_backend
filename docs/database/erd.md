@@ -73,6 +73,32 @@ D-1 phương án C: clip một đèn nằm **trong chính dòng `work_order_pole
 Migration `AddPoleVideoColumns` (chỉ thêm; `Down()` từ chối khi đã có clip hoặc audit `viewed`). Chưa có endpoint — PV-b/PV-c.
 
 
+## Bổ sung ASSET-MAINTENANCE C (09/12/2026, Mỹ duyệt Phase 1)
+
+Thêm tám cột register nullable và `asset_maintenance` ở Assets (AM-C1…AM-C10 SELF-SIGNED);
+[đặc tả C](../asset-maintenance.md). Maintenance là sự kiện con người, append-only, không version thuật toán.
+C3 (Mỹ ký addendum 09/12) thêm `pole_id`, mở CHECK thành typed XOR cabinet/node/pole, FK ghép cùng xã Restrict; node trỏ retained identity, không giữ active node khỏi bị xoá.
+FK WO optional chỉ ở DB trong C; Run B bên dưới thêm writer done, không đổi các migration C.
+Last/due/status/feeder count tính lúc đọc, không có cột aggregate. Cột lấy thời điểm muộn hơn giữa repair của #348 và MAX log,
+nguồn `repair|maintenance|null`, WO ID chỉ khi repair thắng; không sao repair vào log. Cột không có interval/due.
+Migration mới `AddPoleAssetMaintenance`: FK DB-only `(pole_id, commune_id)` → pole Restrict dùng lại `ak_pole_photo_target`,
+index dẫn đầu xã, Down từ chối khi còn log cột, không xoá unique đích dùng chung. Rollback không xoá dữ liệu để ép Down.
+
+## Bổ sung ASSET-MAINTENANCE B (09/12/2026, Mỹ duyệt D-items và addendum chỉ tủ/node)
+
+`task_kind` có giá trị thứ năm `maintenance` (**BREAKING enum**, AM-B1…10 SELF-SIGNED).
+`work_order_asset_target` ở WorkOrders: PK `(work_order_id,position)`, `position >= 0`, `commune_id`,
+`asset_kind=cabinet|iot_node`, nullable `cabinet_id`/`node_id` typed XOR, nullable `released_at`.
+Implement ICommuneScoped + IAudited; release thay đổi nên không immutable. FKs Restrict `(work_order_id,commune_id)` → WO,
+`(cabinet_id,commune_id)` → cabinet, `(node_id,commune_id)` → retained identity (FK node chỉ ở DB), và HasCommuneReference.
+Giữ index xã đầy đủ; index ghép WO/xã, cabinet/xã, node/xã; unique mỗi WO×target và partial unique mỗi asset chưa release.
+CHECK WO maintenance không segment/cluster/parent/root. Cross-row maintenance-only, ≥1 target, không fault/pole/segment links
+được canh ở service (không thêm cross-table trigger). Tủ và node là hai tài sản độc lập; cột/bóng không là mục tiêu.
+Done đầu ghi N immutable log + WO + một audit snapshot N log + notice/receipt trong cùng SaveChanges/transaction;
+unique `(work_order_id,cabinet_id)` / `(work_order_id,node_id)` trên log có filter cả hai NOT NULL.
+Return/recomplete giữ log đầu; verify/cancel mới release. Xoá node kiểm target chưa release ở cả hai đường dưới khoá node;
+identity sống lâu hơn active node. Migration mới `AddMaintenanceWorkOrders`, Down từ chối data/audit B trước mọi DROP, giữ C.
+
 ## ERD
 
 Ký hiệu trong ngoặc của khoá: `HIỆN CÓ`, `SỬA` (bảng có, thêm/đổi cột), `MỚI`. Chỉ vẽ cột chính và quan hệ miền;
@@ -100,6 +126,10 @@ erDiagram
         text external_ref
         point geom "BẮT BUỘC (CAB-1)"
         text data_source
+        date install_date "nullable — AM-C1"
+        text managing_unit "nullable"
+        double rated_capacity_kva "nullable, hữu hạn >0"
+        int maintenance_interval_months "nullable, 1..120"
     }
     road_segment {
         text segment_id PK "HIỆN CÓ"
@@ -112,6 +142,8 @@ erDiagram
         text pole_id PK "HIỆN CÓ"
         text segment_id FK "nullable — POLE-SEGMENT-NULL"
         text feeder_id FK
+        date install_date "nullable — ngày cấu trúc, AM-C1"
+        text managing_unit "nullable"
     }
     fixture {
         text fixture_id PK "SỬA FX-1 (Q12)"
@@ -130,6 +162,28 @@ erDiagram
         text cabinet_id FK "BẮT BUỘC, nhiều node / tủ (CAB-MN-1)"
         text credential_hash "nullable — SHA-256 hex của bí mật thiết bị (LIGHT-CTRL 2a)"
         timestamptz credential_set_at "nullable — NULL cùng credential_hash (CHECK)"
+        date install_date "nullable — AM-C1"
+        int maintenance_interval_months "nullable, 1..120"
+    }
+    iot_node_identity {
+        text node_id PK "HIỆN CÓ — giữ khi xoá thiết bị"
+        text commune_id FK
+        timestamptz deleted_at "nullable"
+    }
+    asset_maintenance {
+        text maintenance_id PK "MỚI — AMT, tối thiểu 6 chữ số"
+        text asset_kind "cabinet / iot_node / pole (C3)"
+        text cabinet_id FK "XOR node_id / pole_id, cùng xã"
+        text node_id FK "retained identity, cùng xã"
+        text pole_id FK "C3: nullable, XOR, cùng xã Restrict"
+        text commune_id FK
+        timestamptz performed_at
+        text performed_by FK
+        text note
+        text work_order_id FK "nullable, server-owned"
+        text data_source "snapshot"
+        uuid client_op_id "unique nếu non-null"
+        timestamptz created_at
     }
     feeder_control {
         text feeder_id PK "HIỆN CÓ"
@@ -143,9 +197,18 @@ erDiagram
         jsonb settings "ISO, shutter, fps, EIS/HDR tắt..."
     }
     work_order {
-        text work_order_id PK "SỬA: task_kind + survey"
+        text work_order_id PK "SỬA: task_kind + maintenance"
         text task_kind
         bigint capture_profile_id FK "survey"
+    }
+    work_order_asset_target {
+        text work_order_id PK,FK "Run B: maintenance only"
+        int position PK "0-based request order"
+        text commune_id FK
+        text asset_kind "cabinet | iot_node"
+        text cabinet_id FK "nullable XOR node_id"
+        text node_id FK "nullable, retained identity"
+        timestamptz released_at "nullable; verify/cancel only"
     }
     work_order_segment {
         text work_order_id PK "MỚI (Q6)"
@@ -320,6 +383,10 @@ erDiagram
 
     electrical_cabinet ||--o{ feeder : "cấp"
     electrical_cabinet ||--o{ iot_node : "chứa"
+    electrical_cabinet |o--o{ asset_maintenance : "XOR node / pole, Restrict"
+    iot_node_identity |o--o{ asset_maintenance : "lịch sử thiết bị, Restrict"
+    pole |o--o{ asset_maintenance : "C3: lịch sử cột, Restrict"
+    work_order |o--o{ asset_maintenance : "B: first done, một WO x target"
     road_segment |o--o{ pole : "chưa phân tuyến khi null"
     feeder ||--o{ pole : ""
     pole ||--o{ fixture : ""
@@ -327,6 +394,9 @@ erDiagram
     iot_node ||--o{ feeder_control : ""
     feeder ||--o| feeder_control : ""
     capture_profile ||--o{ work_order : ""
+    work_order ||--o{ work_order_asset_target : "maintenance, cùng xã Restrict"
+    electrical_cabinet |o--o{ work_order_asset_target : "XOR node, Restrict"
+    iot_node_identity |o--o{ work_order_asset_target : "DB-only FK, Restrict"
     work_order ||--o{ work_order_segment : ""
     road_segment ||--o{ work_order_segment : ""
     work_order ||--o{ survey_sweep : "khảo sát lại"

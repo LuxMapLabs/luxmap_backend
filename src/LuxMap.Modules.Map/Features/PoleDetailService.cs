@@ -34,7 +34,7 @@ namespace LuxMap.Modules.Map.Features;
 /// </para>
 /// </remarks>
 public sealed class PoleDetailService(
-    LuxMapDbContext db, SurveyMediaAccess mediaAccess, WarrantyCalendar warranty, LuxMap.Modules.Assets.IPoleMaintenanceLookup maintenance,
+    LuxMapDbContext db, SurveyMediaAccess mediaAccess, WarrantyCalendar warranty, LuxMap.Modules.Assets.Maintenance.PoleMaintenanceReader maintenance,
     Microsoft.Extensions.Options.IOptions<LuxProtocolOptions> stationaryProtocol, LuxMap.Modules.Assets.IFeederPowerLookup? feederPower = null)
 {
     public const int HistoryPoints = 30;
@@ -96,7 +96,8 @@ public sealed class PoleDetailService(
         {
             AssetPhotos = (await new AssetPhotoReader(db).PolesAsync([poleId], ct)).GetValueOrDefault(poleId) ?? [],
             PoleId = pole.PoleId,
-            LastMaintainedAt = maintained?.CompletedAt,
+            LastMaintainedAt = maintained?.LastMaintainedAt,
+            LastMaintenanceSource = maintained?.Source,
             LastMaintenanceWorkOrderId = maintained?.WorkOrderId,
             PowerState = powerState,
             SegmentId = pole.SegmentId,

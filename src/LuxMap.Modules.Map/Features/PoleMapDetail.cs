@@ -14,11 +14,14 @@ namespace LuxMap.Modules.Map.Features;
 /// </remarks>
 public sealed record PoleMapDetail
 {
-    /// <summary>Latest non-null completion time of a visible done/verified repair covering this pole; UTC, or null.</summary>
+    /// <summary>Later of visible completed repair time and recorded pole maintenance time; UTC, or null.</summary>
     public DateTime? LastMaintainedAt { get; init; }
 
-    /// <summary>The repair that supplied LastMaintainedAt; null when no qualifying repair exists.</summary>
+    /// <summary>The repair that supplied LastMaintainedAt; null when maintenance wins or there is no history.</summary>
     public string? LastMaintenanceWorkOrderId { get; init; }
+
+    /// <summary>repair or maintenance according to the winning source; null when neither exists.</summary>
+    public LuxMap.Modules.Assets.Maintenance.PoleMaintenanceSource? LastMaintenanceSource { get; init; }
 
 
     public FeederPowerState PowerState { get; init; }

@@ -49,7 +49,8 @@ public sealed class AssetReadShapeTests(AssetImportFixture fixture)
             "pole_id", "external_ref", "segment_id", "feeder_id", "commune_id", "commune_name", "data_source",
             "near_sensitive_poi", "location", "active_fixture", "active_fixtures", "note", "updated_at", "updated_by", "updated_by_name",
             "feeder_source", "cabinet_id", "cabinet_name", "cabinet_source", "photo_count", "cover_photo",
-            "last_maintained_at", "last_maintenance_work_order_id",
+            "last_maintained_at", "last_maintenance_work_order_id", "last_maintenance_source",
+            "install_date", "managing_unit", // ASSET-MAINTENANCE C (AM-C1): the pole structure, not its fixture
         ];
 
         Assert.Equal([.. expected.Order(StringComparer.Ordinal)], [.. keys.Order(StringComparer.Ordinal)]);

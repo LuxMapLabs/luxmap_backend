@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using LuxMap.Modules.Assets.Crud;
+using LuxMap.Modules.Assets.Maintenance;
 using LuxMap.Modules.Assets.Entities;
 using LuxMap.Modules.Faults;
 using LuxMap.Modules.Faults.Entities;
@@ -23,7 +24,7 @@ namespace LuxMap.Modules.WorkOrders;
 
 public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAccessor actor,
     IAuditTrail audit, FaultTransitions transitions, ISurveyFindingLookup surveys, PoleRelocation relocation,
-    IRepairStatusPublication repairStatus, ILampStatePublication lampStates, WorkOrderFaultEligibility faultEligibility)
+    IRepairStatusPublication repairStatus, ILampStatePublication lampStates, WorkOrderFaultEligibility faultEligibility, AssetMaintenanceService maintenance)
 {
     private string ActorId => actor.UserId ?? throw new LuxMapException("UNAUTHENTICATED", HttpStatusCode.Unauthorized, "Authentication required.");
 
@@ -87,6 +88,8 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
                              select new { link.WorkOrderId, fault.FaultId, fault.PriorityScore }).ToListAsync(ct);
         var targets = await db.Set<WorkOrderPoleTarget>().AsNoTracking().Where(x => ids.Contains(x.WorkOrderId))
             .OrderBy(x => x.Position).Select(x => new { x.WorkOrderId, x.PoleId }).ToListAsync(ct);
+        var assetTargets = await db.Set<WorkOrderAssetTarget>().AsNoTracking().Where(t => ids.Contains(t.WorkOrderId))
+            .OrderBy(t => t.Position).ToListAsync(ct);
         var people = await WorkOrderPeople.LoadAsync(db, orders, ct);
         return orders.Select(wo => new WorkOrderItem
         {
@@ -102,6 +105,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             ParentWorkOrderId = wo.ParentWorkOrderId, CaseId = wo.RootWorkOrderId ?? wo.WorkOrderId,
             FaultIds = members.Where(x => x.WorkOrderId == wo.WorkOrderId).Select(x => x.FaultId).ToArray(),
             PoleIds = targets.Where(x => x.WorkOrderId == wo.WorkOrderId).Select(x => x.PoleId).ToArray(),
+            AssetTargets = assetTargets.Where(t => t.WorkOrderId == wo.WorkOrderId).Select(Target).ToArray(),
             PriorityScore = members.Where(x => x.WorkOrderId == wo.WorkOrderId).Select(x => x.PriorityScore).DefaultIfEmpty().Max(),
         }).ToArray();
     }
@@ -121,6 +125,8 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
                                  Lng = fault.Lng ?? (pole == null || pole.Geom == null ? 0 : pole.Geom.X) }).ToListAsync(ct);
         var targets = await db.Set<WorkOrderPoleTarget>().AsNoTracking().Where(x => x.WorkOrderId == id)
             .OrderBy(x => x.Position).ToListAsync(ct);
+        var assetTargets = await db.Set<WorkOrderAssetTarget>().AsNoTracking().Where(t => t.WorkOrderId == id).OrderBy(t => t.Position).ToListAsync(ct);
+        var logs = await db.Set<AssetMaintenance>().AsNoTracking().Where(m => m.WorkOrderId == id).ToListAsync(ct);
         var people = await WorkOrderPeople.LoadAsync(db, [wo], ct);
         return new WorkOrderDetail
         {
@@ -136,6 +142,8 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             SegmentIds = await db.Set<WorkOrderSegment>().Where(x => x.WorkOrderId == id).OrderBy(x => x.Position).Select(x => x.SegmentId).ToArrayAsync(ct),
             FaultIds = members.Select(x => x.Fault.FaultId).ToArray(),
             PoleIds = targets.Select(x => x.PoleId).ToArray(),
+            AssetTargets = assetTargets.Select(Target).ToArray(),
+            MaintenanceIds = assetTargets.SelectMany(t => logs.Where(m => m.AssetKind == t.AssetKind && (m.CabinetId ?? m.NodeId) == (t.CabinetId ?? t.NodeId)).Select(m => m.MaintenanceId)).ToArray(),
             PoleLocations = Reported(targets),
             PoleLampReports = LampOnly(targets),
             LampStatePoleIds = targets.Select(x => x.PoleId).ToArray(),
@@ -163,6 +171,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal).ToArray();
         await FaultLocks.LockAsync(db, faultIds, ct);
+        await PrelockMaintenanceBatchAsync(items, ct);
         var created = new List<WorkOrderDetail>(items.Length);
         for (var index = 0; index < items.Length; index++)
         {
@@ -199,6 +208,9 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         var title = ValidTitle(request.Title);
         Schedule(request.ScheduledDate, request.DueDate);
         var kind = request.TaskKind ?? throw OptionalJson.Invalid("task_kind");
+        if (!Enum.IsDefined(kind)) throw OptionalJson.Invalid("task_kind");
+        if (kind == TaskKind.Maintenance) return await CreateMaintenanceCore(request, title, ct);
+        if (OptionalJson.Present(request.AssetTargets)) throw OptionalJson.Invalid("asset_targets");
         if (kind == TaskKind.PoleGpsUpdate) return await CreatePoleGpsCore(request, title, ct);
         if (request.PoleIds is not null) throw OptionalJson.Invalid("pole_ids");
         if (kind == TaskKind.Survey) return await CreateSurveyCore(request, title, ct);
@@ -331,6 +343,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     /// </summary>
     public async Task<WorkOrderDetail> FollowUp(string id, FollowUpWorkOrderRequest request, CancellationToken ct)
     {
+        if (OptionalJson.Present(request.AssetTargets)) throw OptionalJson.Invalid("asset_targets");
         var kind = request.TaskKind ?? throw OptionalJson.Invalid("task_kind");
         Schedule(request.ScheduledDate, request.DueDate);
         var parent = await Find(id, ct);
@@ -476,7 +489,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     public async Task<WorkOrderDetail> Patch(string id, PatchWorkOrderRequest request, CancellationToken ct)
     {
         if (OptionalJson.Present(request.CommuneId)) throw Error("SERVER_OWNED_FIELD", HttpStatusCode.BadRequest);
-        if (new[] { request.WoStatus, request.AssignedTo, request.FaultIds, request.TaskKind, request.SegmentId, request.SegmentIds, request.PoleIds }.Any(OptionalJson.Present))
+        if (new[] { request.WoStatus, request.AssignedTo, request.FaultIds, request.TaskKind, request.SegmentId, request.SegmentIds, request.PoleIds, request.AssetTargets }.Any(OptionalJson.Present))
             throw Error("VALIDATION_FAILED", HttpStatusCode.BadRequest, ("endpoint", "Use /assignee or a status action; targets and task_kind are immutable."));
         if (!new[] { request.Title, request.DueDate, request.ScheduledDate, request.MaterialsNote }.Any(OptionalJson.Present)) throw OptionalJson.Invalid("body");
         var title = OptionalJson.Present(request.Title) ? ValidTitle(OptionalJson.Text(request.Title, "title", false)) : null;
@@ -615,7 +628,16 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         var wo = await Find(id, ct);
         await using var verification = await db.Database.BeginTransactionAsync(ct);
         // Only waiting inspections can gain members. Preserve xmin for competing review decisions.
-        if (wo.TaskKind == TaskKind.Repair && action is "complete" or "cancel")
+        if (wo.TaskKind == TaskKind.Maintenance)
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM work_order WHERE work_order_id = {id} FOR UPDATE", ct);
+            await db.Entry(wo).ReloadAsync(ct);
+            // Reload does not reapply query filters. Recheck visibility/ownership after the lock.
+            await Find(id, ct);
+            if (action is "start" or "complete" && wo.AssignedTo != ActorId)
+                throw Error("WORK_ORDER_NOT_FOUND", HttpStatusCode.NotFound);
+        }
+        else if (wo.TaskKind == TaskKind.Repair && action is "complete" or "cancel")
             await LockRepairOrderAsync(wo, ct);
         else if (action is "start" or "cancel" || (action == "verify" && wo.TaskKind == TaskKind.Repair))
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM work_order WHERE work_order_id = {id} FOR UPDATE", ct);
@@ -639,6 +661,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         var links = await db.Set<WorkOrderFault>().Where(x => x.WorkOrderId == id).ToListAsync(ct);
         var ids = links.Select(x => x.FaultId).ToArray();
         var targets = await db.Set<WorkOrderPoleTarget>().Where(x => x.WorkOrderId == id).OrderBy(x => x.Position).ToListAsync(ct);
+        var assetTargets = await db.Set<WorkOrderAssetTarget>().Where(t => t.WorkOrderId == id).OrderBy(t => t.Position).ToListAsync(ct);
         var before = Snapshot(wo, ids, links: links);
         // PG-12 / RS-5: pole changes and verification commit together, or neither happens.
         var repairVerify = wo.TaskKind == TaskKind.Repair && action == "verify";
@@ -665,6 +688,9 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             else if (OptionalJson.Present(poleLocations)) throw OptionalJson.Invalid("pole_locations");
         }
         var now = UtcMicrosecondClock.UtcNow();
+        var maintenanceLogs = wo.TaskKind == TaskKind.Maintenance && action == "complete"
+            ? await maintenance.StageWorkOrderAsync(id, wo.CommuneId, assetTargets.Select(Target).ToArray(),
+                Effective(claimed, previous, now), now, note!, ct) : [];
         // PG-20: after the poles are placed (a fault takes its place from its pole) and before the order changes (one audit per save).
         var lampOutcomes = gpsVerify
             ? await lampStates.PublishAsync(LampReports(targets), id, wo.AssignedTo!, now, ct) : [];
@@ -735,6 +761,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         {
             foreach (var link in links) link.ReleasedAt = now;
             foreach (var target in targets) target.ReleasedAt = now;
+            foreach (var target in assetTargets) target.ReleasedAt = now;
         }
         wo.UpdatedAt = now;
         var auditAction = action switch
@@ -743,7 +770,10 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             "return" => AuditAction.Returned, "verify" => AuditAction.Verified, _ => AuditAction.Cancelled,
         };
         var after = Snapshot(wo, ids, changes.ToArray(), skipped.ToArray(), links);
-        if (wo.TaskKind == TaskKind.PoleGpsUpdate && action == "complete")
+        if (wo.TaskKind == TaskKind.Maintenance)
+            Record(wo, auditAction, before, new { work_order = after, asset_targets = assetTargets.Select(t => new
+                { t.AssetKind, asset_id = t.CabinetId ?? t.NodeId, t.Position, t.ReleasedAt }), maintenance_logs = maintenanceLogs }, now, note);
+        else if (wo.TaskKind == TaskKind.PoleGpsUpdate && action == "complete")
             Record(wo, auditAction, before,
                 new { work_order = after, pole_locations = Reported(targets), pole_lamp_reports = LampOnly(targets) }, now, note);
         else if (repairVerify)
@@ -931,6 +961,14 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     private async Task Save(string id, string[] faultIds, CancellationToken ct, string[]? poleIds = null)
     {
         try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: "23505" } pg &&
+            pg.ConstraintName is Configurations.WorkOrderAssetTargetConfiguration.ActiveCabinetIndex or Configurations.WorkOrderAssetTargetConfiguration.ActiveNodeIndex
+                or "ux_asset_maintenance_wo_cabinet" or "ux_asset_maintenance_wo_node")
+        {
+            if (db.Database.CurrentTransaction is { } open) await open.RollbackAsync(ct);
+            db.ChangeTracker.Clear();
+            throw Error("ASSET_ALREADY_IN_MAINTENANCE", HttpStatusCode.Conflict);
+        }
         catch (DbUpdateConcurrencyException)
         {
             // A failed statement aborts an open transaction; roll it back before the lookup below.

@@ -125,7 +125,9 @@ public sealed class PoleSegmentNullableTests(AssetImportFixture fixture)
             Assert.Contains("Cannot roll back PoleSegmentNullable: 1 pole(s)", error.MessageText);
             Assert.Contains(migration, await db.Database.GetAppliedMigrationsAsync());
             await AssertCatalog(db, "YES");
-            var preserved = await db.Set<Pole>().IgnoreQueryFilters().SingleAsync(p => p.PoleId == pole.PoleId);
+            // The rollback above already reverted later migrations, so read only columns every schema has (testing.md).
+            var preserved = await db.Set<Pole>().IgnoreQueryFilters().Where(p => p.PoleId == pole.PoleId)
+                .Select(p => new { p.SegmentId, p.CommuneId, p.Geom }).SingleAsync();
             Assert.Null(preserved.SegmentId);
             Assert.Equal(pole.CommuneId, preserved.CommuneId);
             Assert.Equal(pole.Geom, preserved.Geom);
@@ -137,8 +139,7 @@ public sealed class PoleSegmentNullableTests(AssetImportFixture fixture)
             };
             db.Add(road);
             await db.SaveChangesAsync();
-            preserved.SegmentId = road.SegmentId;
-            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE pole SET segment_id = {road.SegmentId} WHERE pole_id = {pole.PoleId}");
             db.ChangeTracker.Clear();
             await migrator.MigrateAsync(previous);
             Assert.DoesNotContain(migration, await db.Database.GetAppliedMigrationsAsync());
