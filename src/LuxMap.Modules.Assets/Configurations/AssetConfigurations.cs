@@ -278,6 +278,11 @@ public sealed class FixtureConfiguration : IEntityTypeConfiguration<Fixture>
         builder.Property(fixture => fixture.FixtureId).HasPrefixedId(PrefixedIds.Fixture);
         builder.Property(fixture => fixture.PoleId).HasColumnType("text").IsRequired();
         builder.Property(fixture => fixture.LampWatt).IsRequired();
+        builder.Property(fixture => fixture.LampCode).HasMaxLength(64);
+        builder.Property(fixture => fixture.LampModel).HasMaxLength(128);
+        builder.HasIndex(fixture => fixture.CommuneId);
+        builder.HasIndex(fixture => new { fixture.CommuneId, fixture.LampCode })
+            .IsUnique().HasFilter("lamp_code IS NOT NULL");
         // No database default: EF would omit a 0 and let the default turn it into 1 instead of the CHECK refusing it
         // (ModelDefaultValueTests). The migration backfills 1, then drops the default. The CHECK's upper bound catches a
         // wattage typed into the count (LAMP-COUNT).

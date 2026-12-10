@@ -31,7 +31,7 @@ internal sealed class WorkbookDocument
     private string? sheetName;
     public List<WorkbookRowError> Errors { get; } = [];
 
-    public static WorkbookDocument Read(Stream stream)
+    public static WorkbookDocument Read(Stream stream, bool reviewedImport = false)
     {
         try
         {
@@ -63,7 +63,8 @@ internal sealed class WorkbookDocument
                     document.Errors.Add(new(name, 1, null, "Duplicate asset sheet."));
                     continue;
                 }
-                document.ReadSheet(part, book.SharedStringTablePart, layout);
+                if (reviewedImport && layout is not null) layout = ReviewedImportHeaders.Layout(layout);
+                document.ReadSheet(part, book.SharedStringTablePart, layout, reviewedImport);
                 if (layout is not null) document.Sheets[layout.Kind] = document.Rows;
             }
             if (document.Sheets.Count == 0)
@@ -77,7 +78,7 @@ internal sealed class WorkbookDocument
         }
     }
 
-    private void ReadSheet(WorksheetPart part, SharedStringTablePart? strings, WorkbookSheets.Layout? layout)
+    private void ReadSheet(WorksheetPart part, SharedStringTablePart? strings, WorkbookSheets.Layout? layout, bool reviewedImport)
     {
         var errorStart = Errors.Count;
         var raw = new List<(int Number, Dictionary<int, Value> Cells)>();
@@ -173,7 +174,8 @@ internal sealed class WorkbookDocument
             Errors.Add(new(sheetName, 1, null, "Column missing from the header row."));
             return;
         }
-        var columns = header.ToDictionary(p => p.Key, p => Resolve(p.Value, shared));
+        var columns = header.ToDictionary(p => p.Key, p => reviewedImport
+            ? ReviewedImportHeaders.Normalize(layout, Resolve(p.Value, shared)) : Resolve(p.Value, shared));
         foreach (var duplicate in columns.Values.Where(v => v.Length > 0).GroupBy(v => v, StringComparer.Ordinal).Where(g => g.Count() > 1))
             Errors.Add(new(sheetName, 1, duplicate.Key, "Duplicate column in the header row."));
         foreach (var (index, name) in columns)
@@ -214,6 +216,9 @@ internal sealed class WorkbookDocument
                 var value = Resolve(cell, shared);
                 if (cell.Type == "e") Errors.Add(new(sheetName, number, name, $"Excel cell error: {value}."));
                 if (cell.Type == "b") value = value == "1" ? "true" : value == "0" ? "false" : value;
+                if (reviewedImport && name is ("external_ref" or "lamp_code" or "cabinet_external_ref" or
+                    "segment_external_ref" or "feeder_external_ref" or "pole_external_ref") && cell.Type is not ("s" or "inlineStr" or "str"))
+                    Errors.Add(new(sheetName, number, name, "Nhập mã tài sản dưới dạng văn bản để giữ số 0 ở đầu."));
                 if (cell.Type is null or "n")
                 {
                     if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var numeric) && double.IsFinite(numeric))
@@ -227,11 +232,13 @@ internal sealed class WorkbookDocument
                                 catch (ArgumentException) { Errors.Add(new(sheetName, number, name, "Invalid date serial.")); }
                             }
                         }
-                        else value = numeric.ToString("G17", CultureInfo.InvariantCulture);
+                        else value = numeric.ToString(reviewedImport ? "R" : "G17", CultureInfo.InvariantCulture);
                     }
                 }
                 values[name] = value.Length == 0 ? null : value;
             }
+            if (reviewedImport && layout.Kind == ImportKind.Fixtures && values.GetValueOrDefault("fixture_type") is null)
+                values["fixture_type"] = "led_road_lamp";
             Rows.Add(new(number, values));
         }
     }

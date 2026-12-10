@@ -253,6 +253,8 @@ SUMMARY = {
     ("get", "/api/v1/work-orders/{id}/assets"): "[AM-B] Mục tiêu bảo trì tủ/node theo thứ tự yêu cầu, phân trang; scope qua phiếu + người được giao; loại khác trả items=[]; giữ identity node đã xoá",
     ("get", "/api/v1/assets/export/workbook"): "Xuất mọi loại tài sản theo sheet Excel, ReadNetwork, tối đa 5000 mỗi loại; WKT, bộ đã tháo, Không xuất và thống kê nguồn (WB-19)",
     ("post", "/api/v1/assets/import/{kind}"): "Nạp MỘT loại file kiểm kê (segments|cabinets|feeders|poles|fixtures); 200 kèm kết quả theo dòng. Từ COMMUNE-BOUNDARY-GUARD: dòng pole/electrical_cabinet ngoài ranh giới xã là lỗi dòng geom_wkt, xã chưa có ranh giới là lỗi dòng commune_id (reason trong message); các dòng hợp lệ khác vẫn vào",
+    ("post", "/api/v1/assets/import/workbook/preview"): "Đối chiếu workbook tài sản, trả phiên xem trước và các xung đột cần quyết định",
+    ("post", "/api/v1/assets/import/workbook/commit"): "Lưu các thay đổi được xác nhận trong phiên nhập workbook",
     ("post", "/api/v1/assets/import/workbook"): "Nạp 5 sheet tài sản .xlsx, xã và data_source qua multipart, all-or-nothing (WB-12…WB-20); 200 kèm committed + lỗi theo sheet/dòng Excel. Từ COMMUNE-BOUNDARY-GUARD: workbook dùng lại cùng planner nên dòng ngoài ranh giới / xã thiếu ranh giới là lỗi dòng như import một loại",
     ("get", "/api/v1/assets/segments"): "Danh sách tuyến — dòng kiểm kê đầy đủ (BE-12b, §5.3.1)",
     ("get", "/api/v1/assets/segments/{segmentId}"): "Một tuyến + geom_wkt + created_at; ngoài phạm vi xã → 404",

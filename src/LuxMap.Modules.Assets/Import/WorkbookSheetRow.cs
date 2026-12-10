@@ -9,6 +9,7 @@ internal sealed class WorkbookSheetRow(
 {
     public int Row => source.Number;
     public bool HasErrors { get; set; }
+    public bool PreserveMissingLinks { get; init; }
     public string? ReferenceCommune => commune;
     public string? this[string column] => column switch
     {

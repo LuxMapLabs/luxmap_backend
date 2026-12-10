@@ -3886,3 +3886,13 @@ Mỹ ký D-1…D-10 ngày 10/12/2026. **SELF-SIGNED**, chạm API, **chỉ thêm
 - **DW-5:** Migration `AddDeviceWarrantyExpiry`: hai cột date NULL, không backfill/default/index. Down từ chối khi còn hạn; rollback app giữ schema tương thích. DB đích chép dữ liệu phải apply migration trước.
 
 **Phải báo:** WP5 (endpoint mới, bỏ ngưỡng 30 ở card Quản lý và dùng `expiring_within_days` response, cột Excel). WP6 không đổi. Chưa gửi thông báo ngoài repo.
+
+## ASSET-IMPORT-REVIEW — đối chiếu và xác nhận import Excel (10/12/2026)
+
+| Phạm vi | Thay đổi |
+|---|---|
+| Workbook tài sản | Thêm `POST /api/v1/assets/import/workbook/preview` và `POST /api/v1/assets/import/workbook/commit`, quyền `ManageAssets`. Phiên gắn với người tải và một xã/phường. |
+| Hồ sơ bộ đèn | Mã thực tế duy nhất trong xã/phường, có thể null với hồ sơ cũ. Thêm `lamp_code` và `lamp_model` vào thông tin bộ đèn đang lắp. |
+| Quyết định và lịch sử | Lưu quyết định trong phiên, lưu các thay đổi trong cùng giao dịch. Trả `IMPORT_PREVIEW_STALE` khi dữ liệu liên quan thay đổi hoặc phiên chưa xác nhận đã hết hạn. |
+
+Xem [Nhập tài sản chiếu sáng bằng Excel](ASSET-WORKBOOK-REVIEW.md).

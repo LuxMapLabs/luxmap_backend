@@ -1422,6 +1422,8 @@ public sealed class AssetCrudService(
                 .Select(lamp => new ActiveFixture
                 {
                     FixtureId = lamp.FixtureId,
+                    LampCode = lamp.LampCode,
+                    LampModel = lamp.LampModel,
                     FixtureType = lamp.FixtureType,
                     PowerSource = lamp.PowerSource,
                     LampWatt = lamp.LampWatt,

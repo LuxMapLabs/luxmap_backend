@@ -273,6 +273,7 @@ public sealed partial class AssetImportService(
 
             if (cabinet is not null)
             {
+                ApplyReviewedCabinetFields(reader, cabinet);
                 cabinet.CabinetName = name!;
                 cabinet.Geom = geometry!;
                 cabinet.DataSource = dataSource;
@@ -291,6 +292,7 @@ public sealed partial class AssetImportService(
                 DataSource = dataSource,
             };
 
+            ApplyReviewedCabinetFields(reader, created);
             dbContext.Set<ElectricalCabinet>().Add(created);
             Touch(created);
             existing[(communeId!, externalRef!)] = created;
@@ -469,8 +471,11 @@ public sealed partial class AssetImportService(
 
             // TOPO-INFER TI-2: the label follows TopologyLink's rule. An empty feeder cell still clears the circuit here
             // (full replacement, as before), and with it the label.
+            var feederId = feeder?.Id;
+            if (reader.Row is WorkbookSheetRow { PreserveMissingLinks: true } && reader.Optional("feeder_external_ref") is null)
+                feederId = pole?.FeederId;
             var (feederSource, labelError) = TopologyLink.Resolve(
-                pole?.FeederId, pole?.FeederSource, feeder?.Id, reader.Label("feeder_source"), "feeder_source", "feeder_id");
+                pole?.FeederId, pole?.FeederSource, feederId, reader.Label("feeder_source"), "feeder_source", "feeder_id");
             if (labelError is not null && !reader.ReferenceSuppressed)
             {
                 reader.Fail("feeder_source", labelError);
@@ -499,7 +504,8 @@ public sealed partial class AssetImportService(
                     pole.SegmentId = segment.Id;
                 }
 
-                TopologyLink.ApplyPoleFeeder(dbContext, pole, feeder?.Id, feederSource);
+                                TopologyLink.ApplyPoleFeeder(dbContext, pole, feederId, feederSource);
+                ApplyReviewedPoleFields(reader, pole);
                 if (geometry is not null)
                 {
                     pole.Geom = geometry;
@@ -531,6 +537,7 @@ public sealed partial class AssetImportService(
                 Note = note,
             };
 
+            ApplyReviewedPoleFields(reader, created);
             dbContext.Set<Pole>().Add(created);
             Touch(created);
             if (initialStatus is { } status)

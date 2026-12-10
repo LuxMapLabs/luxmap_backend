@@ -578,6 +578,8 @@ public sealed record TopologyPole
 /// </remarks>
 public sealed record ActiveFixture
 {
+    public string? LampCode { get; init; }
+    public string? LampModel { get; init; }
     public double? RatedLifetimeHours { get; init; }
     public double? TotalOnHours { get; init; }
     public double? RemainingLifetimeHours => RatedLifetimeHours - TotalOnHours;

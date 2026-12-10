@@ -37,6 +37,37 @@ public sealed class AssetImportController(AssetImportService service) : Controll
     /// </remarks>
     public const int MaxUploadBytes = 10 * 1024 * 1024;
 
+    /// <summary>Reviews an asset workbook against the commune inventory.</summary>
+    [HttpPost("workbook/preview")]
+    [RequestSizeLimit(MaxUploadBytes)]
+    [ProducesResponseType<ReviewedImportPreview>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status415UnsupportedMediaType)]
+    public async Task<ActionResult<ReviewedImportPreview>> PreviewWorkbookAsync(
+        IFormFile file, [FromForm(Name = "commune_id")] string? communeId,
+        [FromForm(Name = "data_source"), Required] string dataSource, CancellationToken ct)
+    {
+        using var stream = new MemoryStream();
+        if (file is not null) await file.CopyToAsync(stream, ct);
+        if (file is null || !file.FileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)
+            || stream.Length < 4 || !stream.GetBuffer().AsSpan(0, 4).SequenceEqual(new byte[] { 0x50, 0x4b, 0x03, 0x04 }))
+            throw new LuxMapException(ErrorCodes.UnsupportedMediaType, HttpStatusCode.UnsupportedMediaType, "Upload a .xlsx workbook.");
+        stream.Position = 0;
+        return Ok(await service.PreviewReviewedImportAsync(stream, file.FileName, communeId, dataSource, ct));
+    }
+
+    /// <summary>Commits the selected asset changes from a reviewed workbook.</summary>
+    [HttpPost("workbook/commit")]
+    [ProducesResponseType<ReviewedImportResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ReviewedImportResult>> CommitWorkbookAsync(
+        [FromBody] CommitReviewedImport request, CancellationToken ct)
+        => Ok(await service.CommitReviewedImportAsync(request, ct));
+
     /// <summary>Imports named asset worksheets atomically (WB-12…WB-20).</summary>
     [HttpPost("workbook")]
     [RequestSizeLimit(MaxUploadBytes)]
