@@ -38,8 +38,8 @@ public sealed class CabinetMultiNodeMigrationTests(AssetImportFixture fixture)
             db.Add(commune);
             await db.SaveChangesAsync();
             // The DB sits at an older migration: EF would write register columns added later (testing.md), so use SQL.
-            var cabinetId = await db.Database.SqlQueryRaw<string>(
-                $"SELECT {PrefixedIds.ElectricalCabinet.DefaultValueSql} AS \"Value\"").SingleAsync();
+            var cabinetSql = $"SELECT {PrefixedIds.ElectricalCabinet.DefaultValueSql} AS \"Value\"";
+            var cabinetId = await db.Database.SqlQueryRaw<string>(cabinetSql).SingleAsync();
             await db.Database.ExecuteSqlRawAsync(
                 "INSERT INTO electrical_cabinet (cabinet_id, cabinet_name, commune_id, data_source, geom) "
                 + "VALUES ({0}, 'Migration cabinet', {1}, 'simulated', ST_SetSRID(ST_MakePoint(108.8, 12.8), 4326))",
