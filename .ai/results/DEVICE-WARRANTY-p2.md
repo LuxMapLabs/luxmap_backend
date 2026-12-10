@@ -46,6 +46,12 @@ Sau khi rebase lên `dev` `4b33092` (PR #353 sửa hai test mốc ID cột): Api
 `SurveyProcessingTests.Expired_lease_is_reclaimed_with_a_new_attempt` (vùng không đụng tới, xanh ở lượt đầy đủ trước đó);
 chạy riêng lớp: 20/20 xanh — chập chờn. Storage còn đúng một test VFR đỏ như trên.
 
+## CI của PR #354
+
+Lượt đầu đỏ cả hai shard ở bước build: CI chạy `-warnaserror`, `OldSchemaDevice` đưa chuỗi nội suy thẳng vào
+`SqlQueryRaw` (`EF1002`). Sửa theo khuôn `var idSql`. Build lại với cờ của CI (máy này phải thêm
+`-p:WarningsNotAsErrors=NU1903`, cảnh báo log CI không có): 0 lỗi; OpenAPI sinh lại không đổi; 4 test migration xanh.
+
 ## Còn lại
 
 - WP5: dùng endpoint mới, bỏ `within_days: 30` và bộ lọc client ở card Quản lý (D-9). Chưa báo.

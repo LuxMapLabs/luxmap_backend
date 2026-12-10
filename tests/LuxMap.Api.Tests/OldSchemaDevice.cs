@@ -40,5 +40,8 @@ internal static class OldSchemaDevice
     }
 
     private static Task<string> NextIdAsync(LuxMapDbContext db, string defaultValueSql)
-        => db.Database.SqlQueryRaw<string>($"SELECT {defaultValueSql} AS \"Value\"").SingleAsync();
+    {
+        var idSql = $"SELECT {defaultValueSql} AS \"Value\"";
+        return db.Database.SqlQueryRaw<string>(idSql).SingleAsync();
+    }
 }
