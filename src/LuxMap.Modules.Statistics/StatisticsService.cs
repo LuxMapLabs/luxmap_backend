@@ -61,7 +61,7 @@ public sealed record WorkOrderStatusQuery(
 /// BE-28. Every query starts from a commune-scoped root (<c>pole</c>, <c>work_order</c>), so the BE-08 query
 /// filter limits the figures to the caller's communes without anything here remembering to.
 /// </summary>
-public sealed class StatisticsService(LuxMapDbContext db, WorkOrderAgendaOptions nights, TimeProvider clock, WarrantyCalendar warranty)
+public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgendaOptions nights, TimeProvider clock, WarrantyCalendar warranty)
 {
     /// <summary>Default window of <c>repair-timeliness</c>: the last 30 nights, tonight included.</summary>
     public const int DefaultNights = 30;
@@ -496,14 +496,7 @@ public sealed class StatisticsService(LuxMapDbContext db, WorkOrderAgendaOptions
 
         // The status filter in SQL, on the window's OWN bounds — never on dates worked out here. Its tests check every
         // returned row against WarrantyWindow.Classify, the one definition (drift W-2).
-        if (query.Statuses is { Count: > 0 } statuses)
-        {
-            DateOnly today = window.Today, last = window.LastExpiringDay;
-            bool unknown = statuses.Contains(WarrantyStatus.Unknown), expired = statuses.Contains(WarrantyStatus.Expired),
-                expiring = statuses.Contains(WarrantyStatus.Expiring), active = statuses.Contains(WarrantyStatus.Active);
-            rows = rows.Where(r => (unknown && r.Expiry == null) || (expired && r.Expiry < today)
-                || (expiring && r.Expiry >= today && r.Expiry <= last) || (active && r.Expiry > last));
-        }
+        rows = WarrantyStatusFilter.Apply(rows, r => r.Expiry, query.Statuses, window);
 
         var total = await rows.CountAsync(ct);
         if (page is null) CsvExport.EnsureWithinLimit(total);

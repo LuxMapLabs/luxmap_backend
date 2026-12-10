@@ -57,6 +57,7 @@ public sealed class CabinetTests(AssetImportFixture fixture)
             // ASSET-MAINTENANCE C (AM-C1, AM-C6): register fields, derived feeder count and maintenance calendar.
             "feeder_count", "install_date", "managing_unit", "rated_capacity_kva", "maintenance_interval_months",
             "last_maintained_at", "next_maintenance_due", "maintenance_status",
+            "warranty_expiry", "warranty_status",
         ];
         Assert.Equal([.. expected.Order(StringComparer.Ordinal)], Keys(row));
 

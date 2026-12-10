@@ -12,7 +12,8 @@ internal static class ReviewedImportHeaders
         [ImportKind.Cabinets] = Map(
             ("Mã tủ", "external_ref"), ("Tên tủ", "cabinet_name"), ("Vị trí tủ", "geom_wkt"),
             ("Ngày lắp đặt", "install_date"), ("Đơn vị quản lý", "managing_unit"),
-            ("Công suất định mức (kVA)", "rated_capacity_kva"), ("Chu kỳ bảo trì (tháng)", "maintenance_interval_months")),
+            ("Công suất định mức (kVA)", "rated_capacity_kva"), ("Chu kỳ bảo trì (tháng)", "maintenance_interval_months"),
+            ("Hết bảo hành", "warranty_expiry")),
         [ImportKind.Feeders] = Map(
             ("Mã mạch", "external_ref"), ("Tên mạch", "feeder_name"), ("Thuộc tủ", "cabinet_external_ref"),
             ("Độ tin cậy liên kết tủ", "cabinet_source")),

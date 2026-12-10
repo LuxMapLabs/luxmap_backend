@@ -29,6 +29,8 @@ public sealed class JsonElementFieldSchemaFilter : ISchemaFilter
     /// <summary>(request type, JSON property) → what the field means. Each is a nullable string on the wire.</summary>
     private static readonly Dictionary<(Type Type, string Property), string> Fields = new()
     {
+        [(typeof(UpdateCabinetRequest), "warranty_expiry")] = "Optional YYYY-MM-DD; absent keeps, null clears.",
+        [(typeof(LuxMap.Modules.IOT.Registry.UpdateIotNodeRequest), "warranty_expiry")] = "Optional YYYY-MM-DD; absent keeps, null clears.",
         [(typeof(SetPoleFeederRequest), "feeder_id")] =
             "The feeder this pole hangs off, or null when it is on no circuit at all. "
             + "The key is REQUIRED: omitting it is a 400, so an empty body cannot silently clear it.",
@@ -122,6 +124,7 @@ public sealed class JsonElementFieldSchemaFilter : ISchemaFilter
             {
                 field.Type = JsonSchemaType.String | JsonSchemaType.Null;
                 field.Description = description;
+                if (name == "warranty_expiry") field.Format = "date";
                 if (RequiredKeys.Contains((type, name)))
                 {
                     (concrete.Required ??= new HashSet<string>()).Add(name);

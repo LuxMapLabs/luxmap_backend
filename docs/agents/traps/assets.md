@@ -355,7 +355,7 @@ lại giá trị bằng giá trị đang lưu thì hàng vẫn `Unchanged` và *
 
 **`warranty_status` có ĐÚNG MỘT định nghĩa: `WarrantyWindow` (`LuxMap.Shared/Contracts/Warranty`).** Mọi bề mặt đọc tính
 bằng `WarrantyWindow.Classify` **sau** truy vấn (`AssetCrudService.WithWarranty`, `MapQueryService`, `PoleDetailService`),
-không viết lại luật trong projection SQL. Chỗ duy nhất luật phải nằm trong SQL là **lọc** của `/statistics/warranty`: nó lọc
+không viết lại luật trong projection SQL. Luật SQL cho **lọc** của `/statistics/warranty` và `/statistics/asset-warranty` nằm chung ở `WarrantyStatusFilter`: nó lọc
 trên `window.Today` / `window.LastExpiringDay`, không tự tính ngày, và `WarrantyTests.The_status_filter_agrees_with_the_one_definition_on_every_edge`
 đối chiếu từng dòng trả về với `Classify` trên cả năm mép. Lấy "hôm nay" qua `WarrantyCalendar` — múi giờ đọc từ chính
 `WorkOrders:Agenda:TimeZone`, đừng khai khoá múi giờ thứ hai.
@@ -375,6 +375,16 @@ phẳng và gọi nó, đừng tự format. `GetTypeInfo` cần options đã có
 thật ở test đơn vị, đỏ hay xanh tuỳ test nào chạy trước.
 
 Trường mới trong properties bản đồ phải cập nhật schema viết tay: xem `docs/agents/traps/iot-lighting.md`, mục BE-14b (kể cả `warranty_status`).
+
+**DEVICE-WARRANTY (10/12/2026, SELF-SIGNED):** tủ và node có `warranty_expiry` nullable, trạng thái tính sau query bằng
+`WarrantyCalendar` / `WarrantyWindow`. PUT inventory vắng giữ, null xoá (`OptionalJson.Date` kiểm trước lookup); import trống / thiếu cột giữ.
+Workbook `Tủ điện`: ngày ở trước `action`, delete bỏ qua ngày. Node Excel chỉ đổi serial ở cột ngày; text sai phải lỗi dòng.
+Đăng ký lại node có ngày khác phải SaveChanges **và commit transaction** trước trả lời; chỉ đóng dấu `updated_at` khi thật sự đổi.
+Ngày không đổi thì **không** commit: đường node-có-sẵn của `RegisterNodeAsync` trước nay rollback, kể cả phần sửa tuyến gateway.
+Khoá node trước feeder khi ghi hạn của node có sẵn; đọc lại liên kết sau khoá, đổi chủ giữa hai lượt → conflict để retry, không lấy khoá ngược.
+Danh sách gộp chỉ bộ đèn đang dùng, mọi tủ, mọi node kể cả đã tháo; mặc định mọi nguồn, counts tách nguồn và bỏ qua bộ lọc status / asset_kind.
+Endpoint BE-31 cũ vẫn loại calibration_rig mặc định và vẫn liệt kê cột không bóng. Ngưỡng mặc định chung giữ 90 ngày.
+Không thêm bảo hành tủ/node vào map, diagnostics list hoặc sync bundle.
 
 ## CABINET — trụ điện tổng là tài sản, IoT là thiết bị gắn lên trụ (07/10/2026, drift CAB-1…CAB-8)
 

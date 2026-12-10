@@ -20,6 +20,7 @@ public sealed class IotNodeConfiguration : IEntityTypeConfiguration<IotNode>
             table.HasCheckConstraint("ck_iot_node_data_source_not_field",
                 "data_source IN ('calibration_rig', 'simulated')"));
         builder.HasKey(node => node.NodeId);
+        builder.Property(node => node.WarrantyExpiry).HasColumnType("date");
         builder.Property(x => x.InstallDate).HasColumnType("date");
         builder.ToTable(t => t.HasCheckConstraint("ck_iot_node_maintenance_interval",
             "maintenance_interval_months IS NULL OR maintenance_interval_months BETWEEN 1 AND 120"));

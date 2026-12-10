@@ -3875,6 +3875,18 @@ PLM-2/3/4 vẫn xác định ứng viên repair (gồm visibility và coverage),
 
 **Phải báo:** WP5 — hai tham số mới, `distance_m` là đường chim bay, chỉ gửi tuyến có `has_geometry = true`; tin soạn ở `.ai/results/SEGMENT-PROXIMITY-p2.md`. **Chưa báo.**
 
+## DEVICE-WARRANTY — bảo hành tủ điện, node IoT và danh sách gộp (10/12/2026)
+
+Mỹ ký D-1…D-10 ngày 10/12/2026. **SELF-SIGNED**, chạm API, **chỉ thêm**, nền tạm tới FW.
+
+- **DW-1:** `warranty_expiry` nullable trên tủ và node. POST inventory vắng/null không ghi; PUT vắng giữ, null xoá, ngày sai 400 `VALIDATION_FAILED` (`details.field=warranty_expiry`). POST `/iot/nodes` và import node ghi ngày khác rỗng cả khi node đã có; null/vắng giữ. `PUT /iot/nodes/{id}` không nhận ngày: có khoá `warranty_expiry` → 400 `VALIDATION_FAILED` (cùng cách ASSET-MAINTENANCE D-5 từ chối trường inventory), không lặng lẽ bỏ qua.
+- **DW-2:** `warranty_status` của W-1/W-2 áp cho GET `/assets/cabinets[/{id}]` và `/assets/iot-nodes[/{id}]`. Không thêm vào map, `/iot/nodes`, sync bundle. Một luật `WarrantyWindow`, hôm nay qua `WarrantyCalendar`, mặc định 90 ngày (D-9).
+- **DW-3:** GET `/api/v1/statistics/asset-warranty`, `ReadStatistics`, enum `asset_kind: fixture | cabinet | iot_node`. Query `asset_kind`, `status`, `data_source` CSV; `commune_id` lặp; `within_days` 0…3650 đổi cửa sổ expiring; `format`, `page`, `page_size`. Chỉ fixture đang dùng, mọi tủ, mọi node còn trong bảng (kể cả đã tháo). Item phẳng theo ticket DEVICE-WARRANTY; fixture lấy nguồn của cột. Mặc định **mọi nguồn** (ngoại lệ ST-1). `counts[]` theo `(asset_kind,data_source)`, active/expiring/expired/unknown/total, bỏ qua `status` và `asset_kind`. Thứ tự hạn sớm trước, unknown cuối; hoà fixture/cabinet/iot_node rồi created_at/length(id)/id. CSV chỉ items, bỏ phân trang, tối đa 10 000, 413 `EXPORT_TOO_LARGE`, tên `asset-warranty-YYYY-MM-DD.csv`.
+- **DW-4:** Workbook `Tủ điện`: `external_ref,cabinet_name,geom_wkt,warranty_expiry,action`; CSV/GeoJSON tủ cũng nhận ngày. Ô trống/thiếu cột giữ; delete bỏ qua ngày. Node `Nodes` thêm ngày sau radius_km, `Details` cũng thêm; ISO hoặc ô ngày Excel nguyên, không công thức, 100 dòng giữ nguyên. File cũ vẫn nạp. `/statistics/warranty` không đổi.
+- **DW-5:** Migration `AddDeviceWarrantyExpiry`: hai cột date NULL, không backfill/default/index. Down từ chối khi còn hạn; rollback app giữ schema tương thích. DB đích chép dữ liệu phải apply migration trước.
+
+**Phải báo:** WP5 (endpoint mới, bỏ ngưỡng 30 ở card Quản lý và dùng `expiring_within_days` response, cột Excel). WP6 không đổi. Chưa gửi thông báo ngoài repo.
+
 ## ASSET-IMPORT-REVIEW — đối chiếu và xác nhận import Excel (10/12/2026)
 
 | Phạm vi | Thay đổi |

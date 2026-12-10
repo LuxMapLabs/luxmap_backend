@@ -206,9 +206,12 @@ internal sealed class WorkbookDocument
                 Errors.Add(new(sheetName, 1, null, "A worksheet may have at most 5000 data rows."));
                 return;
             }
+            var deleteCabinet = layout.Kind == ImportKind.Cabinets && columns.Any(c => c.Value == "action"
+                && cells.TryGetValue(c.Key, out var action) && Resolve(action, shared).Equals("delete", StringComparison.OrdinalIgnoreCase));
             var values = new Dictionary<string, string?>(StringComparer.Ordinal);
             foreach (var (index, name) in columns.Where(p => p.Value.Length > 0))
             {
+                if (deleteCabinet && name == "warranty_expiry") continue;
                 if (!cells.TryGetValue(index, out var cell)) continue;
                 var value = Resolve(cell, shared);
                 if (cell.Type == "e") Errors.Add(new(sheetName, number, name, $"Excel cell error: {value}."));

@@ -272,6 +272,7 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
     public sealed class RegisterNodeRequest
     {
         [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; init; }
+        public DateOnly? WarrantyExpiry { get; init; }
         [Required] public string ServerId { get; init; } = "";
 
         [Required, MaxLength(32)] public string FeederId { get; init; } = "";
@@ -289,7 +290,8 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
         // D-5: do not silently accept register edits on the Admin Bridge/source API.
         // Other unknown keys retain their existing ignored behavior.
         var key = extra?.Keys.FirstOrDefault(k => k.Equals("install_date", StringComparison.OrdinalIgnoreCase)
-            || k.Equals("maintenance_interval_months", StringComparison.OrdinalIgnoreCase));
+            || k.Equals("maintenance_interval_months", StringComparison.OrdinalIgnoreCase)
+            || k.Equals("warranty_expiry", StringComparison.OrdinalIgnoreCase));
         if (key is not null) throw new LuxMapException(ErrorCodes.ValidationFailed, HttpStatusCode.BadRequest,
             "Edit this register field through /api/v1/assets/iot-nodes.", new Dictionary<string, object?> { ["field"] = key });
     }
@@ -340,6 +342,7 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
         var (nodeId, _, created) = await registry.RegisterNodeAsync(new CreateIotNodeRequest
         {
             DataSource = DataSource.CalibrationRig,
+            WarrantyExpiry = request.WarrantyExpiry,
             SupportsRemoteControl = true,
         }, profile, nodes, sources, (communeId, existingSource, token) =>
             diagnostics.EnsureGatewayRouteAsync(profile.ServerId, request.DeviceId, communeId,

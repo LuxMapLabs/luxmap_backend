@@ -33,7 +33,7 @@ public sealed partial class AssetImportService
             ("geom_wkt", x.Geom), ("data_source", WireEnum.Name(x.DataSource)))));
         rows.AddRange(cabinets.Select(x => Record(ImportKind.Cabinets, x.CabinetId, x.ExternalRef, x.UpdatedAt,
             ("cabinet_name", x.CabinetName), ("geom_wkt", x.Geom), ("data_source", WireEnum.Name(x.DataSource)),
-            ("install_date", x.InstallDate), ("managing_unit", x.ManagingUnit),
+            ("install_date", x.InstallDate), ("managing_unit", x.ManagingUnit), ("warranty_expiry", x.WarrantyExpiry),
             ("rated_capacity_kva", x.RatedCapacityKva), ("maintenance_interval_months", x.MaintenanceIntervalMonths))));
         rows.AddRange(feeders.Select(x => Record(ImportKind.Feeders, x.FeederId, x.ExternalRef, x.UpdatedAt,
             ("feeder_name", x.FeederName), ("cabinet_external_ref", Link(cabinetCodes, x.CabinetId)), ("cabinet_id", x.CabinetId),

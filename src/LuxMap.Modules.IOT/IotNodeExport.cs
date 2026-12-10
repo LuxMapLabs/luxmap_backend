@@ -44,7 +44,7 @@ public sealed partial class IotDiagnosticsService
         var nodes = await (from n in query
             join cabinet in db.Set<ElectricalCabinet>().AsNoTracking() on n.CabinetId equals cabinet.CabinetId
             orderby n.CommuneId, n.NodeId.Length, n.NodeId
-            select new { n.NodeId, n.CabinetId, n.CommuneId, n.RadiusKm, Lat = cabinet.Geom.Y, Lng = cabinet.Geom.X })
+            select new { n.NodeId, n.CabinetId, n.CommuneId, n.RadiusKm, n.WarrantyExpiry, Lat = cabinet.Geom.Y, Lng = cabinet.Geom.X })
             .Take(IotNodeExport.MaxRows + 1).ToArrayAsync(ct);
         if (nodes.Length > IotNodeExport.MaxRows)
             throw new LuxMapException(ErrorCodes.ExportTooLarge, HttpStatusCode.RequestEntityTooLarge,
@@ -59,7 +59,7 @@ public sealed partial class IotDiagnosticsService
             if (profile is not null && (!profile.IsValid() || !ServerMatchesCommune(settings, profile, n.CommuneId) ||
                 !feeders.TryGetValue(profile.FeederId, out var feeder) || feeder.CommuneId != n.CommuneId || feeder.CabinetId != n.CabinetId))
                 profile = null;
-            return new IotNodeExport.Row(n.NodeId, n.CabinetId!, n.CommuneId, n.Lat, n.Lng, n.RadiusKm, profile);
+            return new IotNodeExport.Row(n.NodeId, n.CabinetId!, n.CommuneId, n.Lat, n.Lng, n.RadiusKm, profile, n.WarrantyExpiry);
         }).ToArray();
         await transaction.CommitAsync(ct);
         ct.ThrowIfCancellationRequested();
@@ -71,7 +71,7 @@ internal static class IotNodeExport
 {
     internal const string ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     internal const int MaxRows = 5000;
-    internal sealed record Row(string NodeId, string CabinetId, string CommuneId, double Lat, double Lng, double RadiusKm, NodeProfile? Profile);
+    internal sealed record Row(string NodeId, string CabinetId, string CommuneId, double Lat, double Lng, double RadiusKm, NodeProfile? Profile, DateOnly? WarrantyExpiry = null);
 
     internal static byte[] Write(IReadOnlyList<Row> rows, CancellationToken ct = default)
     {
@@ -121,7 +121,7 @@ internal static class IotNodeExport
                         {
                             // Explicit text cells prevent Excel formula injection even for legacy configured IDs.
                             cell.DataType = CellValues.InlineString;
-                            cell.InlineString = new InlineString(new Text(row[i]?.ToString() ?? "") { Space = SpaceProcessingModeValues.Preserve });
+                            cell.InlineString = new InlineString(new Text(row[i] is DateOnly day ? day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : row[i]?.ToString() ?? "") { Space = SpaceProcessingModeValues.Preserve });
                         }
                         writer.WriteElement(cell);
                     }
@@ -133,13 +133,13 @@ internal static class IotNodeExport
                 book.Workbook.GetFirstChild<Sheets>()!.Append(new Sheet { Id = book.GetIdOfPart(part),
                     SheetId = (uint)book.Workbook.GetFirstChild<Sheets>()!.ChildElements.Count + 1, Name = name });
             }
-            Sheet("Nodes", ["server_id", "feeder_id", "device_id", "nominal_voltage", "nominal_current_ma", "nominal_power_mw", "radius_km"],
+            Sheet("Nodes", ["server_id", "feeder_id", "device_id", "nominal_voltage", "nominal_current_ma", "nominal_power_mw", "radius_km", "warranty_expiry"],
                 rows.Where(r => r.Profile is not null).Select(r => new object?[] { r.Profile!.ServerId ?? "default", r.Profile.FeederId,
-                    r.Profile.DeviceId, r.Profile.NominalVoltage, r.Profile.NominalCurrentMa, r.Profile.NominalPowerMw, r.RadiusKm }));
-            Sheet("Details", ["node_id", "server_id", "device_id", "feeder_id", "cabinet_id", "commune_id", "lat", "lng", "radius_km",
+                    r.Profile.DeviceId, r.Profile.NominalVoltage, r.Profile.NominalCurrentMa, r.Profile.NominalPowerMw, r.RadiusKm, r.WarrantyExpiry }));
+            Sheet("Details", ["node_id", "server_id", "device_id", "feeder_id", "cabinet_id", "commune_id", "lat", "lng", "radius_km", "warranty_expiry",
                     "nominal_voltage", "nominal_current_ma", "nominal_power_mw", "source_status"],
                 rows.Select(r => new object?[] { r.NodeId, r.Profile is null ? null : r.Profile.ServerId ?? "default", r.Profile?.DeviceId,
-                    r.Profile?.FeederId, r.CabinetId, r.CommuneId, r.Lat, r.Lng, r.RadiusKm,
+                    r.Profile?.FeederId, r.CabinetId, r.CommuneId, r.Lat, r.Lng, r.RadiusKm, r.WarrantyExpiry,
                     r.Profile?.NominalVoltage, r.Profile?.NominalCurrentMa, r.Profile?.NominalPowerMw,
                     r.Profile is null ? "unconfigured" : "configured" }));
             Sheet("Guide", ["item", "description"], [

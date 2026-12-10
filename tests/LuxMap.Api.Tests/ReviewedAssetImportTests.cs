@@ -89,6 +89,40 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
         Assert.Equal(1, summary.GetProperty("inserted").GetInt32());
     }
 
+    [Fact]
+    public async Task A_changed_cabinet_warranty_is_a_conflict_and_a_bad_date_is_rejected_at_preview()
+    {
+        using var client = Client();
+        var baseline = await Preview(client, [Cabinet("2027-01-01")]);
+        using var inserted = await Commit(client, baseline.GetProperty("import_session_id").GetGuid());
+        await Read(inserted);
+
+        var invalid = await Preview(client, [Cabinet("01/02/2028")]);
+        Assert.Equal("invalid", invalid.GetProperty("status").GetString());
+        Assert.Equal("warranty_expiry", Assert.Single(invalid.GetProperty("errors").EnumerateArray())
+            .GetProperty("field").GetString());
+
+        var preview = await Preview(client, [Cabinet("2028-01-01")]);
+        var conflict = Assert.Single(preview.GetProperty("conflicts").EnumerateArray());
+        Assert.Equal("ATTRIBUTE_CONFLICT", conflict.GetProperty("conflict_type").GetString());
+        using var updated = await Commit(client, preview.GetProperty("import_session_id").GetGuid(),
+            conflict.GetProperty("conflict_id").GetString(), "USE_IMPORTED");
+        await Read(updated);
+        await Fixture.QueryAsync(async db =>
+        {
+            var saved = await db.Set<ElectricalCabinet>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune);
+            Assert.Equal(new DateOnly(2028, 1, 1), saved.WarrantyExpiry);
+            return true;
+        });
+    }
+
+    private static AssetWorkbookFile.Sheet Cabinet(string warranty)
+    {
+        string[] columns = ["Mã tủ", "Tên tủ", "Vị trí tủ", "Hết bảo hành"];
+        return new("Tủ điện", columns, [(2, Row((columns[0], "TU-W"), (columns[1], "Warranty cabinet"),
+            (columns[2], "POINT(106.49 10.97)"), (columns[3], warranty)))]);
+    }
+
     private async Task<JsonElement> Preview(HttpClient client, AssetWorkbookFile.Sheet[] sheets)
     {
         using var form = new MultipartFormDataContent();

@@ -485,6 +485,10 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("updated_by");
 
+                    b.Property<DateOnly?>("WarrantyExpiry")
+                        .HasColumnType("date")
+                        .HasColumnName("warranty_expiry");
+
                     b.HasKey("CabinetId")
                         .HasName("pk_electrical_cabinet");
 
@@ -2335,6 +2339,10 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at")
                         .HasDefaultValueSql("now()");
+
+                    b.Property<DateOnly?>("WarrantyExpiry")
+                        .HasColumnType("date")
+                        .HasColumnName("warranty_expiry");
 
                     b.HasKey("NodeId")
                         .HasName("pk_iot_node");

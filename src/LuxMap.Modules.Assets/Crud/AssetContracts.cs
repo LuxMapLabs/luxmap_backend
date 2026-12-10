@@ -105,6 +105,7 @@ public sealed class CreateCabinetRequest
     public JsonElement RatedCapacityKva { get; init; }
     /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
     public JsonElement MaintenanceIntervalMonths { get; init; }
+    public DateOnly? WarrantyExpiry { get; init; }
 
     [MaxLength(64)]
     public string? ExternalRef { get; init; }
@@ -407,6 +408,8 @@ public sealed class UpdateCabinetRequest
     public JsonElement RatedCapacityKva { get; init; }
     /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
     public JsonElement MaintenanceIntervalMonths { get; init; }
+    /// <summary>Absent keeps the date; null clears it; otherwise YYYY-MM-DD.</summary>
+    public JsonElement WarrantyExpiry { get; init; }
 
     [MaxLength(64)]
     public string? ExternalRef { get; init; }
@@ -978,6 +981,8 @@ public sealed record CabinetListItem
     public DateTime? LastMaintainedAt { get; init; }
     public DateOnly? NextMaintenanceDue { get; init; }
     public Entities.MaintenanceStatus MaintenanceStatus { get; init; }
+    public DateOnly? WarrantyExpiry { get; init; }
+    public WarrantyStatus WarrantyStatus { get; init; } = WarrantyStatus.Unknown;
     public int FeederCount => FeederIds.Count;
     public int PhotoCount { get; init; }
     public AssetPhotoCover? CoverPhoto { get; init; }

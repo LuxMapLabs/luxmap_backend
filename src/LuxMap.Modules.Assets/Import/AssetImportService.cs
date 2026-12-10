@@ -244,6 +244,8 @@ public sealed partial class AssetImportService(
             var externalRef = reader.Required("external_ref");
             var communeId = await CommuneAsync(reader, cancellationToken);
             var name = reader.Required("cabinet_name");
+            if (reader.Row.IsNonScalar("warranty_expiry")) reader.Fail("warranty_expiry", "Expected a date in YYYY-MM-DD form.");
+            var expiry = reader.Date("warranty_expiry", required: false);
             var dataSource = reader.RequiredEnum<DataSource>("data_source");
             var geometry = reader.Geometry<Point>(CsvImportRow.GeometryColumn);
 
@@ -275,6 +277,7 @@ public sealed partial class AssetImportService(
                 cabinet.CabinetName = name!;
                 cabinet.Geom = geometry!;
                 cabinet.DataSource = dataSource;
+                if (expiry is not null) cabinet.WarrantyExpiry = expiry;
                 Count(cabinet, ref updated, ref unchanged);
                 continue;
             }
@@ -283,6 +286,7 @@ public sealed partial class AssetImportService(
             {
                 ExternalRef = externalRef,
                 CabinetName = name!,
+                WarrantyExpiry = expiry,
                 CommuneId = communeId!,
                 Geom = geometry!,
                 DataSource = dataSource,

@@ -258,6 +258,7 @@ public sealed partial class AssetImportService
         reader.Date("install_date", required: false);
         if (reader.Optional("rated_capacity_kva") is not null) Positive("rated_capacity_kva", double.MaxValue);
         reader.OptionalInt("maintenance_interval_months", 0, 1, 120);
+        if (row.Kind == ImportKind.Cabinets) reader.Date("warranty_expiry", false);
         if (reader.Optional("geom_wkt") is not null)
         {
             if (row.Kind == ImportKind.Segments && reader.OptionalGeometry<LineString>("geom_wkt") is { } route)

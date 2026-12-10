@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Same CSV vocabulary and ordering as WorkbookSheets; committed-template tests guard drift.
 SHEETS = [
     ('Tuyến đường', 'segments', ['external_ref', 'segment_name', 'road_class', 'length_m', 'geom_wkt'], 3),
-    ('Tủ điện', 'cabinets', ['external_ref', 'cabinet_name', 'geom_wkt'], 3),
+    ('Tủ điện', 'cabinets', ['external_ref', 'cabinet_name', 'geom_wkt', 'warranty_expiry'], 3),
     ('Mạch điện', 'feeders', ['external_ref', 'feeder_name', 'cabinet_external_ref', 'cabinet_source'], 2),
     ('Cột điện', 'poles', ['external_ref', 'segment_external_ref', 'feeder_external_ref', 'feeder_source', 'geom_wkt', 'near_sensitive_poi', 'note', 'initial_status'], 1),
     ('Bóng đèn', 'fixtures', ['pole_external_ref', 'fixture_type', 'power_source', 'lamp_watt', 'install_date', 'lamp_count', 'removed_date', 'warranty_expiry', 'note'], 5),
@@ -44,6 +44,7 @@ GUIDE = [
     'Nạp lại dùng một data_source; tài sản khác nguồn sẽ theo nguồn chọn khi upload (bộ đèn có sẵn không sửa).',
     'Nguồn: field / public_imagery / calibration_rig / simulated. Testbed không bao giờ chọn field.',
     'Dòng 1 là header; giữ nguyên tên cột. Không đặt commune_id hoặc data_source trong sheet.',
+    'warranty_expiry của tủ: trống / thiếu cột giữ hạn đã lưu; xoá hạn qua form. Dòng delete bỏ qua hạn.',
     'Ngày YYYY-MM-DD hoặc ngày Excel nguyên. Mã cha lấy từ dropdown; mỗi tài sản một dòng.',
     'Bóng đèn nhận cả bộ đã tháo (removed_date). Chỉ một bộ đang dùng trên mỗi cột.',
 ]

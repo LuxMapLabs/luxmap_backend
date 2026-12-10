@@ -2,6 +2,7 @@ using System.Net;
 using LuxMap.Modules.Assets.Entities;
 using LuxMap.Modules.Assets.Crud;
 using LuxMap.Modules.Assets.Maintenance;
+using LuxMap.Modules.Assets.Warranty;
 using LuxMap.Modules.IOT.Entities;
 using LuxMap.Modules.IOT.Lighting;
 using LuxMap.Persistence;
@@ -36,7 +37,7 @@ namespace LuxMap.Modules.IOT.Registry;
 /// </para>
 /// </remarks>
 public sealed class IotNodeRegistryService(
-    LuxMapDbContext db, TimeProvider clock, LightingCommandService lighting, Mqtt.IMqttBrokerAdmin broker, IFeederSourceLookup sources, AssetMaintenanceService maintenance, IActiveAssetMaintenanceLookup activeMaintenance)
+    LuxMapDbContext db, TimeProvider clock, WarrantyCalendar warranty, LightingCommandService lighting, Mqtt.IMqttBrokerAdmin broker, IFeederSourceLookup sources, AssetMaintenanceService maintenance, IActiveAssetMaintenanceLookup activeMaintenance)
 {
     /// <summary>Relays a pilot device may number. The CHECK only asks <c>relay_no &gt; 0</c>; this keeps a typo off the table.</summary>
     public const int MaxRelayNo = 32;
@@ -57,7 +58,8 @@ public sealed class IotNodeRegistryService(
             .ToListAsync(ct);
 
         var dates = await maintenance.DatesAsync(MaintenanceAssetKind.IotNode, items.Select(i => i.NodeId).ToArray(), ct);
-        return PagedResult<IotNodeItem>.From(page, total, items.Select(i => WithDates(i,
+        var window = warranty.Window();
+        return PagedResult<IotNodeItem>.From(page, total, items.Select(i => WithDates(i with { WarrantyStatus = window.Classify(i.WarrantyExpiry) },
             dates.GetValueOrDefault(i.NodeId) ?? new(null, null, MaintenanceStatus.Unknown))).ToArray());
     }
 
@@ -65,7 +67,7 @@ public sealed class IotNodeRegistryService(
     {
         var item = await db.Set<IotNode>().AsNoTracking().Where(node => node.NodeId == nodeId).Select(Row).FirstOrDefaultAsync(ct)
             ?? throw NotFound("device");
-        return WithDates(item, (await maintenance.DatesAsync(MaintenanceAssetKind.IotNode, [nodeId], ct)).GetValueOrDefault(nodeId)
+        return WithDates(item with { WarrantyStatus = warranty.Window().Classify(item.WarrantyExpiry) }, (await maintenance.DatesAsync(MaintenanceAssetKind.IotNode, [nodeId], ct)).GetValueOrDefault(nodeId)
             ?? new(null, null, MaintenanceStatus.Unknown));
     }
 
@@ -89,6 +91,7 @@ public sealed class IotNodeRegistryService(
             DataSource = source,
             InstallDate = AssetRegisterInput.Date(request.InstallDate),
             MaintenanceIntervalMonths = AssetRegisterInput.Interval(request.MaintenanceIntervalMonths),
+            WarrantyExpiry = request.WarrantyExpiry,
             SupportsRemoteControl = request.SupportsRemoteControl,
         };
         db.Add(node);
@@ -114,6 +117,7 @@ public sealed class IotNodeRegistryService(
             await lighting.SupersedeRelayAsync(node.NodeId, null, AuditActorKind.User, now, ct);
         }
 
+        node.WarrantyExpiry = AssetRegisterInput.Date(request.WarrantyExpiry, node.WarrantyExpiry, "warranty_expiry");
         node.InstallDate = installDate;
         node.MaintenanceIntervalMonths = interval;
         var changed = db.Entry(node).State == EntityState.Modified || node.DataSource != source || node.SupportsRemoteControl != request.SupportsRemoteControl;
@@ -285,6 +289,7 @@ public sealed class IotNodeRegistryService(
             NodeId = node.NodeId,
             InstallDate = node.InstallDate,
             MaintenanceIntervalMonths = node.MaintenanceIntervalMonths,
+            WarrantyExpiry = node.WarrantyExpiry,
             CabinetId = node.CabinetId,
             CommuneId = node.CommuneId,
             NodeRole = node.NodeRole,

@@ -14,7 +14,7 @@ public sealed class IotNodeExportTests
     {
         var bytes = IotNodeExport.Write([new("NODE-test", "CAB-test", "COM-test", 10.1, 106.2, .75,
             new() { ServerId = "server-test", DeviceId = "=1+1", FeederId = "FDR-test",
-                NominalVoltage = 5.125, NominalCurrentMa = 93.55, NominalPowerMw = 500 })]);
+                NominalVoltage = 5.125, NominalCurrentMa = 93.55, NominalPowerMw = 500 }, new DateOnly(2028, 12, 10))]);
         using var stream = new MemoryStream(bytes);
         using (var book = SpreadsheetDocument.Open(stream, false))
         {
@@ -32,6 +32,7 @@ public sealed class IotNodeExportTests
         Assert.Equal("=1+1", request.DeviceId);
         Assert.Equal(93.55, request.NominalCurrentMa);
         Assert.Equal(.75, request.RadiusKm);
+        Assert.Equal(new DateOnly(2028, 12, 10), request.WarrantyExpiry);
     }
 
     [Fact]

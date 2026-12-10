@@ -92,7 +92,7 @@ public sealed partial class IotDiagnosticsController
 internal static class IotNodeImportReader
 {
     internal const int MaxRows = 100;
-    private static readonly string[] Columns = ["server_id", "feeder_id", "device_id", "nominal_voltage", "nominal_current_ma", "nominal_power_mw", "radius_km"];
+    private static readonly string[] Columns = ["server_id", "feeder_id", "device_id", "nominal_voltage", "nominal_current_ma", "nominal_power_mw", "radius_km", "warranty_expiry"];
     internal sealed record ImportRow(int Number, IotDiagnosticsController.RegisterNodeRequest Request, IotNodeImportError? Error);
 
     internal static (string Sheet, IReadOnlyList<ImportRow> Rows) Read(Stream stream)
@@ -139,10 +139,28 @@ internal static class IotNodeImportReader
                     error ??= new(ErrorCodes.ValidationFailed, optional ? "Bán kính phải từ 0 đến 1000 km." : "Giá trị danh định phải là số dương, dùng dấu chấm thập phân.", key);
                     return 0;
                 }
+                DateOnly? WarrantyDate()
+                {
+                    var text = Text("warranty_expiry");
+                    if (text.Length == 0) return null;
+                    if (DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) return date;
+                    // Only numeric cells are Excel serial dates. Numeric text is an invalid ISO date.
+                    var column = header.FirstOrDefault(h => h.Value.Equals("warranty_expiry", StringComparison.OrdinalIgnoreCase)).Key;
+                    var cell = row.Elements<Cell>().FirstOrDefault(c => ColumnIndex(c) == column);
+                    if ((cell?.DataType is null || cell.DataType.Value == CellValues.Number) &&
+                        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var serial) &&
+                        double.IsFinite(serial) && serial == Math.Truncate(serial))
+                    {
+                        try { return DateOnly.FromDateTime(DateTime.FromOADate(serial)); }
+                        catch (ArgumentException) { }
+                    }
+                    error ??= new(ErrorCodes.ValidationFailed, "Ngày phải đúng YYYY-MM-DD hoặc ngày Excel nguyên.", "warranty_expiry");
+                    return null;
+                }
                 var request = new IotDiagnosticsController.RegisterNodeRequest {
                     ServerId = Text("server_id"), FeederId = Text("feeder_id"), DeviceId = Text("device_id"),
                     NominalVoltage = Number("nominal_voltage"), NominalCurrentMa = Number("nominal_current_ma"),
-                    NominalPowerMw = Number("nominal_power_mw"), RadiusKm = Number("radius_km", true),
+                    NominalPowerMw = Number("nominal_power_mw"), RadiusKm = Number("radius_km", true), WarrantyExpiry = WarrantyDate(),
                 };
                 if (cells.Any(c => !header.ContainsKey(c.Key) && !string.IsNullOrWhiteSpace(c.Value))) error ??= new(ErrorCodes.ValidationFailed, "Có dữ liệu ở cột không có tiêu đề.");
                 if (row.Elements<Cell>().Any(c => c.CellFormula is not null)) error = new(ErrorCodes.ValidationFailed, "Không nhận công thức Excel; hãy dán giá trị.");
@@ -156,6 +174,14 @@ internal static class IotNodeImportReader
         {
             throw Bad("File .xlsx không đọc được hoặc có cấu trúc không hợp lệ.");
         }
+    }
+
+    private static int ColumnIndex(Cell cell)
+    {
+        var index = 0;
+        foreach (var letter in cell.CellReference?.Value?.TakeWhile(char.IsAsciiLetter) ?? [])
+            index = checked(index * 26 + char.ToUpperInvariant(letter) - 'A' + 1);
+        return index - 1;
     }
 
     private static Dictionary<int, string> Cells(Row row, string[] strings)
