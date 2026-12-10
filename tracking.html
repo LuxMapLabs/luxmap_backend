@@ -1672,6 +1672,12 @@
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
         <td>10/12/2026</td>
+        <td>Sửa hai test <code>WorkOrderTests</code> đỏ khi chạy cả bộ: ID cột ghim sẵn bị test chạy trước chiếm. Nay lấy ngưỡng độ rộng từ bảng đang có. Chỉ đổi test.</td>
+        <td><code>WorkOrderUnassignedPoleTests.cs</code>, <code>SchedulingSuggestionTests.cs</code>, <code>docs/agents/traps/testing.md</code></td>
+        <td><code>test(work-orders): take pole id width boundaries from the live table</code></td>
+      </tr>
+      <tr>
+        <td>10/12/2026</td>
         <td><code>SEGMENT-PROXIMITY</code> Phase 2 (SELF-SIGNED, SP-1…SP-8): <code>GET /assets/segments</code> nhận <code>near_segment_id</code>, <code>radius_m</code> và trả <code>distance_m</code>.
         19 test mới đạt, 9 phá thử đỏ, spec sinh lại, không migration. Cả bộ test trên máy local còn vài ca đỏ ngoài vùng ticket (ID cột ghim sẵn, ffmpeg) — xem file kết quả. Chưa deploy, <strong>chưa báo WP5</strong>.</td>
         <td><code>SegmentProximity.cs</code>, <code>AssetCrudService.cs</code>, <code>SegmentProximityTests.cs</code>, OpenAPI</td>

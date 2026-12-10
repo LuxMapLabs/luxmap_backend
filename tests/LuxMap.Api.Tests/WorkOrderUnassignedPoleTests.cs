@@ -29,15 +29,23 @@ public partial class WorkOrderTests
         return pole.PoleId;
     });
 
+    /// <summary>
+    /// The first number one digit wider than every live pole id, so it and its neighbours are free. Not a literal: other classes
+    /// leave poles with explicit ids in the shared fixture communes. No sequence is moved.
+    /// </summary>
+    private Task<long> FreePoleWidthBoundary() => Db(async db =>
+    {
+        var longest = await db.Set<Pole>().IgnoreQueryFilters().MaxAsync(p => p.PoleId.Length);
+        return (long)Math.Pow(10, longest - "POLE-".Length + 1);
+    });
+
     [Fact]
     public async Task Work_order_poles_excludes_unrelated_unassigned_poles_and_lists_fault_targets_last()
     {
-        // Fixed width boundary, asserted free. No sequence is moved; the collection serializes asset writers.
-        string[] boundary = ["POLE-9999", "POLE-10000"];
-        var reserved = boundary.Append("POLE-10001").ToArray();
-        Assert.Empty(await Db(db => db.Set<Pole>().IgnoreQueryFilters().Where(p => reserved.Contains(p.PoleId)).ToArrayAsync()));
+        var width = await FreePoleWidthBoundary();
+        string[] boundary = [$"POLE-{width - 1}", $"POLE-{width}"];
         var unrelated = await UnassignedPole();
-        var older = await UnassignedPole(explicitId: "POLE-10001", created: new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var older = await UnassignedPole(explicitId: $"POLE-{width + 1}", created: new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         await Db(async db =>
         {
             using var system = db.EnterUnscopedSystemWriteBackdoor();
