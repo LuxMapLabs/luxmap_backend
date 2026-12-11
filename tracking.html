@@ -39,6 +39,14 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="card" id="repair-fixture-pending">
+    <strong>REPAIR-FIXTURE-PENDING — ảnh sau từng cột, không chấm đèn mờ khi chờ duyệt · 11/12/2026</strong>
+    <p><span class="tag t-next">Đã hiện thực + kiểm · chờ PR</span> RFC-14, RFC-15 (<code>docs/contract-drift.md</code>); không migration.
+    API test 2497 xanh, 7 bỏ qua; một test ffmpeg ở Storage đỏ (có sẵn); 3 phá thử đỏ rồi khôi phục.
+    Còn: WP6 gắn <code>pole_id</code> cho ảnh <code>after</code>, WP5 hiện <code>replacement_pending</code>.
+    Chưa phủ: số đo của bộ cũ được quyết định sau khi đã verify.</p>
+  </div>
+
   <div class="card" id="repair-fixture-changes-p2">
     <strong>REPAIR-FIXTURE-CHANGES Phase 2 · 11/12/2026</strong>
     <p><span class="tag t-next">Đã hiện thực + kiểm · chưa push</span> HTTP và sync dùng chung kiểm tra; verify nguyên tử, một audit;
@@ -1687,6 +1695,12 @@
   <div class="card">
     <table>
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
+      <tr>
+        <td>11/12/2026</td>
+        <td><code>REPAIR-FIXTURE-PENDING</code> Ảnh <code>after</code> theo từng cột có sự cố khi khai báo; số đo đứng yên của cột chờ duyệt thay bóng ghi <code>replacement_pending</code>.</td>
+        <td><code>WorkOrderFixtureChanges.cs</code>, <code>StationaryLuxEvaluator.cs</code>, test</td>
+        <td><code>feat(work-orders): require per-pole after photos and hold dim while a lamp change is pending</code></td>
+      </tr>
       <tr>
         <td>11/12/2026</td>
         <td><code>REPAIR-FIXTURE-CHANGES</code> Phase 1 đã chốt D-1…D-10; Phase 2 đã viết <code>fixture_changes[]</code> cho HTTP/sync, ảnh <code>fixture_label</code>, ghi bộ đèn lúc verify, metadata inventory và /poles. Build xanh; kiểm thứ tự EF retirement → insert → report xanh bằng harness không DB. Thêm RFC-11 / RFC-12, PUT bộ đèn giữ trường bị bỏ. PostGIS, phá thử, migration up/down và OpenAPI đã kiểm.</td>

@@ -25,6 +25,7 @@ public sealed class StationaryLuxEvaluator(LuxMapDbContext db, IOptions<LuxProto
     public const string BaselineMissing = "baseline_missing";
     public const string BaselineUnstable = "baseline_unstable";
     public const string CvOff = "cv_off";
+    public const string ReplacementPending = "replacement_pending";
     public const string OpticalFilter = "optical_filter";
 
     private static readonly Lazy<byte[]> AssemblyBytes = new(() => File.ReadAllBytes(typeof(StationaryLuxEvaluator).Assembly.Location));
@@ -68,11 +69,19 @@ public sealed class StationaryLuxEvaluator(LuxMapDbContext db, IOptions<LuxProto
         FixtureStatus status;
         double? ratio = null;
         var dimEligible = false;
+        var pending = input.EffectiveCvState != "off" && await ReplacementPendingAsync(pole.PoleId, night, ct);
         var reasons = new List<string>();
         if (input.EffectiveCvState == "off")
         {
             status = FixtureStatus.Out;
             reasons.Add(CvOff);
+            usable = null;
+        }
+        else if (pending)
+        {
+            // RFC-15: the pole already carries the new lamp but the inventory still names the old one.
+            status = FixtureStatus.Normal;
+            reasons.Add(ReplacementPending);
             usable = null;
         }
         else if (usable is null)
@@ -107,13 +116,26 @@ public sealed class StationaryLuxEvaluator(LuxMapDbContext db, IOptions<LuxProto
             DimEvaluationEligible = dimEligible, ExpectedRatio = filter,
             // Sources stay apart because every baseline is keyed by the READING's data_source, not because the reading must match
             // the pole's: a pole inventoried from public imagery is still measured in the field (E2E 26/11).
-            BaselineEligible = status == FixtureStatus.Normal && filter is null && (installed is null || reading.MeasuredAt >= installed),
+            BaselineEligible = !pending && status == FixtureStatus.Normal && filter is null
+                && (installed is null || reading.MeasuredAt >= installed),
             ReasonCodes = JsonSerializer.Serialize(reasons), AlgorithmVersionId = algorithm,
         };
         db.Add(evaluation);
         if (evaluation.BaselineEligible) await RebuildAsync(evaluation, baselines, algorithm, actorId, ct);
         return evaluation;
     }
+
+    /// <summary>
+    /// A reported lamp change the Manager has not approved yet, for a night on or after the declared replacement date. Kept while a
+    /// returned order is being redone (the lamp stays changed on the pole); a cancelled order applies nothing.
+    /// </summary>
+    private Task<bool> ReplacementPendingAsync(string poleId, DateOnly night, CancellationToken ct)
+        => (from change in db.Set<WorkOrderFixtureChange>()
+            join order in db.Set<WorkOrder>() on change.WorkOrderId equals order.WorkOrderId
+            where change.PoleId == poleId && change.ReplacedOn <= night
+                && (change.Action == FixtureChangeAction.Replaced || change.Action == FixtureChangeAction.InstalledNew)
+                && order.WoStatus != WorkOrderStatus.Verified && order.WoStatus != WorkOrderStatus.Cancelled
+            select change.PoleId).AnyAsync(ct);
 
     /// <summary>D-9 / D-6: one member per survey night (the first decided), median once there are enough nights.</summary>
     private async Task RebuildAsync(LuxEvaluation current, List<StationaryBaseline> baselines, long algorithm, string actorId,

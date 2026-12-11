@@ -29,11 +29,17 @@ public partial class WorkOrderTests
 
     private async Task<string> FixtureRepair(params string[] poleIds)
     {
+        var id = await StartedRepair(poleIds);
+        await PlantAfterPhoto(id);
+        return id;
+    }
+
+    private async Task<string> StartedRepair(params string[] poleIds)
+    {
         var faults = new List<string>();
         foreach (var pole in poleIds) faults.Add(await PlantPoleFault(pole, FaultStatus.Confirmed));
         var id = await Create("repair", faults.ToArray(), users["a"].UserId);
         await Send("a", "POST", $"/{id}/start", new { }, 200);
-        await PlantAfterPhoto(id);
         return id;
     }
 
@@ -587,6 +593,19 @@ public partial class WorkOrderTests
     }
 
     [Fact]
+    public async Task Fixture_complete_needs_an_after_photo_of_every_pole_reported_as_worked_on()
+    {
+        var shown = await PlantPole(.2, lamp: true); var missing = await PlantPole(.3, lamp: true);
+        var id = await StartedRepair(shown, missing);
+        await PlantAfterPhoto(id, [shown, null]);
+        var fixedBoth = new object[] { FixtureReportBody(shown, "repaired_in_place"), FixtureReportBody(missing, "repaired_in_place") };
+        FixturePoleError(await CompleteFixtures(id, fixedBoth, 409, "AFTER_EVIDENCE_REQUIRED"), missing);
+        Assert.Equal(0, await Db(db => db.Set<WorkOrderFixtureChange>().IgnoreQueryFilters().CountAsync(x => x.WorkOrderId == id)));
+        // Nothing was done on a pole declared not_fixed, so it owes no photo.
+        await CompleteFixtures(id, [FixtureReportBody(shown, "repaired_in_place"), FixtureReportBody(missing, "not_fixed")]);
+    }
+
+    [Fact]
     public async Task Fixture_reports_stay_optional_for_the_old_app_until_required_by_configuration()
     {
         // RFC-12: with WorkOrders:RequireFixtureChanges off, an order with no report runs as before at complete and verify.
@@ -601,7 +620,9 @@ public partial class WorkOrderTests
         }
         using var engineer = await Client("a"); using var manager = await Client("manager");
         var pole = await PlantPole(.2, lamp: true, status: FixtureStatus.Out);
-        var id = await FixtureRepair(pole);
+        // The old app sends no pole with its photo; one order-level `after` photo still completes (RFC-14 follows RFC-12).
+        var id = await StartedRepair(pole);
+        await PlantAfterPhoto(id, [null]);
         var complete = await engineer.PostAsJsonAsync($"{Route}/{id}/complete", new { report_note = "Fixed with the old app build" });
         Assert.Equal(HttpStatusCode.OK, complete.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await manager.PostAsJsonAsync($"{Route}/{id}/verify", new { })).StatusCode);
