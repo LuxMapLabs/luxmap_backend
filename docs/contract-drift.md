@@ -80,6 +80,19 @@ POST/PUT nay nhận hai trường này cùng `manufacturer` để áp kiểm tr�
 `conflicts[]` của sync thêm `details` để giữ `pole_ids`. Nộp lại thay toàn bộ nội dung/tập cột;
 key còn lại được cập nhật tại chỗ trong EF, key bỏ đi bị xoá, tất cả chung transaction và audit `Completed`.
 
+### REPAIR-FIXTURE-PENDING — hai luật bổ sung (11/12/2026)
+
+**SELF-SIGNED — Mỹ duyệt 11/12/2026.** Chạm bề mặt API (thêm một ca 409 và một `reason_code`): nền tạm cho tới FW kế tiếp.
+Không đổi schema. Ticket `.ai/tasks/REPAIR-FIXTURE-PENDING.md`.
+
+| Mã | Quyết định |
+|---|---|
+| RFC-14 | Khi `complete` có khai báo (hoặc `RequireFixtureChanges` bật): mỗi cột có sự cố trên phiếu, trừ cột khai `not_fixed`, phải có ảnh `after` gắn `pole_id` → thiếu là 409 `AFTER_EVIDENCE_REQUIRED` kèm `details.pole_ids`. Luật một ảnh `after` cho cả phiếu giữ nguyên. App cũ (không khai, cờ tắt) không đổi. Chỉ kiểm lúc `complete`, phiếu đang chờ duyệt không bị chặn lại ở `verify`. |
+| RFC-15 | Ảnh cột có số đo `protocol` được xác nhận ON, ở đêm từ `replaced_on` trở đi, khi cột có khai báo `replaced` / `installed_new` trên phiếu chưa `verified` / `cancelled` (kể cả đang bị trả lại): `classified_as = normal`, `reason_codes = ["replacement_pending"]`, không chấm `dim`, không phản bác `dim` đang có, không vào baseline. OFF vẫn chấm như cũ. Kết quả bất biến: số đo đó không được chấm lại sau khi duyệt. |
+
+Chưa phủ: ảnh quyết định **trước khi** khai báo tới server (kỹ sư còn offline) vẫn chấm theo bộ cũ; số đo của bộ cũ quyết định
+**sau khi** đã `verified` được gắn vào bộ mới; đường sweep video không đổi.
+
 
 ## DASHBOARD-REPORT-PDF — gửi báo cáo dashboard qua email (05/12/2026)
 

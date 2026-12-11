@@ -23,8 +23,6 @@ public sealed class NullableReferenceSchemaFilter : ISchemaFilter
 {
     private const string ScopedNamespace = "LuxMap.Modules.Citizen";
 
-    private static readonly NullabilityInfoContext Nullability = new();
-
     public void Apply(IOpenApiSchema schema, SchemaFilterContext context)
     {
         ArgumentNullException.ThrowIfNull(schema);
@@ -44,7 +42,9 @@ public sealed class NullableReferenceSchemaFilter : ISchemaFilter
         }
     }
 
+    // A context per call: NullabilityInfoContext caches in a plain Dictionary, so a shared one breaks when two documents are
+    // generated at once and /swagger answers 500.
     private static bool IsNullable(PropertyInfo member)
         => Nullable.GetUnderlyingType(member.PropertyType) is not null
-            || (!member.PropertyType.IsValueType && Nullability.Create(member).ReadState == NullabilityState.Nullable);
+            || (!member.PropertyType.IsValueType && new NullabilityInfoContext().Create(member).ReadState == NullabilityState.Nullable);
 }

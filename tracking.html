@@ -39,6 +39,16 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="card" id="repair-fixture-pending">
+    <strong>REPAIR-FIXTURE-PENDING — ảnh sau từng cột, không chấm đèn mờ khi chờ duyệt · 11/12/2026</strong>
+    <p><span class="tag t-next">Đã hiện thực + kiểm · chờ PR</span> RFC-14, RFC-15 (<code>docs/contract-drift.md</code>); không migration.
+    API test 2497 xanh, 7 bỏ qua; một test ffmpeg ở Storage đỏ (có sẵn); 3 phá thử đỏ rồi khôi phục.
+    Còn: WP6 gắn <code>pole_id</code> cho ảnh <code>after</code>, WP5 hiện <code>replacement_pending</code>.
+    Chưa phủ: số đo của bộ cũ được quyết định sau khi đã verify.</p>
+    <p>CI đỏ do lỗi có sẵn: <code>NullableReferenceSchemaFilter</code> dùng chung <code>NullabilityInfoContext</code> (không an toàn đa luồng)
+    nên <code>/swagger</code> thỉnh thoảng 500. Đã tạo context theo từng lần gọi; 87 lượt test OpenAPI không còn 500.</p>
+  </div>
+
   <div class="card" id="repair-fixture-changes-p2">
     <strong>REPAIR-FIXTURE-CHANGES Phase 2 · 11/12/2026</strong>
     <p><span class="tag t-next">Đã hiện thực + kiểm · chưa push</span> HTTP và sync dùng chung kiểm tra; verify nguyên tử, một audit;
@@ -1692,6 +1702,12 @@
         <td><code>AM-C6</code> dùng ngày lắp làm mốc tính hạn bảo dưỡng đầu tiên của tủ/node khi có chu kỳ. Lịch đến hạn, inventory, tài sản của phiếu và bundle Android dùng cùng quy tắc. Build sạch, 136 test liên quan qua và đã tái sinh OpenAPI. Hồi quy API có 2.495 test qua, 5 skip sẵn. Bộ Storage 90/90 với FFmpeg 8.1.2 sau lỗi VFR đã biết trên 9.1. <a href=".ai/reviews/AM-C6-by-river.md">River đã duyệt</a> sau khi sửa test tìm tài sản qua các trang inventory.</td>
         <td><code>AssetMaintenanceService.cs</code>, <code>AssetMaintenanceTests.cs</code>, test phiếu/sync, đặc tả bảo dưỡng và OpenAPI</td>
         <td><code>fix(assets): schedule first maintenance from installation date</code></td>
+      </tr>
+      <tr>
+        <td>11/12/2026</td>
+        <td><code>REPAIR-FIXTURE-PENDING</code> Ảnh <code>after</code> theo từng cột có sự cố khi khai báo; số đo đứng yên của cột chờ duyệt thay bóng ghi <code>replacement_pending</code>.</td>
+        <td><code>WorkOrderFixtureChanges.cs</code>, <code>StationaryLuxEvaluator.cs</code>, test</td>
+        <td><code>feat(work-orders): require per-pole after photos and hold dim while a lamp change is pending</code></td>
       </tr>
       <tr>
         <td>11/12/2026</td>
