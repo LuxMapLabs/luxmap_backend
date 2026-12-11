@@ -30,21 +30,21 @@ public sealed class NullableReferenceSchemaFilter : ISchemaFilter
         if (schema is not OpenApiSchema { Properties: { Count: > 0 } properties }) return;
         if (context.Type.Namespace is not { } ns || !ns.StartsWith(ScopedNamespace, StringComparison.Ordinal)) return;
 
-        // Swagger documents can be generated concurrently. A context caches reflection metadata in mutable dictionaries.
-        var nullability = new NullabilityInfoContext();
         foreach (var member in context.Type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (member.GetIndexParameters().Length > 0) continue;
             var name = JsonNamingPolicy.SnakeCaseLower.ConvertName(member.Name);
             if (!properties.TryGetValue(name, out var property) || property is not OpenApiSchemaReference reference) continue;
-            if (!IsNullable(member, nullability)) continue;
+            if (!IsNullable(member)) continue;
             // OpenAPI 3.0 lint (nullable-type-sibling) wants a type next to nullable: contract enums are strings on the wire.
             var wire = (Nullable.GetUnderlyingType(member.PropertyType) ?? member.PropertyType).IsEnum ? JsonSchemaType.String : JsonSchemaType.Object;
             properties[name] = new OpenApiSchema { Type = wire | JsonSchemaType.Null, AllOf = [reference] };
         }
     }
 
-    private static bool IsNullable(PropertyInfo member, NullabilityInfoContext nullability)
+    // A context per call: NullabilityInfoContext caches in a plain Dictionary, so a shared one breaks when two documents are
+    // generated at once and /swagger answers 500.
+    private static bool IsNullable(PropertyInfo member)
         => Nullable.GetUnderlyingType(member.PropertyType) is not null
-            || (!member.PropertyType.IsValueType && nullability.Create(member).ReadState == NullabilityState.Nullable);
+            || (!member.PropertyType.IsValueType && new NullabilityInfoContext().Create(member).ReadState == NullabilityState.Nullable);
 }

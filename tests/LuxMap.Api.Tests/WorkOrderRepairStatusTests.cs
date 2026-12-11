@@ -17,8 +17,10 @@ public partial class WorkOrderTests
     {
         var id = await Create("repair", faultIds, users["a"].UserId);
         await Send("a", "POST", $"/{id}/start", new { }, 200);
-        Assert.Equal(201, (await Upload("a", id, "after")).Status);
-        await Send("a", "POST", $"/{id}/complete", new { report_note = "Replaced and checked the lamp", fixture_changes = await RepairedReports(id) }, 200);
+        var reports = await RepairedReports(id);
+        if (reports.Length == 0) Assert.Equal(201, (await Upload("a", id, "after")).Status);
+        foreach (dynamic report in reports) Assert.Equal(201, (await Upload("a", id, "after", poleId: (string)report.pole_id)).Status);
+        await Send("a", "POST", $"/{id}/complete", new { report_note = "Replaced and checked the lamp", fixture_changes = reports }, 200);
         return id;
     }
 

@@ -128,9 +128,10 @@ public sealed partial class WorkOrderService
                               where link.WorkOrderId == wo.WorkOrderId && fault.PoleId != null
                               select fault.PoleId!).Distinct().ToArrayAsync(ct);
         // As /poles, cross-scope legacy fault references never grant access to another commune's pole.
-        RequirePoles(ErrorCodes.FixtureChangesRequired, required.Where(targets.ContainsKey).Except(requested, StringComparer.Ordinal));
+        var faulted = required.Where(targets.ContainsKey).ToArray();
+        RequirePoles(ErrorCodes.FixtureChangesRequired, faulted.Except(requested, StringComparer.Ordinal));
         // Lock every pole that may receive an asset or status change before any fixture lock.
-        var poleIds = requested.Concat(required.Where(targets.ContainsKey)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        var poleIds = requested.Concat(faulted).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         foreach (var poleId in poleIds)
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM pole WHERE pole_id = {poleId} FOR UPDATE", ct);
         var fixtures = await db.Set<Fixture>().AsNoTracking().Where(f => requested.Contains(f.PoleId) && f.RemovedDate == null)
@@ -152,6 +153,16 @@ public sealed partial class WorkOrderService
             .Select(e => e.PoleId).ToArrayAsync(ct);
         RequirePoles(ErrorCodes.FixtureLabelRequired, reports.Where(r => NewFitting(r.Action)
             && r.LabelPhotoMissingReason is null && !photographed.Contains(r.PoleId)).Select(r => r.PoleId));
+        // RFC-14: the order-wide `after` rule cannot say which lamp a photo shows. A not_fixed pole had nothing done, so it owes
+        // none. Checked at completion only, so an order already waiting for approval is not stranded by it.
+        if (!verify)
+        {
+            var shownAfter = await db.Set<RepairEvidence>().Where(e => e.WorkOrderId == wo.WorkOrderId && e.Kind == EvidenceKind.After)
+                .Select(e => e.PoleId).ToArrayAsync(ct);
+            var notFixedPoles = reports.Where(r => r.Action == FixtureChangeAction.NotFixed).Select(r => r.PoleId);
+            RequirePoles("AFTER_EVIDENCE_REQUIRED",
+                faulted.Except(notFixedPoles, StringComparer.Ordinal).Where(id => !shownAfter.Contains(id)));
+        }
         var zone = agendaOptions.Zone();
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(UtcMicrosecondClock.UtcNow(), zone));
         var assigned = wo.AssignedAt is { } at ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(at, zone)) : (DateOnly?)null;

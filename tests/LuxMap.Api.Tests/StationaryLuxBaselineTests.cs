@@ -378,6 +378,42 @@ public sealed class StationaryLuxBaselineTests(AssetImportFixture factory) : IAs
         Assert.Equal(FaultType.LampDim, Assert.Single(findings, f => f.PoleId == pole).FaultType);
     }
 
+    [Theory]
+    [InlineData(WorkOrderStatus.Done, true)]
+    [InlineData(WorkOrderStatus.InProgress, true)]
+    [InlineData(WorkOrderStatus.Cancelled, false)]
+    [InlineData(WorkOrderStatus.Verified, false)]
+    public async Task A_lamp_change_awaiting_approval_suspends_dim_from_its_replacement_night(WorkOrderStatus status, bool pending)
+    {
+        var pole = await Pole(); var order = await Order();
+        for (var night = 1; night <= 3; night++) await Night(order, pole, night, 10.0);
+        var repair = await Order(TaskKind.Repair);
+        await using (var db = Db())
+        {
+            using var seed = db.EnterUnscopedSystemWriteBackdoor();
+            var row = await db.Set<WorkOrder>().SingleAsync(w => w.WorkOrderId == repair);
+            row.WoStatus = status;
+            if (status is WorkOrderStatus.Done or WorkOrderStatus.Verified) (row.CompletedAt, row.ReportNote) = (DateTime.UtcNow, "Replaced the lamp");
+            if (status is WorkOrderStatus.Verified or WorkOrderStatus.Cancelled) row.ClosedAt = DateTime.UtcNow;
+            // Night 5 is the evening of 06/10: night 4 is still the old lamp.
+            db.Add(new WorkOrderFixtureChange { WorkOrderId = repair, PoleId = pole, CommuneId = commune,
+                Action = FixtureChangeAction.Replaced, ReplacedOn = new DateOnly(2026, 10, 6), LampWatt = 60, LampCount = 1 });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal([StationaryLuxEvaluator.Evaluated], (await Night(order, pole, 4, 10.0)).LuxReasonCodes);
+        var after = await Night(order, pole, 5, 7.0);
+
+        Assert.Equal([pending ? StationaryLuxEvaluator.ReplacementPending : StationaryLuxEvaluator.Evaluated], after.LuxReasonCodes);
+        Assert.Equal(pending ? "normal" : "dim", after.LuxClassifiedAs);
+        Assert.Equal(pending ? FixtureStatus.Normal : FixtureStatus.Dim, await Status(pole));
+        Assert.Equal(pending ? 0 : 1, (await OpenDimFaults(pole)).Length);
+        Assert.Equal(4, (await Detail(pole)).StationaryLuminanceBaseline!.MemberCount);
+        // A normal reading of the unapproved lamp stays out of the old lamp's median too.
+        await Night(order, pole, 6, 10.0);
+        Assert.Equal(pending ? 4 : 5, (await Detail(pole)).StationaryLuminanceBaseline!.MemberCount);
+    }
+
     [Fact]
     public async Task Stationary_results_cannot_be_changed_or_deleted()
     {
