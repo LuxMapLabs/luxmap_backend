@@ -101,15 +101,19 @@ The final signed Run B addendum forbids pole/fixture work-order targets. Manual 
 
 ## Calendar and due list
 
-Last maintained time is `MAX(performed_at)`, independent of insertion order. Convert it to the existing
-`WorkOrders:Agenda:TimeZone` (default `Asia/Ho_Chi_Minh`), take its local date, then add the current interval in calendar months,
-clamping month ends. January 31 + one month is February 28/29. Interval edits recompute the date at read time.
-Missing last visit or interval gives null next date and `unknown`; installation is never used as a substitute.
+Last maintained time is `MAX(performed_at)`, independent of insertion order. Use its local date in
+`WorkOrders:Agenda:TimeZone` (default `Asia/Ho_Chi_Minh`) as the base. For assets without a recorded visit, use
+`install_date` as the base and return `last_maintained_at: null`. Add the current interval in calendar months, clamping
+month ends. January 31 + one month is February 28/29. Edits to the interval or installation date are reflected at read time.
+A missing base date or interval gives `next_maintenance_due: null` and `maintenance_status: unknown`.
 Local today is `due`, earlier dates `overdue`, later dates `upcoming`.
+
+The due list, cabinet and node inventory (list and detail), work-order asset list, and default sync bundle
+(`maintenance_assets`) use this same calendar.
 
 Due query parameters: `asset_kind` (`cabinet | iot_node` only), `asset_id` (requires kind), repeated `commune_id`, CSV `data_source`, `cabinet_id`
 (the cabinet itself and its currently mounted nodes), CSV `status` (default `due,overdue`), inclusive `due_from`/`due_to` dates,
-`sort`, `page`, `page_size`. Select `status=unknown` to find missing history/interval. Date bounds exclude unknown dates.
+`sort`, `page`, `page_size`. Select `status=unknown` to find missing base dates or intervals. Date bounds exclude unknown dates.
 Sort is `next_maintenance_due` by default; also `-next_maintenance_due`, `last_maintained_at`, `-last_maintained_at`.
 Nulls sort last in both directions; ties use `asset_created_at, asset_kind, length(asset_id), asset_id`.
 Filters/count/sort/page operate on cabinets and active nodes together in SQL. Detached active nodes can have `location: null`;

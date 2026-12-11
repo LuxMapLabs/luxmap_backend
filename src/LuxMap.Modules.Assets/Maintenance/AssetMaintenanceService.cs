@@ -178,7 +178,7 @@ public sealed partial class AssetMaintenanceService(LuxMapDbContext db, IMainten
             await Items(ordered.Skip(page.Skip).Take(page.PageSize)).ToListAsync(ct));
     }
 
-    /// <summary>MAX of actual visit time, then local calendar-month addition (PostgreSQL clamps month ends).</summary>
+    /// <summary>Adds calendar months to the last visit's local date or the installation date (PostgreSQL clamps month ends).</summary>
     private IQueryable<DueRow> Dates(IQueryable<MaintenanceAssetRow> assets)
     {
         var zone = calendar.TimeZone;
@@ -192,13 +192,16 @@ public sealed partial class AssetMaintenanceService(LuxMapDbContext db, IMainten
                 (a.AssetKind == MaintenanceAssetKind.IotNode && m.NodeId == a.AssetId))
                 .Max(m => (DateTime?)m.PerformedAt),
         });
-        return last.Select(a => new DueRow
-        {
-            Asset = a.Asset, Last = a.Last,
-            Next = a.Last == null || a.Asset.MaintenanceIntervalMonths == null ? null
-                : DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(a.Last.Value, zone))
-                    .AddMonths(a.Asset.MaintenanceIntervalMonths.Value),
-        });
+        return from a in last
+               let lastLocalDate = a.Last == null ? (DateOnly?)null
+                   : DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(a.Last.Value, zone))
+               let baseline = lastLocalDate ?? a.Asset.InstallDate
+               select new DueRow
+               {
+                   Asset = a.Asset, Last = a.Last,
+                   Next = baseline == null || a.Asset.MaintenanceIntervalMonths == null ? null
+                       : baseline.Value.AddMonths(a.Asset.MaintenanceIntervalMonths.Value),
+               };
     }
 
     private DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), calendar.Zone()).DateTime);

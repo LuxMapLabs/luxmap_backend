@@ -1699,6 +1699,12 @@
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
         <td>11/12/2026</td>
+        <td><code>AM-C6</code> dùng ngày lắp làm mốc tính hạn bảo dưỡng đầu tiên của tủ/node khi có chu kỳ. Lịch đến hạn, inventory, tài sản của phiếu và bundle Android dùng cùng quy tắc. Build sạch, 136 test liên quan qua và đã tái sinh OpenAPI. Hồi quy API có 2.495 test qua, 5 skip sẵn. Bộ Storage 90/90 với FFmpeg 8.1.2 sau lỗi VFR đã biết trên 9.1. <a href=".ai/reviews/AM-C6-by-river.md">River đã duyệt</a> sau khi sửa test tìm tài sản qua các trang inventory.</td>
+        <td><code>AssetMaintenanceService.cs</code>, <code>AssetMaintenanceTests.cs</code>, test phiếu/sync, đặc tả bảo dưỡng và OpenAPI</td>
+        <td><code>fix(assets): schedule first maintenance from installation date</code></td>
+      </tr>
+      <tr>
+        <td>11/12/2026</td>
         <td><code>REPAIR-FIXTURE-PENDING</code> Ảnh <code>after</code> theo từng cột có sự cố khi khai báo; số đo đứng yên của cột chờ duyệt thay bóng ghi <code>replacement_pending</code>.</td>
         <td><code>WorkOrderFixtureChanges.cs</code>, <code>StationaryLuxEvaluator.cs</code>, test</td>
         <td><code>feat(work-orders): require per-pole after photos and hold dim while a lamp change is pending</code></td>

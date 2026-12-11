@@ -28,13 +28,26 @@ public partial class WorkOrderTests
     [Fact]
     public async Task Maintenance_only_default_bundle_has_no_roads_and_all_assets_then_replaces_on_reassignment_or_done()
     {
-        var (cabinet, node) = await MaintenanceAssets();
+        var (cabinet, node) = await MaintenanceAssets(installedOn: new DateOnly(2024, 1, 31));
         var id = await MaintenanceOrder([MaintenanceTarget("iot_node", node), MaintenanceTarget("cabinet", cabinet)]);
         var bundle = JsonDocument.Parse(await clients["a"].GetStringAsync("/api/v1/sync/bundle")).RootElement;
         Assert.Empty(bundle.GetProperty("segment_ids").EnumerateArray()); Assert.Empty(bundle.GetProperty("poles").GetProperty("features").EnumerateArray());
         Assert.Empty(bundle.GetProperty("segments").GetProperty("features").EnumerateArray()); Assert.Empty(bundle.GetProperty("open_faults").EnumerateArray());
         Assert.Equal(id, Assert.Single(bundle.GetProperty("work_orders").EnumerateArray()).GetProperty("work_order_id").GetString());
-        Assert.Equal(new[] { node, cabinet }, bundle.GetProperty("maintenance_assets").EnumerateArray().Select(a => a.GetProperty("asset_id").GetString()));
+        var bundledAssets = bundle.GetProperty("maintenance_assets").EnumerateArray().ToArray();
+        Assert.Equal(new[] { node, cabinet }, bundledAssets.Select(a => a.GetProperty("asset_id").GetString()));
+        var page = await Send("a", "GET", $"/{id}/assets", null, 200);
+        var targets = page.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(new[] { node, cabinet }, targets.Select(a => a.GetProperty("asset_id").GetString()));
+        foreach (var assets in new[] { bundledAssets, targets })
+        {
+            Assert.Equal(new[] { "2024-03-31", "2024-02-29" }, assets.Select(a => a.GetProperty("next_maintenance_due").GetString()));
+            Assert.All(assets, asset =>
+            {
+                Assert.Null(asset.GetProperty("last_maintained_at").GetString());
+                Assert.Equal("overdue", asset.GetProperty("maintenance_status").GetString());
+            });
+        }
         var named = JsonDocument.Parse(await clients["a"].GetStringAsync("/api/v1/sync/bundle?segment_id=" + segment)).RootElement;
         Assert.Empty(named.GetProperty("work_orders").EnumerateArray()); Assert.Empty(named.GetProperty("maintenance_assets").EnumerateArray());
         await Send("manager", "PUT", "/" + id + "/assignee", new { assigned_to = users["b"].UserId }, 200);

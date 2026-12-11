@@ -25,7 +25,8 @@
   Last visit vẫn đọc MAX theo identity; due/status không có interval hiện tại nên null/unknown. Reader batch mọi target.
 - Due list hợp tủ/node trước filter/count/page; không ghép hai trang. Trong UNION, enum **hằng** có thể ra integer dù enum cột
   lịch sử lưu text; so trực tiếp hai expression đó sinh SQL `text = integer`. So typed XOR refs trong query ngày, kiểm SQL render
-  và test chạy PostGIS. `MAX(performed_at)` → múi giờ agenda → ngày → cộng tháng lịch; không cộng ngày cố định hay thay last bằng install.
+  và test chạy PostGIS. Tính hạn từ ngày địa phương của `MAX(performed_at)` hoặc `install_date` rồi cộng tháng lịch.
+  Giữ riêng mốc tính hạn với timestamp lịch sử. Áp fallback trong query chung để filter/count/page và các reader dùng cùng kết quả.
 - Raw UPDATE/DELETE/TRUNCATE lịch sử bị trigger chặn; rollback từ chối dữ liệu/audit mới. Không bỏ trigger, audit hoặc dùng backdoor
   để chữa lịch sử. Quyết định correction/supersession chưa có trong API.
 

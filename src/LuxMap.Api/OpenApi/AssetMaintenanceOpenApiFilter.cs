@@ -23,7 +23,7 @@ public sealed class AssetMaintenanceOpenApiFilter : IOperationFilter, ISchemaFil
                 Enum = [.. Enum.GetValues<MaintenanceAssetKind>().Where(k => !due || k != MaintenanceAssetKind.Pole).Select(k => JsonValue.Create(WireEnum.Name(k))!)],
             };
             if (parameter.Name == "maintenanceId") parameter.Schema = new OpenApiSchema { Type = JsonSchemaType.String, Pattern = "^AMT-[0-9]{6,}$" };
-            if (parameter.Name == "status") parameter.Description = "CSV unknown,upcoming,due,overdue; defaults to due,overdue. Missing history/interval is unknown.";
+            if (parameter.Name == "status") parameter.Description = "CSV unknown,upcoming,due,overdue; defaults to due,overdue. The due date uses the last visit's local date or, before the first visit, install_date. Status is unknown when the base date or interval is missing.";
             if (parameter.Name == "data_source") parameter.Description = "CSV field,public_imagery,calibration_rig,simulated; filters before count/page. Nodes only use calibration_rig or simulated.";
             if (parameter.Name == "asset_id") parameter.Description = "Requires asset_kind. A typed cabinet/node ID for due queries; history also accepts a pole ID.";
             if (parameter.Name == "sort") parameter.Schema = new OpenApiSchema

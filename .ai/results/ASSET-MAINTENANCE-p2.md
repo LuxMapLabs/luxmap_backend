@@ -552,3 +552,49 @@ Break-tests (restored with `cp`, 4/4 green again):
 | `AddPoleAssetMaintenance.Down()` guard removed | `Pole_migration_preserves_old_rows_enforces_XOR_and_scope_and_refuses_lossy_down` |
 
 OpenAPI exported → generator → Redocly lint valid; removed lines only touch this branch's unreleased maintenance operations.
+
+### AM-C6 — first maintenance due date (11/12/2026)
+
+Updated the shared calendar query used by the due list, cabinet/node inventory, work-order assets, and the default sync bundle.
+The PostGIS API tests verify default filtering and date bounds, month-end clamping, missing inputs, precedence of recorded
+visits, and the null last-visit timestamp before any maintenance is recorded.
+
+```text
+Tests against the old calculation:
+Test Run Failed.
+Total tests: 3
+     Failed: 3
+
+dotnet build LuxMap.slnx --no-restore --disable-build-servers -warnaserror:
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+AssetMaintenance | WorkOrderTests.Maintenance_ | OpenApiSpecTests:
+Test Run Successful.
+Total tests: 136
+     Passed: 136
+```
+
+Re-exported both OpenAPI files. Only the due-list `status` query description changed. Redocly validated the generated
+spec with the same 11 warnings as the base branch.
+
+The solution run used real PostGIS and EMQX. Its only failure was the previously recorded
+`Generated_vfr_frame_codes_and_rotation_match_actual_pts(rotate: False)` on local FFmpeg 9.1. The complete Storage
+suite passed with FFmpeg/ffprobe 8.1.2. Across the projects, 3,112 tests passed and five API tests were skipped by their attributes.
+
+```text
+LUXMAP_MQTT_E2E=1 dotnet test LuxMap.slnx --no-build --no-restore --disable-build-servers --settings luxmap.runsettings -m:1:
+Passed!  - Failed:     0, Passed:  2495, Skipped:     5, Total:  2500 - LuxMap.Api.Tests.dll
+Failed!  - Failed:     1, Passed:    89, Skipped:     0, Total:    90 - LuxMap.Infrastructure.Storage.Tests.dll
+Passed!  - Failed:     0, Passed:    23, Skipped:     0, Total:    23 - LuxMap.IotBridge.Tests.dll
+Passed!  - Failed:     0, Passed:    48, Skipped:     0, Total:    48 - LuxMap.Persistence.Tests.dll
+Passed!  - Failed:     0, Passed:   456, Skipped:     0, Total:   456 - LuxMap.Shared.Tests.dll
+
+python3 -m unittest discover -s scripts/tests:
+Ran 22 tests in 1.234s
+OK
+
+Storage suite with FFmpeg/ffprobe 8.1.2:
+Passed!  - Failed:     0, Passed:    90, Skipped:     0, Total:    90
+```

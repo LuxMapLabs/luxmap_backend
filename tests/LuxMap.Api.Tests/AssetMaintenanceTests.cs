@@ -370,7 +370,9 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
         Assert.Equal("2020-01-01", created.GetProperty("install_date").GetString());
         Assert.Equal("power unit", created.GetProperty("managing_unit").GetString());
         Assert.Equal(10.5, created.GetProperty("rated_capacity_kva").GetDouble());
-        Assert.Equal("unknown", created.GetProperty("maintenance_status").GetString());
+        Assert.Equal("2021-01-01", created.GetProperty("next_maintenance_due").GetString());
+        Assert.Equal("overdue", created.GetProperty("maintenance_status").GetString());
+        Assert.Equal(JsonValueKind.Null, created.GetProperty("last_maintained_at").ValueKind);
         var nodeResponse = await manager.PostAsJsonAsync("/api/v1/assets/iot-nodes", new
         {
             cabinet_id = created.GetProperty("cabinet_id").GetString(), data_source = "calibration_rig", install_date = "2021-01-01", maintenance_interval_months = 6,
@@ -380,6 +382,8 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
         Assert.Equal("2021-01-01", device.GetProperty("install_date").GetString());
         Assert.Equal(6, device.GetProperty("maintenance_interval_months").GetInt32());
         Assert.Equal(JsonValueKind.Null, device.GetProperty("last_maintained_at").ValueKind);
+        Assert.Equal("2021-07-01", device.GetProperty("next_maintenance_due").GetString());
+        Assert.Equal("overdue", device.GetProperty("maintenance_status").GetString());
         var poleResponse = await manager.PostAsJsonAsync("/api/v1/assets/poles", new
         {
             commune_id = factory.CommuneId, external_ref = marker + "-post", data_source = "field", install_date = "2019-01-01", managing_unit = "pole unit",
@@ -449,17 +453,71 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
         });
     }
 
-    [Fact]
-    public async Task Unknown_due_dates_do_not_fall_back_to_install_date_and_interval_edits_recompute()
+    [Theory]
+    [InlineData("cabinet")]
+    [InlineData("iot_node")]
+    public async Task First_due_uses_install_date_until_a_visit_and_requires_an_interval(string kind)
     {
-        var before = await Body(await manager.GetAsync(Due + "?asset_kind=cabinet&asset_id=" + cabinet + "&status=unknown"));
-        Assert.Equal(JsonValueKind.Null, before.GetProperty("items")[0].GetProperty("next_maintenance_due").ValueKind);
-        await Body(await Visit("cabinet", cabinet, new DateTime(2026, 1, 31, 10, 0, 0, DateTimeKind.Utc)), HttpStatusCode.Created);
-        Assert.Equal(1, (await Body(await manager.GetAsync(Due + "?asset_kind=cabinet&asset_id=" + cabinet))).GetProperty("total").GetInt32()); // overdue Feb 28.
-        Assert.Equal(HttpStatusCode.NoContent, (await manager.PutAsJsonAsync("/api/v1/assets/cabinets/" + cabinet,
-            new { cabinet_name = marker, geom_wkt = "POINT(106.5 10.97)", data_source = "field", maintenance_interval_months = 2 })).StatusCode);
-        var changed = await Body(await manager.GetAsync(Due + "?asset_kind=cabinet&asset_id=" + cabinet + "&status=upcoming"));
-        Assert.Equal("2026-03-31", changed.GetProperty("items")[0].GetProperty("next_maintenance_due").GetString());
+        var isCabinet = kind == "cabinet";
+        var id = isCabinet ? cabinet : node;
+        var inventory = isCabinet ? "/api/v1/assets/cabinets" : "/api/v1/assets/iot-nodes";
+        var itemKey = isCabinet ? "cabinet_id" : "node_id";
+        var duePath = $"{Due}?asset_kind={kind}&asset_id={id}";
+
+        async Task<JsonElement> DueItem(string filters)
+        {
+            var page = await Body(await manager.GetAsync(duePath + filters));
+            Assert.Equal(1, page.GetProperty("total").GetInt32());
+            return Assert.Single(page.GetProperty("items").EnumerateArray());
+        }
+
+        async Task<JsonElement> InventoryItem()
+        {
+            const int pageSize = 200;
+            for (var number = 1; ; number++)
+            {
+                using var response = await manager.GetAsync($"{inventory}?commune_id={factory.CommuneId}&page={number}&page_size={pageSize}");
+                var page = await Body(response);
+                var item = page.GetProperty("items").EnumerateArray().SingleOrDefault(row => row.GetProperty(itemKey).GetString() == id);
+                if (item.ValueKind != JsonValueKind.Undefined) return item;
+                Assert.True((long)number * pageSize < page.GetProperty("total").GetInt64(), $"Asset {id} was not found in {inventory}.");
+            }
+        }
+
+        async Task SetInterval(int? interval)
+        {
+            var install = new DateOnly(2026, 1, 31);
+            object payload = isCabinet
+                ? new { cabinet_name = marker, geom_wkt = "POINT(106.5 10.97)", data_source = "field", install_date = install, maintenance_interval_months = interval }
+                : new { cabinet_id = cabinet, data_source = "simulated", install_date = install, maintenance_interval_months = interval };
+            Assert.Equal(HttpStatusCode.NoContent, (await manager.PutAsJsonAsync($"{inventory}/{id}", payload)).StatusCode);
+        }
+
+        Assert.Null((await DueItem("&status=unknown")).GetProperty("next_maintenance_due").GetString()); // Interval only.
+        await SetInterval(null);
+        Assert.Null((await DueItem("&status=unknown")).GetProperty("next_maintenance_due").GetString()); // Install date only.
+
+        await SetInterval(1);
+        var first = await DueItem("&due_from=2026-02-28&due_to=2026-02-28"); // Default due,overdue filter includes first visits.
+        var combined = await Body(await manager.GetAsync($"{Due}?cabinet_id={cabinet}&due_from=2026-02-28&due_to=2026-02-28"));
+        Assert.Equal(1, combined.GetProperty("total").GetInt32());
+        Assert.Equal(id, Assert.Single(combined.GetProperty("items").EnumerateArray()).GetProperty("asset_id").GetString());
+        var details = await Body(await manager.GetAsync($"{inventory}/{id}"));
+        var listItem = await InventoryItem();
+        foreach (var item in new[] { first, isCabinet ? details.GetProperty("cabinet") : details, listItem })
+        {
+            Assert.Null(item.GetProperty("last_maintained_at").GetString());
+            Assert.Equal("2026-02-28", item.GetProperty("next_maintenance_due").GetString());
+            Assert.Equal("overdue", item.GetProperty("maintenance_status").GetString());
+        }
+
+        var visit = new DateTime(2026, 2, 1, 17, 0, 0, DateTimeKind.Utc); // Feb 2 in Vietnam.
+        await Body(await Visit(kind, id, visit), HttpStatusCode.Created);
+        var actual = await DueItem("&status=due");
+        Assert.Equal(visit, actual.GetProperty("last_maintained_at").GetDateTime());
+        Assert.Equal("2026-03-02", actual.GetProperty("next_maintenance_due").GetString());
+        await SetInterval(2);
+        Assert.Equal("2026-04-02", (await DueItem("&status=upcoming")).GetProperty("next_maintenance_due").GetString());
     }
 
     [Fact]
