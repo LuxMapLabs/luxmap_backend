@@ -21,7 +21,7 @@ public sealed partial class AssetImportService
     private sealed record ReviewPlan(IReadOnlyList<Candidate> Candidates, IReadOnlyList<ReviewedImportItem> Items,
         IReadOnlyList<ReviewedImportConflict> Conflicts, IReadOnlyList<ReviewedImportIssue> Errors, string InventoryHash, int Version = 0);
 
-    private const int ReviewPlanVersion = 1;
+    private const int ReviewPlanVersion = 2;
 
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(1);
     private static string TypeOf(ImportKind kind) => kind.ToString().ToLowerInvariant()[..^1];
@@ -116,16 +116,11 @@ public sealed partial class AssetImportService
         }
         if (rows.Count == 0 && issues.Count == 0) issues.Add(new(null, 0, null, null, "Tệp không có dòng tài sản."));
         var invalid = issues.Select(issue => (issue.Sheet, issue.Row)).ToHashSet();
-        var branchRoots = new HashSet<AssetKey>();
-        var branchByAsset = new Dictionary<AssetKey, HashSet<string>>();
         var conflicts = new List<ReviewedImportConflict>();
+        var newPoleConflicts = new Dictionary<AssetKey, string>();
         var items = new List<ReviewedImportItem>();
-        var cabinetBranches = rows.Where(r => r.Kind == ImportKind.Poles && r.Existing is null &&
-            r.Parents.Any(p => p.Kind == ImportKind.Segments && inventory.ByCode.ContainsKey(p)))
-            .SelectMany(r => r.Parents.Where(p => p.Kind == ImportKind.Feeders)).ToHashSet();
-        var relatedCabinets = rows.Where(r => r.Kind == ImportKind.Feeders && r.Existing is null &&
-            cabinetBranches.Contains(new(ImportKind.Feeders, r.Code)))
-            .SelectMany(r => r.Parents).ToHashSet();
+        var children = rows.SelectMany(row => row.Parents.Select(parent => (Parent: parent, Child: row)))
+            .ToLookup(link => link.Parent, link => new ReviewedImportRelated(TypeOf(link.Child.Kind), link.Child.Code));
 
         foreach (var row in rows)
         {
@@ -135,8 +130,7 @@ public sealed partial class AssetImportService
             var diffs = row.Existing is null ? [] : Changes(row);
             var relation = diffs.Any(f => f.Field.EndsWith("_external_ref", StringComparison.Ordinal));
             var related = row.Parents.Select(p => new ReviewedImportRelated(TypeOf(p.Kind), p.Code)).ToArray();
-            var inherited = row.Parents.SelectMany(p => branchByAsset.TryGetValue(p, out var branch) ? branch : [])
-                .Distinct().Order(StringComparer.Ordinal).ToArray();
+
             var parentExists = row.Parents.Any(inventory.ByCode.ContainsKey);
             var conflictType = "";
             string[] actions = [];
@@ -156,51 +150,41 @@ public sealed partial class AssetImportService
                 conflictType = relation ? "RELATION_CONFLICT" : "ATTRIBUTE_CONFLICT";
                 actions = ["KEEP_EXISTING", "USE_IMPORTED"];
             }
-            else if (row.Existing is null && inherited.Length == 0)
+            else if (row.Existing is null && row.Kind != ImportKind.Fixtures)
             {
                 conflictType = row.Kind switch
                 {
                     ImportKind.Segments => "NEW_SEGMENT_CONFIRMATION",
-                    ImportKind.Poles when parentExists => "NEW_POLE_CONFIRMATION",
-                    ImportKind.Feeders when parentExists || cabinetBranches.Contains(key) => "NEW_CIRCUIT_CONFIRMATION",
-                    ImportKind.Cabinets when relatedCabinets.Contains(key) => "NEW_CABINET_CONFIRMATION",
-                    _ => "",
+                    ImportKind.Cabinets => "NEW_CABINET_CONFIRMATION",
+                    ImportKind.Feeders => "NEW_CIRCUIT_CONFIRMATION",
+                    ImportKind.Poles => "NEW_POLE_CONFIRMATION",
+                    _ => throw new InvalidOperationException($"Unexpected import kind {row.Kind}."),
                 };
-                if (conflictType.Length != 0)
-                {
-                    branchRoots.Add(key);
-                    actions = ["SKIP_BRANCH", "MERGE_BRANCH"];
-                }
+                actions = ["SKIP_BRANCH", "MERGE_BRANCH"];
             }
 
             var conflictId = conflictType.Length == 0 ? null : ConflictId(row);
             if (conflictId is not null)
             {
-                if (branchRoots.Contains(key)) related = BranchDescendants(key, rows);
+                if (row.Existing is null && row.Kind != ImportKind.Fixtures) related = [.. related, .. children[key]];
                 var existingData = row.Occupied ?? row.Existing;
                 var prior = existingData is null ? null : new Dictionary<string, string?>(existingData.Fields) {
                     [row.Kind == ImportKind.Fixtures ? "fixture_id" : "id"] = existingData.Id,
                 };
+                if (conflictType == "NEW_POLE_CONFIRMATION") newPoleConflicts[key] = conflictId;
+                string[] dependencies = row.Kind == ImportKind.Fixtures
+                    ? row.Parents.Where(newPoleConflicts.ContainsKey).Select(parent => newPoleConflicts[parent]).ToArray()
+                    : [];
                 conflicts.Add(new(conflictId, conflictType, type, row.Code, prior, row.Cells,
-                    diffs, related, actions, actions[0], inherited));
+                    diffs, related, actions, actions[0], dependencies));
             }
 
-            var dependencies = new HashSet<string>(inherited, StringComparer.Ordinal);
-            if (branchRoots.Contains(key)) dependencies.Add(conflictId!);
-            if (dependencies.Count > 0) branchByAsset[key] = dependencies;
+
             items.Add(new(sheet, row.Row, type, row.Code, status, conflictId));
         }
         return new(rows, items, conflicts, issues, InventoryHash(rows, inventory), ReviewPlanVersion);
     }
 
-    private static ReviewedImportRelated[] BranchDescendants(AssetKey root, IReadOnlyList<Candidate> rows)
-    {
-        var branch = new HashSet<AssetKey> { root };
-        foreach (var row in rows)
-            if (row.Parents.Any(branch.Contains))
-                branch.Add(new(row.Kind, row.Code));
-        return branch.Where(key => key != root).Select(key => new ReviewedImportRelated(TypeOf(key.Kind), key.Code)).ToArray();
-    }
 
     private static List<ReviewedImportField> Changes(Candidate row)
     {
