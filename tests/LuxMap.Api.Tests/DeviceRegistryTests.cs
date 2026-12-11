@@ -45,6 +45,8 @@ public sealed class DeviceRegistryTests(AssetImportFixture fixture, DeviceProbeF
             // ASSET-MAINTENANCE C (AM-C1, AM-C6): register fields and the derived maintenance calendar.
             "install_date", "maintenance_interval_months", "last_maintained_at", "next_maintenance_due", "maintenance_status",
             "warranty_expiry", "warranty_status",
+            // AM-C11: the maintenance work order still holding the node.
+            "active_maintenance_work_order_id",
         ];
         Assert.Equal([.. expected.Order(StringComparer.Ordinal)], node.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(cabinet, node.GetProperty("cabinet_id").GetString());

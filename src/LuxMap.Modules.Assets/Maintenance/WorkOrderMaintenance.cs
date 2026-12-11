@@ -32,6 +32,10 @@ public record MaintenanceTargetDetails
 public interface IActiveAssetMaintenanceLookup
 {
     Task RequireNodeDeletableAsync(LuxMap.Persistence.LuxMapDbContext db, string nodeId, CancellationToken ct);
+
+    /// <summary>Unreleased maintenance order per target: the same hold that answers 409 ASSET_ALREADY_IN_MAINTENANCE.</summary>
+    Task<IReadOnlyDictionary<MaintenanceTarget, string>> ActiveWorkOrdersAsync(LuxMap.Persistence.LuxMapDbContext db,
+        IReadOnlyCollection<MaintenanceTarget> targets, CancellationToken ct);
 }
 
 public sealed record MaintenanceNodeIdentity
@@ -153,7 +157,7 @@ public sealed partial class AssetMaintenanceService
             var dates = await DatesAsync(kind, assets.Where(a => a.AssetKind == kind).Select(a => a.AssetId).ToArray(), ct);
             foreach (var a in assets.Where(a => a.AssetKind == kind))
             {
-                var date = dates.GetValueOrDefault(a.AssetId) ?? new MaintenanceDates(null, null, MaintenanceStatus.Unknown);
+                var date = dates.GetValueOrDefault(a.AssetId) ?? new MaintenanceDates(null, null, MaintenanceStatus.Unknown, null);
                 result.Add(new(kind, a.AssetId), new()
                 {
                     AssetKind = kind, AssetId = a.AssetId, CommuneId = a.CommuneId, DataSource = a.DataSource,

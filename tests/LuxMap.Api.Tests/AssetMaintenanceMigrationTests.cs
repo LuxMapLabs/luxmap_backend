@@ -84,7 +84,7 @@ public sealed class AssetMaintenanceMigrationTests(AssetImportFixture fixture)
             Assert.Equal(999999, long.Parse(lowVisit.MaintenanceId.Split('-')[1], System.Globalization.CultureInfo.InvariantCulture));
             Assert.Equal(1000000, long.Parse(highVisit.MaintenanceId.Split('-')[1], System.Globalization.CultureInfo.InvariantCulture));
             var service = new AssetMaintenanceService(db, new MaintenanceNodeLookup(), new ManagerActor(user.UserId), scope,
-                new ReadOnlyAudit(), TimeProvider.System, new WarrantyOptions());
+                new ReadOnlyAudit(), TimeProvider.System, new WarrantyOptions(), new LuxMap.Modules.WorkOrders.ActiveAssetMaintenanceLookup());
             var page = PageRequest.Create(pageSize: 200);
             var ascending = await service.HistoryAsync(new(MaintenanceAssetKind.IotNode, lowNode.NodeId, Sort: "performed_at"), page, default);
             Assert.Equal(new[] { lowVisit.MaintenanceId, highVisit.MaintenanceId }, ascending.Items.Select(m => m.MaintenanceId));

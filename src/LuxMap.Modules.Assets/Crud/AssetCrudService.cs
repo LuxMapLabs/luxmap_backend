@@ -170,9 +170,9 @@ public sealed class AssetCrudService(
             Items = [.. result.Items.Select(item =>
             {
                 var gallery = galleries.GetValueOrDefault(item.CabinetId) ?? [];
-                var date = dates.GetValueOrDefault(item.CabinetId) ?? new(null, null, MaintenanceStatus.Unknown);
+                var date = dates.GetValueOrDefault(item.CabinetId) ?? new(null, null, MaintenanceStatus.Unknown, null);
                 return item with { WarrantyStatus = window.Classify(item.WarrantyExpiry), LastMaintainedAt = date.LastMaintainedAt, NextMaintenanceDue = date.NextMaintenanceDue,
-                    MaintenanceStatus = date.MaintenanceStatus, IotNodeIds = mounted.GetValueOrDefault(item.CabinetId) ?? [], PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) };
+                    MaintenanceStatus = date.MaintenanceStatus, ActiveMaintenanceWorkOrderId = date.ActiveMaintenanceWorkOrderId, IotNodeIds = mounted.GetValueOrDefault(item.CabinetId) ?? [], PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) };
             })],
         };
     }
@@ -288,13 +288,13 @@ public sealed class AssetCrudService(
             .FirstAsync(ct);
 
         var date = (await maintenance.DatesAsync(MaintenanceAssetKind.Cabinet, [cabinetId], ct)).GetValueOrDefault(cabinetId)
-            ?? new(null, null, MaintenanceStatus.Unknown);
+            ?? new(null, null, MaintenanceStatus.Unknown, null);
         var mounted = await devices.DevicesAsync([cabinetId], ct);
 
         var gallery = (await photos.CabinetsAsync([cabinetId], ct)).GetValueOrDefault(cabinetId) ?? [];
         return new CabinetDetail
         {
-            Cabinet = item with { WarrantyStatus = warranty.Window().Classify(item.WarrantyExpiry), LastMaintainedAt = date.LastMaintainedAt, NextMaintenanceDue = date.NextMaintenanceDue, MaintenanceStatus = date.MaintenanceStatus, IotNodeIds = mounted.GetValueOrDefault(cabinetId) ?? [], PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) },
+            Cabinet = item with { WarrantyStatus = warranty.Window().Classify(item.WarrantyExpiry), LastMaintainedAt = date.LastMaintainedAt, NextMaintenanceDue = date.NextMaintenanceDue, MaintenanceStatus = date.MaintenanceStatus, ActiveMaintenanceWorkOrderId = date.ActiveMaintenanceWorkOrderId, IotNodeIds = mounted.GetValueOrDefault(cabinetId) ?? [], PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) },
             AssetPhotos = gallery,
             GeomWkt = Wkt(extra.Geom),
             CreatedAt = extra.CreatedAt,

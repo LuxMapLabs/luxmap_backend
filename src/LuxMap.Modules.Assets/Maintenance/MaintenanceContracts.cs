@@ -33,7 +33,8 @@ public sealed record AssetMaintenanceItem
     public DateTime CreatedAt { get; init; }
 }
 
-public sealed record MaintenanceDates(DateTime? LastMaintainedAt, DateOnly? NextMaintenanceDue, MaintenanceStatus MaintenanceStatus);
+public sealed record MaintenanceDates(DateTime? LastMaintainedAt, DateOnly? NextMaintenanceDue, MaintenanceStatus MaintenanceStatus,
+    string? ActiveMaintenanceWorkOrderId);
 
 public sealed record MaintenanceDueItem
 {
@@ -48,6 +49,8 @@ public sealed record MaintenanceDueItem
     public DateTime? LastMaintainedAt { get; init; }
     public DateOnly? NextMaintenanceDue { get; init; }
     public MaintenanceStatus MaintenanceStatus { get; init; }
+    /// <summary>The unreleased maintenance order holding this asset (done and returned included); null when none.</summary>
+    public string? ActiveMaintenanceWorkOrderId { get; init; }
 }
 
 /// <summary>Validated service filters; controllers use typed ISO binders and WireEnum for CSV values.</summary>
