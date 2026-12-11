@@ -3190,7 +3190,7 @@
           "system_admin"
         ],
         "x-luxmap-client": "shared",
-        "summary": "Xuất mọi loại tài sản theo sheet Excel, ReadNetwork, tối đa 5000 mỗi loại; WKT, bộ đã tháo, Không xuất và thống kê nguồn (WB-19)",
+        "summary": "Xuất mọi loại tài sản theo sheet Excel, ReadNetwork, tối đa 5000 mỗi loại; mẫu nhập tiếng Việt, WKT, bộ đã tháo và sheet Không xuất (WB-19)",
         "operationId": "getAssetsExportWorkbook",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "§5.3"
