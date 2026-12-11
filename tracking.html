@@ -45,6 +45,8 @@
     API test 2497 xanh, 7 bỏ qua; một test ffmpeg ở Storage đỏ (có sẵn); 3 phá thử đỏ rồi khôi phục.
     Còn: WP6 gắn <code>pole_id</code> cho ảnh <code>after</code>, WP5 hiện <code>replacement_pending</code>.
     Chưa phủ: số đo của bộ cũ được quyết định sau khi đã verify.</p>
+    <p>CI đỏ do lỗi có sẵn: <code>NullableReferenceSchemaFilter</code> dùng chung <code>NullabilityInfoContext</code> (không an toàn đa luồng)
+    nên <code>/swagger</code> thỉnh thoảng 500. Đã tạo context theo từng lần gọi; 87 lượt test OpenAPI không còn 500.</p>
   </div>
 
   <div class="card" id="repair-fixture-changes-p2">
