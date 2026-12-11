@@ -19,7 +19,9 @@ public sealed partial class AssetImportService
     private sealed record Candidate(ImportKind Kind, int Row, string Code, Dictionary<string, string?> Cells,
         AssetSnapshot? Existing, AssetSnapshot? Occupied, IReadOnlyList<AssetKey> Parents);
     private sealed record ReviewPlan(IReadOnlyList<Candidate> Candidates, IReadOnlyList<ReviewedImportItem> Items,
-        IReadOnlyList<ReviewedImportConflict> Conflicts, IReadOnlyList<ReviewedImportIssue> Errors, string InventoryHash);
+        IReadOnlyList<ReviewedImportConflict> Conflicts, IReadOnlyList<ReviewedImportIssue> Errors, string InventoryHash, int Version = 0);
+
+    private const int ReviewPlanVersion = 1;
 
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(1);
     private static string TypeOf(ImportKind kind) => kind.ToString().ToLowerInvariant()[..^1];
@@ -158,6 +160,7 @@ public sealed partial class AssetImportService
             {
                 conflictType = row.Kind switch
                 {
+                    ImportKind.Segments => "NEW_SEGMENT_CONFIRMATION",
                     ImportKind.Poles when parentExists => "NEW_POLE_CONFIRMATION",
                     ImportKind.Feeders when parentExists || cabinetBranches.Contains(key) => "NEW_CIRCUIT_CONFIRMATION",
                     ImportKind.Cabinets when relatedCabinets.Contains(key) => "NEW_CABINET_CONFIRMATION",
@@ -182,22 +185,19 @@ public sealed partial class AssetImportService
                     diffs, related, actions, actions[0], inherited));
             }
 
-            if (row.Existing is null)
-            {
-                var dependencies = new HashSet<string>(inherited, StringComparer.Ordinal);
-                if (branchRoots.Contains(key)) dependencies.Add(conflictId!);
-                branchByAsset[key] = dependencies;
-            }
+            var dependencies = new HashSet<string>(inherited, StringComparer.Ordinal);
+            if (branchRoots.Contains(key)) dependencies.Add(conflictId!);
+            if (dependencies.Count > 0) branchByAsset[key] = dependencies;
             items.Add(new(sheet, row.Row, type, row.Code, status, conflictId));
         }
-        return new(rows, items, conflicts, issues, InventoryHash(rows, inventory));
+        return new(rows, items, conflicts, issues, InventoryHash(rows, inventory), ReviewPlanVersion);
     }
 
     private static ReviewedImportRelated[] BranchDescendants(AssetKey root, IReadOnlyList<Candidate> rows)
     {
         var branch = new HashSet<AssetKey> { root };
         foreach (var row in rows)
-            if (row.Existing is null && row.Parents.Any(branch.Contains))
+            if (row.Parents.Any(branch.Contains))
                 branch.Add(new(row.Kind, row.Code));
         return branch.Where(key => key != root).Select(key => new ReviewedImportRelated(TypeOf(key.Kind), key.Code)).ToArray();
     }
@@ -239,6 +239,16 @@ public sealed partial class AssetImportService
         return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(facts, LuxMapJsonOptions.Default)));
     }
 
+    private static string? RouteBoundaryError(CommuneBoundaryGuard.Outline outline, LineString route)
+    {
+        return CommuneBoundary.Verdict(outline.Boundary, route) switch
+        {
+            BoundaryVerdict.Inside => null,
+            BoundaryVerdict.Missing => $"Xã/phường {outline.Name} ({outline.CommuneId}) chưa có ranh giới để kiểm tra tuyến.",
+            _ => $"Toàn bộ tuyến phải nằm trong ranh giới xã/phường {outline.Name} ({outline.CommuneId}).",
+        };
+    }
+
     private static void ValidateReviewRow(Candidate row, CommuneBoundaryGuard.Outline outline, string dataSource, List<ReviewedImportIssue> output)
     {
         var sheet = WorkbookSheets.Name(row.Kind);
@@ -262,7 +272,10 @@ public sealed partial class AssetImportService
         if (reader.Optional("geom_wkt") is not null)
         {
             if (row.Kind == ImportKind.Segments && reader.OptionalGeometry<LineString>("geom_wkt") is { } route)
+            {
                 row.Cells["geom_wkt"] = route.AsText();
+                if (RouteBoundaryError(outline, route) is { } error) reader.Fail("geom_wkt", error);
+            }
             if (row.Kind is ImportKind.Cabinets or ImportKind.Poles && reader.OptionalGeometry<Point>("geom_wkt") is { } point)
             {
                 row.Cells["geom_wkt"] = point.AsText();

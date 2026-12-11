@@ -8,6 +8,7 @@ using LuxMap.Shared.Contracts.Errors;
 using LuxMap.Shared.Http;
 using LuxMap.Shared.Serialization;
 using Microsoft.EntityFrameworkCore;
+using NetTopologySuite.Geometries;
 using Npgsql;
 
 namespace LuxMap.Modules.Assets.Import;
@@ -29,6 +30,7 @@ public sealed partial class AssetImportService
             if (session.CreatedAt + SessionLifetime <= DateTime.UtcNow) throw StaleReview();
 
             var plan = JsonSerializer.Deserialize<ReviewPlan>(session.Plan, LuxMapJsonOptions.Default)!;
+            if (plan.Version != ReviewPlanVersion) throw StaleReview();
             foreach (var kind in ImportKindExtensions.LoadOrder) await LockKindAsync(kind, ct);
             var inventory = await ReadInventoryAsync(session.CommuneId, ct);
             if (plan.InventoryHash != InventoryHash(plan.Candidates, inventory)) throw StaleReview();
@@ -40,9 +42,10 @@ public sealed partial class AssetImportService
             foreach (var row in plan.Candidates)
             {
                 choices.TryGetValue(ConflictId(row), out var action);
-                if (action is "SKIP_BRANCH" or "KEEP_EXISTING" || row.Parents.Any(skipped.Contains))
+                var parentSkipped = row.Parents.Any(skipped.Contains);
+                if (action is "SKIP_BRANCH" or "KEEP_EXISTING" || parentSkipped)
                 {
-                    if (row.Existing is null) skipped.Add(new(row.Kind, row.Code));
+                    if (row.Existing is null || parentSkipped) skipped.Add(new(row.Kind, row.Code));
                     results.Add(ResultItem(row, "SKIPPED"));
                 }
                 else if (row.Existing is not null && action is null)
@@ -51,6 +54,7 @@ public sealed partial class AssetImportService
                     included.Add((row, action));
             }
 
+            await ValidateReviewedRoutesAsync(included.Select(x => x.Row), session.CommuneId, ct);
             foreach (var group in included.GroupBy(x => x.Row.Kind))
             {
                 if (group.Key == ImportKind.Fixtures)
@@ -95,6 +99,22 @@ public sealed partial class AssetImportService
         {
             await transaction.RollbackAsync(ct);
             throw StaleReview();
+        }
+    }
+
+    private async Task ValidateReviewedRoutesAsync(IEnumerable<Candidate> included, string commune, CancellationToken ct)
+    {
+        var routes = included.Where(row => row.Kind == ImportKind.Segments && row.Cells.ContainsKey("geom_wkt")).ToArray();
+        if (routes.Length == 0) return;
+
+        var outlines = await CommuneBoundaryGuard.LockAndReadAsync(dbContext, [commune], ct);
+        if (!outlines.TryGetValue(commune, out var outline)) throw StaleReview();
+        foreach (var row in routes)
+        {
+            if (!AssetGeometry.TryReadWkt(row.Cells["geom_wkt"], out var geometry, out _) || geometry is not LineString route)
+                throw InvalidReview($"Dòng {row.Row} có hình tuyến không hợp lệ.", "geom_wkt");
+            if (RouteBoundaryError(outline, route) is { } error)
+                throw InvalidReview($"Dòng {row.Row}, {row.Code}: {error}", "geom_wkt");
         }
     }
 

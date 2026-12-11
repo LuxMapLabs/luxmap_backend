@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using LuxMap.Modules.Assets.Entities;
+using LuxMap.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace LuxMap.Api.Tests;
@@ -18,10 +19,14 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
         var fields = Full()[..4];
         var lamps = Lamp("0007", "2025-05-01", "Road X");
         var preview = await Preview(client, [.. fields, lamps]);
-        Assert.Equal("ready", preview.GetProperty("status").GetString());
+        Assert.Equal("awaiting_decisions", preview.GetProperty("status").GetString());
+        var conflict = Assert.Single(preview.GetProperty("conflicts").EnumerateArray());
+        Assert.Equal("NEW_SEGMENT_CONFIRMATION", conflict.GetProperty("conflict_type").GetString());
+        Assert.Equal(new[] { "SKIP_BRANCH", "MERGE_BRANCH" },
+            conflict.GetProperty("available_actions").EnumerateArray().Select(x => x.GetString()));
         Assert.Empty(await Snapshot());
         var id = preview.GetProperty("import_session_id").GetGuid();
-        using var first = await Commit(client, id);
+        using var first = await Commit(client, id, "segment-2", "MERGE_BRANCH");
         var firstBody = await Read(first);
         Assert.Equal(5, firstBody.GetProperty("summary").GetProperty("inserted").GetInt32());
         using var repeated = await Commit(client, id);
@@ -41,7 +46,7 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
     {
         using var client = Client();
         var baseline = await Preview(client, [.. Full()[..4], Lamp("DEN-A", "2025-05-01", "Road X")]);
-        using var inserted = await Commit(client, baseline.GetProperty("import_session_id").GetGuid());
+        using var inserted = await Commit(client, baseline.GetProperty("import_session_id").GetGuid(), "segment-2", "MERGE_BRANCH");
         await Read(inserted);
         var next = Lamp("DEN-B", "2025-06-01", "Road X");
         var preview = await Preview(client, [next]);
@@ -73,7 +78,7 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
     {
         using var client = Client();
         var baseline = await Preview(client, Full()[..4]);
-        using var inserted = await Commit(client, baseline.GetProperty("import_session_id").GetGuid());
+        using var inserted = await Commit(client, baseline.GetProperty("import_session_id").GetGuid(), "segment-2", "MERGE_BRANCH");
         await Read(inserted);
         var poles = new AssetWorkbookFile.Sheet("Cột điện", ["Mã cột", "Thuộc tuyến", "Thuộc mạch", "Ghi chú"],
             [(2, Row(("Mã cột", "008"), ("Thuộc tuyến", "TUYEN-A"), ("Thuộc mạch", "MACH-A"), ("Ghi chú", "New pole")))]);
@@ -121,6 +126,67 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
         string[] columns = ["Mã tủ", "Tên tủ", "Vị trí tủ", "Hết bảo hành"];
         return new("Tủ điện", columns, [(2, Row((columns[0], "TU-W"), (columns[1], "Warranty cabinet"),
             (columns[2], "POINT(106.49 10.97)"), (columns[3], warranty)))]);
+    }
+
+    [Fact]
+    public async Task Skipping_new_segment_keeps_shared_cabinet_and_feeder()
+    {
+        using var client = Client();
+        var preview = await Preview(client, [.. Full()[..4], Lamp("DEN-A", "2025-05-01", "Road X")]);
+        var conflict = Assert.Single(preview.GetProperty("conflicts").EnumerateArray());
+        Assert.Equal("segment-2", conflict.GetProperty("conflict_id").GetString());
+        Assert.Equal(new[] { "fixture", "pole" },
+            conflict.GetProperty("related_assets").EnumerateArray().Select(x => x.GetProperty("asset_type").GetString()).Order());
+
+        using var response = await Commit(client, preview.GetProperty("import_session_id").GetGuid(), "segment-2", "SKIP_BRANCH");
+        var result = await Read(response);
+        var skipped = result.GetProperty("items").EnumerateArray().Where(x => x.GetProperty("status").GetString() == "SKIPPED");
+        Assert.Equal(new[] { "TUYEN-A", "007", "DEN-A" }, skipped.Select(x => x.GetProperty("asset_code").GetString()));
+        Assert.All(await Snapshot(), item => Assert.True(item.StartsWith("C/", StringComparison.Ordinal) ||
+            item.StartsWith("F/", StringComparison.Ordinal)));
+        Assert.Equal(2, result.GetProperty("summary").GetProperty("inserted").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("LINESTRING(106.49 10.97, 107.20 10.50)", false)]
+    [InlineData("LINESTRING(106.45 10.95, 106.45 10.97)", true)]
+    public async Task Preview_checks_the_whole_line_and_allows_the_boundary_edge(string wkt, bool covered)
+    {
+        using var client = Client();
+        var segment = Full()[0];
+        segment.Rows[0].Cells["geom_wkt"] = wkt;
+        var preview = await Preview(client, [segment]);
+        Assert.Equal(covered ? "awaiting_decisions" : "invalid", preview.GetProperty("status").GetString());
+        if (covered)
+        {
+            Assert.Empty(preview.GetProperty("errors").EnumerateArray());
+            return;
+        }
+        var issue = Assert.Single(preview.GetProperty("errors").EnumerateArray());
+        Assert.Equal("geom_wkt", issue.GetProperty("field").GetString());
+        Assert.Equal("Tuyến đường", issue.GetProperty("sheet").GetString());
+        Assert.Equal(2, issue.GetProperty("row").GetInt32());
+    }
+
+    [Fact]
+    public async Task Commit_rechecks_the_route_if_the_boundary_changed_after_preview()
+    {
+        using var client = Client();
+        var preview = await Preview(client, Full()[..4]);
+        var id = preview.GetProperty("import_session_id").GetGuid();
+        await Fixture.QueryAsync(async db =>
+        {
+            var commune = await db.Set<AdministrativeUnit>().SingleAsync(x => x.CommuneId == Commune);
+            commune.Boundary = AssetImportFixture.Rectangles((106.48, 10.96, 106.495, 10.975));
+            await db.SaveChangesAsync();
+            return true;
+        });
+
+        using var response = await Commit(client, id, "segment-2", "MERGE_BRANCH");
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var error = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("geom_wkt", error.RootElement.GetProperty("error").GetProperty("details").GetProperty("field").GetString());
+        Assert.Empty(await Snapshot());
     }
 
     private async Task<JsonElement> Preview(HttpClient client, AssetWorkbookFile.Sheet[] sheets)
