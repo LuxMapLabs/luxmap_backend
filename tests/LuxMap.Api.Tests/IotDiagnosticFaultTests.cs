@@ -16,7 +16,7 @@ namespace LuxMap.Api.Tests;
 public sealed class IotDiagnosticFaultTests(AssetImportFixture fixture)
 {
     [Fact]
-    public async Task Off_single_sample_creates_one_fault_and_merges_metrics_until_safe_off_sample()
+    public async Task Off_window_creates_one_fault_and_merges_metrics_until_safe_off_window()
     {
         var rig = await new LightingTestRig(fixture).RigAsync(issueSecret: false);
         var contexts = fixture.Services.GetRequiredService<JobContextFactory>();
@@ -26,7 +26,7 @@ public sealed class IotDiagnosticFaultTests(AssetImportFixture fixture)
         {
             var now = origin.AddSeconds(seconds);
             var reading = new IotMeasurement(now, mode, voltage, current, voltage * current);
-            var assessment = ElectricalWindowEvaluator.EvaluateOff(reading);
+            var assessment = ElectricalWindowEvaluator.EvaluateOff(mode == "OFF" ? [reading, reading, reading, reading] : []);
             var result = new IotDiagnosticResult(rig.Node, profile.FeederId, assessment.Anomalies.Count > 0 ? "anomaly" : "normal",
                 reading, assessment.Anomalies) {
                 ConnectionStatus = "online", ElectricalStatus = "fresh", MeasuredAt = now,

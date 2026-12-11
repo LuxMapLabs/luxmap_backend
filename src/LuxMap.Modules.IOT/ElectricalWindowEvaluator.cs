@@ -11,21 +11,25 @@ internal static class ElectricalWindowEvaluator
 {
     internal const int WindowSize = 5;
     internal const int CurrentWindowSize = 4;
+    internal const int OffWindowSize = 4;
     internal const double CurrentDropLimit = 5;
     internal const double VoltageLossLimit = 0.1;
-    internal const string Version = "electrical-current4-voltage5-off1-v4";
+    internal const string Version = "electrical-current4-voltage5-off4-v5";
 
     internal static (ElectricalWindowAssessment Window, IReadOnlyList<IotAnomaly> Anomalies)
-        EvaluateOff(IotMeasurement? sample)
+        EvaluateOff(IReadOnlyList<IotMeasurement> samples)
     {
-        if (sample is not { LampCommand: "OFF" } || !double.IsFinite(sample.CurrentMa) ||
-            !double.IsFinite(sample.Voltage) || !double.IsFinite(sample.PowerMw))
-            return (new("insufficient_samples", 0, 1, null, null, null), []);
-        IotAnomaly[] anomalies = sample.CurrentMa > 10
-            ? [new("current_when_off", sample.CurrentMa, 0, null, 10) { Metric = "current_ma", Unit = "mA" }]
-            : sample.Voltage > 1
-                ? [new("current_when_off", sample.Voltage, 0, null, 1) { Metric = "voltage", Unit = "V" }] : [];
-        return (new("evaluated", 1, 1, sample.Voltage, sample.CurrentMa, sample.PowerMw) {
+        if (samples.Count < OffWindowSize)
+            return (new("insufficient_samples", samples.Count, OffWindowSize, null, null, null), []);
+
+        var current = samples.Average(sample => sample.CurrentMa);
+        var voltage = samples.Average(sample => sample.Voltage);
+        var power = samples.Average(sample => sample.PowerMw);
+        IotAnomaly[] anomalies = current > 10
+            ? [new("current_when_off", current, 0, null, 10) { Metric = "current_ma", Unit = "mA" }]
+            : voltage > 1
+                ? [new("current_when_off", voltage, 0, null, 1) { Metric = "voltage", Unit = "V" }] : [];
+        return (new("evaluated", OffWindowSize, OffWindowSize, voltage, current, power) {
             CurrentEvaluationAvailable = true,
         }, anomalies);
     }

@@ -833,7 +833,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
                 sequences: batchedSequences, sampleIntervalSeconds: 1, batchDelivery: true);
             var batched = await client.GetFromJsonAsync<JsonElement>(path);
             Assert.Equal("anomaly", batched.GetProperty("status").GetString());
-            Assert.Equal("electrical-current4-voltage5-off1-v4", batched.GetProperty("calibration_version").GetString());
+            Assert.Equal("electrical-current4-voltage5-off4-v5", batched.GetProperty("calibration_version").GetString());
             Assert.Equal(5, batched.GetProperty("electrical_window").GetProperty("samples").GetInt32());
             Assert.Equal(60, batched.GetProperty("electrical_window").GetProperty("current_ma_avg").GetDouble());
             var drop = Assert.Single(batched.GetProperty("anomalies").EnumerateArray());
@@ -865,7 +865,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
             bridge.DiagnosticDevice = DiagnosticTelemetry([0d], voltage: 0, lampCommand: "OFF");
             var off = await client.GetFromJsonAsync<JsonElement>(path);
             Assert.Empty(off.GetProperty("anomalies").EnumerateArray());
-            Assert.Equal(1, off.GetProperty("electrical_window").GetProperty("required_samples").GetInt32());
+            Assert.Equal(4, off.GetProperty("electrical_window").GetProperty("required_samples").GetInt32());
 
             using var foreignToken = await fixture.ForeignCommuneClientAsync();
             using var foreignFactory = new LuxMapApiFactory();

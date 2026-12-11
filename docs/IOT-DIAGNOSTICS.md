@@ -59,7 +59,7 @@ Các mẫu phải ON, V/mA/mW hữu hạn, cùng session và có sequence khác 
 Giờ đo DS3231 tăng theo sequence. Giờ đo và giờ nhận của tất cả mẫu dùng để đánh giá đều nằm trong max_silence_seconds.
 Mẫu gửi bù không được tính và bản tin lặp chỉ tính một lần. Cửa sổ dừng khi gặp mẫu OFF hoặc dữ liệu không hợp lệ. Không đánh giá lỗi điện khi INA226/DS3231 báo lỗi.
 Khi có 4 mẫu ON, current_ma_avg có giá trị và current_drop có thể chuyển status thành anomaly. electrical_window.status vẫn là insufficient_samples, required_samples=5, voltage_avg và power_mw_avg là null cho đến khi đủ 5 mẫu. Nếu chưa có cảnh báo, status vẫn là insufficient_samples.
-Đủ năm mẫu ON: status=evaluated. OFF dùng một mẫu cho current_when_off, required_samples=1; các trường *_avg chính là giá trị mẫu đó. Stale/hardware lỗi: electrical_window=null.
+Đủ năm mẫu ON: status=evaluated. OFF dùng bốn mẫu cho current_when_off, required_samples=4. Các trường *_avg là trung bình bốn mẫu. Stale/hardware lỗi: electrical_window=null.
 Cửa sổ được tính từ các bản tin đo độc lập, tách biệt với số lần lấy trung bình nội bộ của INA226.
 
 ### current_drop
@@ -84,10 +84,10 @@ Giữ INA226 R002 và AVG16; cách đo/truyền LoRa theo firmware đã nạp. V
 - Job khoảng 5 giây: đủ năm mẫu có thể tạo Fault ở lần đánh giá tiếp theo, không còn chờ 25 mẫu/3 phút.
   API hiện tại không đợi job.
 
-### current_when_off — một mẫu OFF
+### current_when_off — bốn mẫu OFF
 
-Node báo OFF và mẫu live mới nhất có **current_ma > 10 HOẶC voltage > 1** thì cảnh báo ngay khi GET.
-Không chờ 5 mẫu; đúng 10 mA hoặc 1 V chưa vượt ngưỡng. Cần giờ đo/giờ nhận còn mới, session/sequence hợp lệ,
+Khi đủ bốn mẫu OFF liên tiếp, API báo lỗi nếu **dòng điện trung bình > 10 mA hoặc điện áp trung bình > 1 V**.
+Đúng 10 mA hoặc 1 V chưa vượt ngưỡng. Cần giờ đo/giờ nhận còn mới, session/sequence hợp lệ,
 không phải gửi bù hoặc nhận dạng mẫu bị xung đột; không kết luận nếu INA226/DS3231 báo lỗi.
 Nếu cả hai vượt ngưỡng, chỉ trả một anomaly, ưu tiên dòng điện. measurement vẫn chứa cả dòng và áp.
 metric/unit mới là tùy chọn trên DTO chung; lỗi cũ có thể không có hai trường này. Ví dụ áp còn 5 V, dòng 0 mA:
@@ -96,7 +96,7 @@ metric/unit mới là tùy chọn trên DTO chung; lỗi cũ có thể không c�
 {"code":"current_when_off","metric":"voltage","unit":"V","observed":5,"reference":0,"deviation_percent":null,"limit":1}
 ```
 
-Nếu dòng >10 mA: metric=current_ma, unit=mA, observed=dòng đo, limit=10. Không tính phần trăm so với 0.
+Nếu dòng >10 mA: metric=current_ma, unit=mA, observed=dòng trung bình, limit=10. Không tính phần trăm so với 0.
 Feeder được phân loại incident; Fault dùng current_anomaly, severity=high, không có debounce 5 phút của lỗi phần cứng.
 Job vẫn chạy theo lịch khoảng 5 giây; API hiện tại không chờ job. Lịch sử gộp theo code, cập nhật mỗi 5 giây.
 Chỉ mẫu OFF hợp lệ dưới cả hai ngưỡng chứng minh hết lỗi; ON, replay, stale hoặc sensor lỗi không tự chứng minh phục hồi.
@@ -108,7 +108,7 @@ Vòng đời Fault/recovery/review hiện có giữ nguyên. Đo áp phía ngu�
 | code | Ý nghĩa |
 |---|---|
 | current_drop | Dòng trung bình 4 mẫu ON giảm quá 5% |
-| current_when_off | Một mẫu OFF có dòng >10 mA hoặc áp >1 V |
+| current_when_off | Trung bình bốn mẫu OFF có dòng >10 mA hoặc áp >1 V |
 | telemetry_stale | Điện cũ, không đồng nghĩa node mất kết nối |
 | voltage_loss | Áp trung bình gần 0 khi ON |
 | voltage_deviation | Áp trung bình lệch quá dung sai |
@@ -189,7 +189,7 @@ total là số đợt sau lọc, không phải số mẫu hay số phút.
 
 current_drop/current_when_off -> current_anomaly; voltage_loss -> segment_outage; voltage_deviation -> voltage_anomaly;
 hardware -> iot_hardware_fault. telemetry_stale chỉ tạo node_offline khi node thực sự offline (không chỉ replay/điện cũ).
-Lỗi đủ bằng chứng có thể tạo Fault ở lần đánh giá kế tiếp. current_drop dùng 4 mẫu, lỗi áp dùng 5 mẫu, current_when_off dùng 1 mẫu. Lỗi phần cứng giữ debounce 5 phút và chống trùng Fault chưa đóng.
+Lỗi đủ bằng chứng có thể tạo Fault ở lần đánh giá kế tiếp. current_drop dùng 4 mẫu, lỗi áp dùng 5 mẫu, current_when_off dùng 4 mẫu. Lỗi phần cứng giữ debounce 5 phút và chống trùng Fault chưa đóng.
 Phục hồi đủ chứng cứ mới 90 giây: giữ nguyên fault_status (kể cả detected), ghi recovered_at + audit Reported;
 tái phát xóa recovered_at, cập nhật bằng chứng và ghi audit một lần trên cùng Fault đang mở. Lịch sử lỗi khác với vòng đời Fault/WorkOrder.
 Fault cũ không bị xóa khi bỏ đếm bóng.

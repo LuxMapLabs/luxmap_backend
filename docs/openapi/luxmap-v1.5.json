@@ -29459,10 +29459,10 @@
             "type": "integer",
             "format": "int32",
             "enum": [
-              1,
+              4,
               5
             ],
-            "description": "OFF: dùng 1 mẫu mới nhất. ON: required_samples=5 cho áp và công suất; current_ma_avg và current_drop dùng 4 mẫu ON hợp lệ mới nhất."
+            "description": "OFF: trung bình 4 mẫu OFF hợp lệ mới nhất. ON: required_samples=5 cho áp và công suất; current_ma_avg và current_drop dùng 4 mẫu ON hợp lệ mới nhất."
           },
           "voltage_avg": {
             "type": "number",
