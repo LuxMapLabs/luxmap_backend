@@ -202,7 +202,7 @@ public sealed partial class IotDiagnosticsService(
             if (electricalAvailable && !codes.Any(code => SensorHealthCode.GroupOf(code) == SensorHealthCode.Rtc) &&
                 diagnosis.Status != "stale" && measurement.LampCommand == "ON")
             {
-                var (window, alerts) = ElectricalWindowEvaluator.Evaluate(RecentOnMeasurements(device!, profile, now), profile);
+                var (window, alerts) = ElectricalWindowEvaluator.Evaluate(RecentElectricalMeasurements(device!, profile, now, "ON", ElectricalWindowEvaluator.WindowSize), profile);
                 diagnosis = diagnosis with {
                     ElectricalWindow = window,
                     Status = alerts.Count > 0 ? "anomaly"
@@ -213,13 +213,8 @@ public sealed partial class IotDiagnosticsService(
             else if (electricalAvailable && !codes.Any(code => SensorHealthCode.GroupOf(code) == SensorHealthCode.Rtc) &&
                 diagnosis.Status != "stale" && measurement.LampCommand == "OFF")
             {
-                var latest = device!.LatestTelemetry!;
-                var data = latest.Data!;
-                var eligible = data.ReceptionType != "backfill" && !string.IsNullOrWhiteSpace(data.SessionId) &&
-                    data.SequenceNumber is > 0 && diagnosis.MeasuredAt is not null &&
-                    !(device.History ?? []).Any(r => r.Data?.SessionId == data.SessionId &&
-                        r.Data.SequenceNumber == data.SequenceNumber && r.Data != data);
-                var (window, alerts) = ElectricalWindowEvaluator.EvaluateOff(eligible ? measurement : null);
+                var samples = RecentElectricalMeasurements(device!, profile, now, "OFF", ElectricalWindowEvaluator.OffWindowSize);
+                var (window, alerts) = ElectricalWindowEvaluator.EvaluateOff(samples);
                 diagnosis = diagnosis with {
                     ElectricalWindow = window,
                     Status = alerts.Count > 0 ? "anomaly" : window.Status == "insufficient_samples" ? "insufficient_samples" : diagnosis.Status,
@@ -951,22 +946,23 @@ public sealed partial class IotDiagnosticsService(
             System.Globalization.DateTimeStyles.None, out var local) && local.Ticks >= TimeSpan.FromHours(7).Ticks
             ? new DateTimeOffset(local, TimeSpan.FromHours(7)) : null;
 
-    private static IReadOnlyList<IotMeasurement> RecentOnMeasurements(PrototypeDevice device, NodeProfile profile, DateTimeOffset now)
+    private static IReadOnlyList<IotMeasurement> RecentElectricalMeasurements(
+        PrototypeDevice device, NodeProfile profile, DateTimeOffset now, string lampCommand, int windowSize)
     {
         var maximumGap = TimeSpan.FromSeconds(profile.MaxSilenceSeconds);
         var latest = device.LatestTelemetry;
         if (latest?.Data is not { SessionId: { Length: > 0 } session, SequenceNumber: > 0,
-                LampCommand: "ON", Voltage: double voltage, Current: double current, Power: double power } data ||
-            data.ReceptionType == "backfill" ||
+                LampCommand: var state, Voltage: double voltage, Current: double current, Power: double power } data ||
+            state != lampCommand || data.ReceptionType == "backfill" ||
             !Valid(voltage) || !Valid(current) || !Valid(power) || latest.ReceivedAt > now ||
             now - latest.ReceivedAt > maximumGap)
             return [];
         var measured = MeasuredAt(data.Timestamp);
         if (measured is null || measured > now || now - measured > maximumGap) return [];
-        var samples = new List<IotMeasurement> { new(latest.ReceivedAt.UtcDateTime, "ON", voltage, current, power) };
+        var samples = new List<IotMeasurement> { new(latest.ReceivedAt.UtcDateTime, lampCommand, voltage, current, power) };
         // A radio batch retains each sample's identity, but may skip sequence numbers.
-        // Select five unique fresh readings across packets, not five adjacent numbers.
-        // OFF/invalid readings are barriers: never stitch two ON periods together.
+        // Select unique fresh readings across packets even when sequence numbers have gaps.
+        // Stop at a different lamp state or an invalid reading.
         var history = device.History ?? [];
         if (history.Any(r => r.Data?.SessionId == session && r.Data.SequenceNumber == data.SequenceNumber && r.Data != data))
             return [];
@@ -975,14 +971,14 @@ public sealed partial class IotDiagnosticsService(
             .GroupBy(r => r.Data!.SequenceNumber).OrderByDescending(g => g.Key);
         foreach (var group in olderGroups)
         {
-            if (samples.Count == ElectricalWindowEvaluator.WindowSize) break;
+            if (samples.Count == windowSize) break;
             // Identical retries count once. Conflicting values for one identity cannot
             // establish a healthy window. Use first receipt so a retry cannot refresh age.
             if (group.Select(r => r.Data).Distinct().Skip(1).Any()) break;
             var older = group.MinBy(r => r.ReceivedAt)!;
             if (older.Data is not {
-                    LampCommand: "ON", Voltage: double oldV, Current: double oldI, Power: double oldP } previous ||
-                !Valid(oldV) || !Valid(oldI) || !Valid(oldP) ||
+                    LampCommand: var oldState, Voltage: double oldV, Current: double oldI, Power: double oldP } previous ||
+                oldState != lampCommand || !Valid(oldV) || !Valid(oldI) || !Valid(oldP) ||
                 older.ReceivedAt > now || now - older.ReceivedAt > maximumGap)
                 break;
             var oldTime = MeasuredAt(previous.Timestamp);
@@ -991,7 +987,7 @@ public sealed partial class IotDiagnosticsService(
                 break;
             measured = oldTime;
             if (previous.ReceptionType == "backfill") continue;
-            samples.Add(new(older.ReceivedAt.UtcDateTime, "ON", oldV, oldI, oldP));
+            samples.Add(new(older.ReceivedAt.UtcDateTime, lampCommand, oldV, oldI, oldP));
         }
         return samples;
     }

@@ -136,7 +136,8 @@ internal static class IotDiagnosticHistory
             return result.ElectricalStatus == "fresh" && result.ConnectionStatus == "online";
         if (code == "current_when_off")
             return result.Measurement?.LampCommand == "OFF" && result.ElectricalStatus == "fresh" &&
-                result.ElectricalWindow is { Status: "evaluated", RequiredSamples: 1 } &&
+                result.ElectricalWindow is { Status: "evaluated", RequiredSamples: ElectricalWindowEvaluator.OffWindowSize,
+                    Samples: ElectricalWindowEvaluator.OffWindowSize } &&
                 !result.Anomalies.Any(a => a.Code.StartsWith("ina226_", StringComparison.Ordinal) ||
                     a.Code.StartsWith("ds3231_", StringComparison.Ordinal));
         if (code.StartsWith("voltage_", StringComparison.Ordinal) || code == "current_drop")

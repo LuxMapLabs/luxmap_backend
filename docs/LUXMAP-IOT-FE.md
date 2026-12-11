@@ -4,8 +4,8 @@ Xuất node hiện có (02/12/2026): GET /api/v1/iot/nodes/export, Bearer/ReadNe
 commune_id tùy chọn (có thể lặp), tối đa 5000 node/file; không phân trang, không gọi Bridge, không xuất key.
 Xem [IOT-NODE-EXPORT.md](IOT-NODE-EXPORT.md) về sheet Nodes, Details và cách tải bằng Postman.
 
-Cập nhật 30/11/2026: diagnostics thêm current_when_off khi một mẫu OFF có dòng >10 mA hoặc áp >1 V.
-anomalies[].metric/unit cho biết current_ma/mA hoặc voltage/V; electrical_window.required_samples=1 khi OFF,
+Diagnostics báo current_when_off khi trung bình bốn mẫu OFF có dòng >10 mA hoặc áp >1 V.
+anomalies[].metric/unit cho biết current_ma/mA hoặc voltage/V; electrical_window.required_samples=4 khi OFF,
 vẫn 5 khi ON. Lịch sử lỗi/summary giữ endpoint; feeder incident. Xem [IOT-DIAGNOSTICS.md](IOT-DIAGNOSTICS.md).
 
 Cập nhật gộp Server ID 19/11/2026: xem [bảng API và quy trình migration](IOT-SERVER-IDENTITY-API-CHANGES.md). Mã FE chưa được sửa; các URL gateway cũ đã deprecated.

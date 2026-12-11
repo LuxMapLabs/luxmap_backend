@@ -24,6 +24,8 @@ public sealed partial class IotDiagnosticsTests
                 await Check(expected, "on");
             }
             bridge.DiagnosticDevice = DiagnosticTelemetry([0d], 0, "OFF");
+            await Check("warning", "off"); // The OFF window is incomplete.
+            bridge.DiagnosticDevice = DiagnosticTelemetry([0d, 0d, 0d, 0d], 0, "OFF");
             await Check("normal", "off");
             bridge.DiagnosticDevice = DiagnosticTelemetry([100d]);
             await Check("warning", "on"); // Do not call insufficient samples normal.

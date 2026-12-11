@@ -185,8 +185,8 @@ iot_property("IotDiagnosticHistoryItem", "code")["enum"] = iot_values[("IotAnoma
 
 iot_property("IotDiagnosticSummaryItem", "anomaly_codes")["items"]["enum"] = iot_values[("IotAnomaly", "code")]
 
-iot_property("ElectricalWindowAssessment", "required_samples")["enum"] = [1, 5]
-iot_property("ElectricalWindowAssessment", "required_samples")["description"] = "OFF: dùng 1 mẫu mới nhất. ON: required_samples=5 cho áp và công suất; current_ma_avg và current_drop dùng 4 mẫu ON hợp lệ mới nhất."
+iot_property("ElectricalWindowAssessment", "required_samples")["enum"] = [4, 5]
+iot_property("ElectricalWindowAssessment", "required_samples")["description"] = "OFF: trung bình 4 mẫu OFF hợp lệ mới nhất. ON: required_samples=5 cho áp và công suất; current_ma_avg và current_drop dùng 4 mẫu ON hợp lệ mới nhất."
 
 repair_request = S["FeederRepairRequest"]
 repair_request["required"] = ["action"]

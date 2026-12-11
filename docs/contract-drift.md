@@ -291,6 +291,12 @@ Không gọi Bridge, không xuất key/hash/password/private URL; source_status 
 Node xóa hoặc đã gỡ tủ không xuất; chưa có nguồn vẫn ở Details. File rỗng vẫn có header. Import hiện có giữ giới hạn 100 dòng.
 Không đổi quyền/API cũ, không sửa FE/firmware, không migration. Hướng dẫn: docs/IOT-NODE-EXPORT.md.
 
+## current_when_off — cửa sổ bốn mẫu (11/12/2026)
+
+Theo yêu cầu ngày 11/12/2026, chẩn đoán hiện tại và tác vụ ghi lỗi dùng trung bình bốn mẫu OFF hợp lệ, còn mới, cùng phiên.
+Ngưỡng giữ >10 mA hoặc >1 V. OpenAPI required_samples nhận 4 cho OFF hoặc 5 cho ON.
+Chi tiết tại docs/IOT-DIAGNOSTICS.md.
+
 ## IOT-OFF-ENERGIZED-1 — OFF một mẫu vẫn có dòng hoặc áp (30/11/2026)
 
 Người dùng chốt 30/11/2026, SELF-SIGNED, chờ maintainer review: thêm lại current_when_off, điều kiện
