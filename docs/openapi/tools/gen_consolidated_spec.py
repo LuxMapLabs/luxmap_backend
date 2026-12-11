@@ -253,7 +253,7 @@ def opid(method, path):
 SUMMARY = {
     ("get", "/api/v1/iot/nodes/export"): "Xuất node hiện có ra .xlsx, ReadNetwork theo xã; sheet Nodes tương thích cột import, Details gồm node chưa cấu hình, không gọi Bridge; tối đa 5000 node, lọc commune_id",
     ("get", "/api/v1/work-orders/{id}/assets"): "[AM-B] Mục tiêu bảo trì tủ/node theo thứ tự yêu cầu, phân trang; scope qua phiếu + người được giao; loại khác trả items=[]; giữ identity node đã xoá",
-    ("get", "/api/v1/assets/export/workbook"): "Xuất mọi loại tài sản theo sheet Excel, ReadNetwork, tối đa 5000 mỗi loại; WKT, bộ đã tháo, Không xuất và thống kê nguồn (WB-19)",
+    ("get", "/api/v1/assets/export/workbook"): "Xuất mọi loại tài sản theo sheet Excel, ReadNetwork, tối đa 5000 mỗi loại; mẫu nhập tiếng Việt, WKT, bộ đã tháo và sheet Không xuất (WB-19)",
     ("post", "/api/v1/assets/import/{kind}"): "Nạp MỘT loại file kiểm kê (segments|cabinets|feeders|poles|fixtures); 200 kèm kết quả theo dòng. Từ COMMUNE-BOUNDARY-GUARD: dòng pole/electrical_cabinet ngoài ranh giới xã là lỗi dòng geom_wkt, xã chưa có ranh giới là lỗi dòng commune_id (reason trong message); các dòng hợp lệ khác vẫn vào",
     ("post", "/api/v1/assets/import/workbook/preview"): "Đối chiếu workbook tài sản, trả phiên xem trước và các xung đột cần quyết định",
     ("post", "/api/v1/assets/import/workbook/commit"): "Lưu các thay đổi được xác nhận trong phiên nhập workbook",

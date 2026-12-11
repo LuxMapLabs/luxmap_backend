@@ -79,6 +79,20 @@ public abstract class AssetWorkbookTestContext(AssetImportFixture fixture) : IAs
         using var json = JsonDocument.Parse(text);
         return json.RootElement.Clone();
     }
+    protected async Task<JsonElement> PreviewWorkbook(byte[] bytes)
+    {
+        using var client = Client();
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(bytes), "file", "assets.xlsx");
+        form.Add(new StringContent(Commune), "commune_id");
+        form.Add(new StringContent("public_imagery"), "data_source");
+        using var response = await client.PostAsync("/api/v1/assets/import/workbook/preview", form);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, body);
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.Clone();
+    }
+
     protected static Dictionary<string, object?> Row(params (string Name, object? Value)[] values)
         => values.ToDictionary(v => v.Name, v => v.Value);
     private protected static AssetWorkbookFile.Sheet[] Full() => [

@@ -23,4 +23,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Export/Templates/assets-workbook.review.xlsx" LogicalName="LuxMap.Assets.ReviewedWorkbookTemplate" />
+  </ItemGroup>
+
 </Project>

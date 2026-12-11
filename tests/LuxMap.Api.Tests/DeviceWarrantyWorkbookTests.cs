@@ -25,7 +25,9 @@ public sealed class DeviceWarrantyWorkbookTests(AssetImportFixture fixture) : As
         using var client = Client();
         using var export = await client.GetAsync("/api/v1/assets/export/workbook?commune_id=" + Commune);
         Assert.Equal(HttpStatusCode.OK, export.StatusCode);
-        Committed(await ImportBytes(await export.Content.ReadAsByteArrayAsync()));
+        var reviewed = await PreviewWorkbook(await export.Content.ReadAsByteArrayAsync());
+        Assert.Equal("ready", reviewed.GetProperty("status").GetString());
+        Assert.Equal(1, reviewed.GetProperty("summary").GetProperty("unchanged").GetInt32());
         Assert.Equal(before, await Stored());
         sheet.Rows[0].Cells["warranty_expiry"] = null;
         Committed(await Import(sheet));

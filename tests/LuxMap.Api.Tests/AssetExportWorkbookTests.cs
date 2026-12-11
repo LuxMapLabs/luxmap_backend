@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Net;
+using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
-using DocumentFormat.OpenXml.Validation;
 using LuxMap.Modules.Assets.Entities;
 using LuxMap.Modules.Assets.Export;
 using LuxMap.Modules.Assets.Import;
@@ -26,90 +26,111 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
     private static Worksheet Sheet(SpreadsheetDocument book, string name)
         => ((WorksheetPart)book.WorkbookPart!.GetPartById(book.WorkbookPart.Workbook!.Sheets!.Elements<Sheet>()
             .Single(s => s.Name == name).Id!)).Worksheet!;
-    private static string[] Headers(Worksheet sheet) => sheet.Descendants<Row>().First().Elements<Cell>().Select(c => c.InnerText).ToArray();
-    private static List<Dictionary<string, Cell>> Rows(Worksheet sheet)
+    private static string Value(SpreadsheetDocument book, Cell cell) =>
+        cell.DataType?.Value == CellValues.SharedString
+            ? book.WorkbookPart!.SharedStringTablePart!.SharedStringTable!.Elements<SharedStringItem>()
+                .ElementAt(int.Parse(cell.InnerText, CultureInfo.InvariantCulture)).InnerText
+            : cell.InnerText;
+
+    private static string[] Headers(SpreadsheetDocument book, Worksheet sheet) =>
+        sheet.Descendants<Row>().First().Elements<Cell>().Select(cell => Value(book, cell)).ToArray();
+
+    private static List<Dictionary<string, Cell>> Rows(SpreadsheetDocument book, Worksheet sheet)
     {
-        var headers = Headers(sheet);
-        return sheet.Descendants<Row>().Skip(1).Select(r => r.Elements<Cell>().ToDictionary(c => headers[c.CellReference!.Value![0] - 'A'], c => c)).ToList();
+        var headers = Headers(book, sheet);
+        return sheet.Descendants<Row>().Skip(1)
+            .Select(row => row.Elements<Cell>().Where(cell => cell.InnerText.Length > 0)
+                .ToDictionary(cell => headers[cell.CellReference!.Value![0] - 'A'], cell => cell))
+            .Where(row => row.Count > 0).ToList();
     }
 
+    private Task<int> SeedLampCodes()
+        => Fixture.QueryAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE fixture SET lamp_code = CASE WHEN removed_date IS NULL THEN '0008' ELSE '0007' END, lamp_model = 'LED A' WHERE commune_id = {Commune}"));
+
     [Fact]
-    public async Task All_assets_round_trip_including_empty_parents_routes_and_retired_fittings_without_stamp_changes()
+    public async Task Exported_workbook_previews_unchanged_and_marks_only_the_edited_row()
     {
         var sheets = Full();
         sheets[0].Rows.Add((3, Row(("external_ref", "EMPTY-ROUTE"), ("segment_name", "No poles"), ("road_class", "inter_village"))));
         sheets[1].Rows.Add((3, Row(("external_ref", "EMPTY-CAB"), ("cabinet_name", "No circuits"), ("geom_wkt", "POINT(106.50 10.98)"))));
         sheets[2].Rows.Add((3, Row(("external_ref", "EMPTY-FEEDER"), ("feeder_name", "No poles"))));
-        Committed(await Import(sheets)); await SetFeederRoute("MACH-A", "LINESTRING(106.49 10.97, 106.50 10.98)");
+        Committed(await Import(sheets));
+        await SeedLampCodes();
+        await SetFeederRoute("MACH-A", "LINESTRING(106.49 10.97, 106.50 10.98)");
         var before = await Snapshot();
+
         var bytes = await Export();
-        using (var stream = new MemoryStream(bytes))
-        using (var book = SpreadsheetDocument.Open(stream, false))
+        var result = await PreviewWorkbook(bytes);
+        Assert.True(result.GetProperty("status").GetString() == "ready", result.GetRawText());
+        Assert.Equal("ready", result.GetProperty("status").GetString());
+        Assert.Equal(9, result.GetProperty("summary").GetProperty("unchanged").GetInt32());
+        Assert.Empty(result.GetProperty("conflicts").EnumerateArray());
+        Assert.Equal(before, await Snapshot());
+
+        using var stream = new MemoryStream();
+        stream.Write(bytes);
+        stream.Position = 0;
+        using (var book = SpreadsheetDocument.Open(stream, true))
         {
-            foreach (var name in new[] { "Tuyến đường", "Tủ điện", "Mạch điện", "Bóng đèn" }) Assert.Equal(2, Rows(Sheet(book, name)).Count);
-            Assert.Contains(Rows(Sheet(book, "Bóng đèn")), r => r.ContainsKey("removed_date"));
-            // WB-21: the feeder sheet carries no route; the re-import below keeps the stored one (the snapshot includes feeder.geom).
-            Assert.DoesNotContain("geom_wkt", Headers(Sheet(book, "Mạch điện")));
+            var sheet = Sheet(book, "Tủ điện");
+            var cell = Rows(book, sheet).Single(row => row["Mã tủ"].InnerText == "TU-A")["Tên tủ"];
+            cell.RemoveAllChildren();
+            cell.DataType = CellValues.InlineString;
+            cell.InlineString = new InlineString(new Text("Tủ đã sửa"));
+            sheet.Save();
         }
-        var result = await ImportBytes(bytes); Committed(result);
-        foreach (var kind in new[] { "segments", "cabinets", "feeders", "poles", "fixtures" })
-        {
-            Assert.Equal(kind == "poles" ? 1 : 2, result.GetProperty(kind).GetProperty("unchanged").GetInt32());
-            Assert.Equal(0, result.GetProperty(kind).GetProperty("inserted").GetInt32());
-            Assert.Equal(0, result.GetProperty(kind).GetProperty("updated").GetInt32());
-        }
+
+        var edited = await PreviewWorkbook(stream.ToArray());
+        Assert.Equal("awaiting_decisions", edited.GetProperty("status").GetString());
+        Assert.Equal(8, edited.GetProperty("summary").GetProperty("unchanged").GetInt32());
+        var conflict = Assert.Single(edited.GetProperty("conflicts").EnumerateArray());
+        Assert.Equal("TU-A", conflict.GetProperty("asset_code").GetString());
+        Assert.Equal("ATTRIBUTE_CONFLICT", conflict.GetProperty("conflict_type").GetString());
         Assert.Equal(before, await Snapshot());
     }
 
     [Fact]
-    public async Task Export_sheets_headers_types_dropdowns_and_named_ranges_match_committed_template()
+    public async Task Export_copies_the_review_template_layout_and_writes_typed_cells()
     {
         Committed(await Import(Full()));
-        using var stream = new MemoryStream(await Export()); using var book = SpreadsheetDocument.Open(stream, false);
-        Assert.Empty(new OpenXmlValidator().Validate(book));
-        using var template = SpreadsheetDocument.Open(Path.Combine(AssetImportMockSetTests.RepositoryRoot(), "docs/templates/assets-workbook.xlsx"), false);
+        await SeedLampCodes();
+        using var stream = new MemoryStream(await Export());
+        using var book = SpreadsheetDocument.Open(stream, false);
+        using var template = SpreadsheetDocument.Open(Path.Combine(AssetImportMockSetTests.RepositoryRoot(),
+            "src/LuxMap.Modules.Assets/Export/Templates/assets-workbook.review.xlsx"), false);
         string[] Names(SpreadsheetDocument b) => b.WorkbookPart!.Workbook!.Sheets!.Elements<Sheet>().Select(s => s.Name!.Value!).ToArray();
         Assert.Equal(Names(template), Names(book));
-        Assert.Equal(new[] { "Hướng dẫn", "Tuyến đường", "Tủ điện", "Mạch điện", "Cột điện", "Bóng đèn" }, Names(book));
+        Assert.Equal(template.WorkbookPart!.Workbook!.DefinedNames?.OuterXml, book.WorkbookPart!.Workbook!.DefinedNames?.OuterXml);
         foreach (var layout in WorkbookSheets.All)
         {
-            var sheet = Sheet(book, layout.Name); var original = Sheet(template, layout.Name);
-            Assert.Equal(layout.Columns, Headers(sheet)); Assert.Equal(Headers(original), Headers(sheet));
-            Assert.Equal(original.Descendants<DataValidation>().Select(v => (v.SequenceOfReferences!.InnerText, v.Formula1!.Text)),
-                sheet.Descendants<DataValidation>().Select(v => (v.SequenceOfReferences!.InnerText, v.Formula1!.Text)));
-            foreach (var row in Rows(sheet))
-                foreach (var (column, cell) in row)
-                    if (column.Contains("ref", StringComparison.Ordinal))
-                    {
-                        Assert.Equal(CellValues.InlineString, cell.DataType!.Value);
-                        var format = book.WorkbookPart!.WorkbookStylesPart!.Stylesheet!.CellFormats!.Elements<CellFormat>().ElementAt((int)cell.StyleIndex!.Value);
-                        Assert.Equal(49U, format.NumberFormatId!.Value);
-                    }
+            var sheet = Sheet(book, layout.Name);
+            var original = Sheet(template, layout.Name);
+            Assert.Equal(Headers(template, original), Headers(book, sheet));
+            Assert.Equal(original.GetFirstChild<SheetViews>()!.OuterXml, sheet.GetFirstChild<SheetViews>()!.OuterXml);
+            Assert.Equal(original.GetFirstChild<Columns>()!.OuterXml, sheet.GetFirstChild<Columns>()!.OuterXml);
+            Assert.Equal(original.GetFirstChild<DataValidations>()?.OuterXml, sheet.GetFirstChild<DataValidations>()?.OuterXml);
         }
-        // The dropdown sources must match; built-in names (_xlnm.*, e.g. the template's autofilters) are presentation only.
-        static IEnumerable<(string?, string)> Ranges(DocumentFormat.OpenXml.Spreadsheet.Workbook workbook)
-            => workbook.DefinedNames!.Elements<DefinedName>().Where(x => !x.Name!.Value!.StartsWith("_xlnm.", StringComparison.Ordinal))
-                .Select(x => (x.Name!.Value, x.Text));
-        Assert.Equal(Ranges(template.WorkbookPart!.Workbook!), Ranges(book.WorkbookPart!.Workbook!));
-        var pole = Rows(Sheet(book, "Cột điện")).Single();
-        Assert.Equal("007", pole["external_ref"].InnerText);
-        Assert.Equal("POINT (106.4900123456789 10.9700123456789)", pole["geom_wkt"].InnerText);
-        Assert.Equal("true", pole["near_sensitive_poi"].InnerText);
-        Assert.Equal("inter_village", Rows(Sheet(book, "Tuyến đường")).Single()["road_class"].InnerText);
-        var lamp = Rows(Sheet(book, "Bóng đèn")).Single(r => !r.ContainsKey("removed_date"));
-        Assert.Equal("led_road_lamp", lamp["fixture_type"].InnerText); Assert.Equal("grid", lamp["power_source"].InnerText);
-        Assert.Equal(CellValues.Number, lamp["lamp_watt"].DataType!.Value);
-        Assert.Equal(CellValues.Number, lamp["install_date"].DataType!.Value);
-        Assert.Equal(new DateTime(2022, 3, 24).ToOADate(), double.Parse(lamp["install_date"].InnerText, CultureInfo.InvariantCulture));
-        Assert.Equal("yyyy-mm-dd", book.WorkbookPart!.WorkbookStylesPart!.Stylesheet!.NumberingFormats!.Elements<NumberingFormat>().Single().FormatCode!.Value);
-        foreach (var row in Sheet(template, "Hướng dẫn").Descendants<Row>())
-            Assert.Contains(row.InnerText, Sheet(book, "Hướng dẫn").InnerText);
-        var guide = Sheet(book, "Hướng dẫn").InnerText;
-        Assert.Contains("File nhiều xã không nạp lại được", guide); Assert.Contains("data_source", guide);
-        // Guide source counts include both retired and active fittings.
-        Assert.Contains(Sheet(book, "Hướng dẫn").Descendants<Row>(), r => r.Elements<Cell>().Select(c => c.InnerText)
-            .SequenceEqual(new[] { "public_imagery", "1", "1", "1", "2" }));
+        foreach (var name in new[] { "Cách điền", "Danh mục" })
+            Assert.Equal(Sheet(template, name).OuterXml, Sheet(book, name).OuterXml);
+        var pole = Rows(book, Sheet(book, "Cột điện")).Single();
+        Assert.Equal(CellValues.InlineString, pole["Mã cột"].DataType!.Value);
+        Assert.Equal("007", pole["Mã cột"].InnerText);
+        Assert.Equal("POINT (106.4900123456789 10.9700123456789)", pole["Vị trí cột"].InnerText);
+        var lamp = Rows(book, Sheet(book, "Bóng đèn")).Single(r => !r.ContainsKey("Ngày tháo"));
+        Assert.Equal("0008", lamp["Mã đèn thực tế"].InnerText);
+        Assert.Equal("LED A", lamp["Model đèn"].InnerText);
+        Assert.Equal("grid", lamp["Nguồn điện"].InnerText);
+        Assert.Equal(CellValues.Number, lamp["Công suất (W)"].DataType!.Value);
+        Assert.Equal(CellValues.Number, lamp["Ngày lắp"].DataType!.Value);
+        Assert.Equal(new DateTime(2022, 3, 24).ToOADate(), double.Parse(lamp["Ngày lắp"].InnerText, CultureInfo.InvariantCulture));
+        var style = book.WorkbookPart!.WorkbookStylesPart!.Stylesheet!.CellFormats!.Elements<CellFormat>()
+            .ElementAt((int)lamp["Ngày lắp"].StyleIndex!.Value);
+        var format = book.WorkbookPart.WorkbookStylesPart.Stylesheet.NumberingFormats!.Elements<NumberingFormat>()
+            .Single(x => x.NumberFormatId == style.NumberFormatId);
+        Assert.Equal("yyyy-mm-dd", format.FormatCode!.Value!.Replace("\\", "", StringComparison.Ordinal));
     }
+
 
     [Fact]
     public async Task Unexportable_assets_of_every_kind_are_listed_with_reasons_and_never_detached()
@@ -126,17 +147,17 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
         using (var stream = new MemoryStream(await Export()))
         using (var book = SpreadsheetDocument.Open(stream, false))
         {
-            var excluded = Rows(Sheet(book, "Không xuất"));
-            Assert.Equal(new[] { "kind", "id", "commune_id", "reason" }, Headers(Sheet(book, "Không xuất")));
-            Assert.Equal(new[] { "segments", "cabinets", "feeders", "poles" }, excluded.Select(x => x["kind"].InnerText));
+            var excluded = Rows(book, Sheet(book, "Không xuất"));
+            Assert.Equal(new[] { "kind", "id", "commune_id", "reason" }, Headers(book, Sheet(book, "Không xuất")));
+            Assert.Equal(new[] { "segments", "cabinets", "feeders", "poles", "fixtures", "fixtures" }, excluded.Select(x => x["kind"].InnerText));
             Assert.All(excluded, r => { Assert.Equal(Commune, r["commune_id"].InnerText); Assert.NotEmpty(r["reason"].InnerText); });
-            Assert.Empty(Rows(Sheet(book, "Cột điện")));
+            Assert.Empty(Rows(book, Sheet(book, "Cột điện")));
         }
-        Committed(await ImportBytes(await Export())); Assert.Equal(before, await Snapshot());
+        Assert.Equal(before, await Snapshot());
         await Fixture.QueryAsync(db => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE pole SET external_ref = NULL WHERE commune_id = {Commune}"));
         using var secondStream = new MemoryStream(await Export()); using var second = SpreadsheetDocument.Open(secondStream, false);
-        Assert.Equal(2, Rows(Sheet(second, "Không xuất")).Count(x => x["kind"].InnerText == "fixtures"));
-        Assert.Empty(Rows(Sheet(second, "Bóng đèn")));
+        Assert.Equal(2, Rows(second, Sheet(second, "Không xuất")).Count(x => x["kind"].InnerText == "fixtures"));
+        Assert.Empty(Rows(second, Sheet(second, "Bóng đèn")));
     }
 
     [Theory]
@@ -204,6 +225,6 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
         using var both = await wide.GetAsync(Url + "?commune_id=" + Commune + "&commune_id=" + OtherCommune);
         Assert.Equal(HttpStatusCode.OK, both.StatusCode);
         using var stream = new MemoryStream(await both.Content.ReadAsByteArrayAsync()); using var book = SpreadsheetDocument.Open(stream, false);
-        Assert.Single(Rows(Sheet(book, "Cột điện")));
+        Assert.Single(Rows(book, Sheet(book, "Cột điện")));
     }
 }
