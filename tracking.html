@@ -1689,6 +1689,12 @@
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
         <td>11/12/2026</td>
+        <td><code>AM-C6</code> dùng ngày lắp làm mốc tính hạn bảo dưỡng đầu tiên của tủ/node khi có chu kỳ. Lịch đến hạn, inventory, tài sản của phiếu và bundle Android dùng cùng quy tắc. Build sạch, 136 test liên quan qua và đã tái sinh OpenAPI. Hồi quy API có 2.495 test qua, 5 skip sẵn. Bộ Storage 90/90 với FFmpeg 8.1.2 sau lỗi VFR đã biết trên 9.1.</td>
+        <td><code>AssetMaintenanceService.cs</code>, <code>AssetMaintenanceTests.cs</code>, test phiếu/sync, đặc tả bảo dưỡng và OpenAPI</td>
+        <td><code>fix(assets): schedule first maintenance from installation date</code></td>
+      </tr>
+      <tr>
+        <td>11/12/2026</td>
         <td><code>REPAIR-FIXTURE-CHANGES</code> Phase 1 đã chốt D-1…D-10; Phase 2 đã viết <code>fixture_changes[]</code> cho HTTP/sync, ảnh <code>fixture_label</code>, ghi bộ đèn lúc verify, metadata inventory và /poles. Build xanh; kiểm thứ tự EF retirement → insert → report xanh bằng harness không DB. Thêm RFC-11 / RFC-12, PUT bộ đèn giữ trường bị bỏ. PostGIS, phá thử, migration up/down và OpenAPI đã kiểm.</td>
         <td><code>WorkOrderFixtureChanges.cs</code>, <code>FixtureInput.cs</code>, migration <code>AddWorkOrderFixtureChanges</code>, test + <code>.ai/results/REPAIR-FIXTURE-CHANGES-p2.md</code></td>
         <td><code>feat(work-orders): declare fixture changes when completing a repair</code>, <code>feat(work-orders): publish declared repairs and keep fixture reports optional for the old app</code></td>

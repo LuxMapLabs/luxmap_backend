@@ -2956,7 +2956,7 @@
           {
             "name": "status",
             "in": "query",
-            "description": "CSV unknown,upcoming,due,overdue; defaults to due,overdue. Missing history/interval is unknown.",
+            "description": "CSV unknown,upcoming,due,overdue; defaults to due,overdue. The due date uses the last visit's local date or, before the first visit, install_date. Status is unknown when the base date or interval is missing.",
             "schema": {
               "type": "string"
             }

@@ -17,14 +17,14 @@ namespace LuxMap.Api.Tests;
 // Uses WorkOrderTests' isolated accounts/communes, audit assertions, photo store and FK-safe teardown.
 public partial class WorkOrderTests
 {
-    private Task<(string Cabinet, string Node)> MaintenanceAssets(string? commune = null) => Db(async db =>
+    private Task<(string Cabinet, string Node)> MaintenanceAssets(string? commune = null, DateOnly? installedOn = null) => Db(async db =>
     {
         using var system = db.EnterUnscopedSystemWriteBackdoor();
         var cabinet = new ElectricalCabinet { CommuneId = commune ?? home, CabinetName = "Maintenance cabinet",
-            DataSource = DataSource.Field, Geom = new Point(108.005, 16.005) { SRID = 4326 }, MaintenanceIntervalMonths = 1 };
+            DataSource = DataSource.Field, Geom = new Point(108.005, 16.005) { SRID = 4326 }, MaintenanceIntervalMonths = 1, InstallDate = installedOn };
         db.Add(cabinet); await db.SaveChangesAsync();
         var node = new IotNode { CommuneId = cabinet.CommuneId, CabinetId = cabinet.CabinetId,
-            DataSource = DataSource.Simulated, MaintenanceIntervalMonths = 2 };
+            DataSource = DataSource.Simulated, MaintenanceIntervalMonths = 2, InstallDate = installedOn };
         db.Add(node); await db.SaveChangesAsync();
         return (cabinet.CabinetId, node.NodeId);
     });
