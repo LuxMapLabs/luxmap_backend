@@ -59,6 +59,10 @@ public sealed record WorkOrderPole
     public FixtureType? FixtureType { get; init; }
     public int? LampWatt { get; init; }
     public int? LampCount { get; init; }
+    public string? FixtureId { get; init; }
+    public DateOnly? WarrantyExpiry { get; init; }
+    public string? Manufacturer { get; init; }
+    public string? LampModel { get; init; }
 
     /// <summary>Fittings in service, 0 or 1 since ONE-FIXTURE (drift OF-1); the lamp fields above describe it.</summary>
     public int FixtureCount { get; init; }
@@ -144,7 +148,7 @@ public sealed class WorkOrderPoleService(LuxMapDbContext db)
                     .Select(s => new { s.FixtureStatus, s.StatusConfidence, s.LastSeenAt }).FirstOrDefault(),
                 Lamp = db.Set<Fixture>().Where(f => f.PoleId == p.PoleId && f.RemovedDate == null)
                     .OrderBy(f => f.Slot)
-                    .Select(f => new { f.FixtureType, f.LampWatt, f.LampCount }).FirstOrDefault(),
+                    .Select(f => new { f.FixtureId, f.WarrantyExpiry, f.Manufacturer, f.LampModel, f.FixtureType, f.LampWatt, f.LampCount }).FirstOrDefault(),
                 FixtureCount = db.Set<Fixture>().Count(f => f.PoleId == p.PoleId && f.RemovedDate == null),
                 // FaultStatusSets.Open is the one definition of an open fault (BE-18); never a copied list.
                 OpenFaults = db.Set<Fault>().Count(f => f.PoleId == p.PoleId && OpenStatuses.Contains(f.FaultStatus)),
@@ -210,6 +214,10 @@ public sealed class WorkOrderPoleService(LuxMapDbContext db)
                 FixtureType = r.Lamp?.FixtureType,
                 LampWatt = r.Lamp?.LampWatt,
                 LampCount = r.Lamp?.LampCount,
+                FixtureId = r.Lamp?.FixtureId,
+                WarrantyExpiry = r.Lamp?.WarrantyExpiry,
+                Manufacturer = r.Lamp?.Manufacturer,
+                LampModel = r.Lamp?.LampModel,
                 FixtureCount = r.FixtureCount,
                 WorkOrderFaultIds = faultsByPole.GetValueOrDefault(r.PoleId, []),
                 Note = r.Note,

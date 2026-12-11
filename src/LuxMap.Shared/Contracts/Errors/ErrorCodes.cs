@@ -6,6 +6,13 @@ namespace LuxMap.Shared.Contracts.Errors;
 /// </summary>
 public static class ErrorCodes
 {
+    // REPAIR-FIXTURE-CHANGES RFC-1..10, SELF-SIGNED 11/12/2026; all 409.
+    public const string FixtureChangesRequired = "FIXTURE_CHANGES_REQUIRED";
+    public const string FixtureNotInService = "FIXTURE_NOT_IN_SERVICE";
+    public const string FixtureAlreadyInService = "FIXTURE_ALREADY_IN_SERVICE";
+    public const string FixtureLabelRequired = "FIXTURE_LABEL_REQUIRED";
+    public const string FixtureStateChanged = "FIXTURE_STATE_CHANGED";
+    public const string LampCodeTaken = "LAMP_CODE_TAKEN";
     public const string AssetPhotoNotFound = "ASSET_PHOTO_NOT_FOUND";
     public const string AssetPhotoLimitReached = "ASSET_PHOTO_LIMIT_REACHED";
     // SURVEY-SCHED-1, SELF-SIGNED 09/11/2026.

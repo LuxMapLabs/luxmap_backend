@@ -6,7 +6,7 @@ namespace LuxMap.Modules.WorkOrders.Entities;
 /// Photo label. <c>before</c>/<c>after</c> belong to a REPAIR (the lamp as found, then as fixed);
 /// <c>observation</c> belongs to an INSPECTION, which fixes nothing and so has no before or after (drift EV-1).
 /// </summary>
-public enum EvidenceKind { Before, After, Observation }
+public enum EvidenceKind { Before, After, Observation, FixtureLabel }
 
 /// <summary>
 /// A photo an engineer took on a work order (BE-24) or attached to a fault they reported (BE-41). A separate stream from survey frames (BE-11): it is

@@ -91,7 +91,7 @@ public partial class WorkOrderTests(AssetImportFixture factory, ITestOutputHelpe
                 await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM asset_maintenance WHERE commune_id = {home} OR commune_id = {foreign}");
                 await transaction.CommitAsync();
             }
-            foreach (var table in new[] { "work_order_photo_copy", "pole_asset_photo", "survey_recurring_occurrence", "survey_recurring_schedule", "notification", "work_order_fault", "work_order_asset_target", "work_order_segment", "work_order_pole_target", "work_order_attachment", "repair_evidence", "fault", "lux_reading", "work_order_pole_photo", "work_order", "fault_cluster", "fixture", "pole", "road_segment", "iot_node", "iot_node_identity", "electrical_cabinet" })
+            foreach (var table in new[] { "work_order_photo_copy", "pole_asset_photo", "survey_recurring_occurrence", "survey_recurring_schedule", "notification", "work_order_fixture_change", "work_order_fault", "work_order_asset_target", "work_order_segment", "work_order_pole_target", "work_order_attachment", "repair_evidence", "fault", "lux_reading", "work_order_pole_photo", "work_order", "fault_cluster", "fixture", "pole", "road_segment", "iot_node", "iot_node_identity", "electrical_cabinet" })
             {
                 var sql = $"DELETE FROM {table} WHERE commune_id = {{0}} OR commune_id = {{1}}";
                 await db.Database.ExecuteSqlRawAsync(sql, home, foreign);

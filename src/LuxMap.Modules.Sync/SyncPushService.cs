@@ -123,7 +123,7 @@ public sealed class SyncPushService(
 
                 if (IsConflict(error))
                 {
-                    conflicts.Add(new(key, wireType!, error.Code, error.Message, await ServerStateAsync(type, parsed, ct)));
+                    conflicts.Add(new(key, wireType!, error.Code, error.Message, await ServerStateAsync(type, parsed, ct), error.Details));
                 }
                 else
                 {
@@ -218,8 +218,9 @@ public sealed class SyncPushService(
         public DateTime? PerformedAt { get; init; }
     }
 
-    private sealed record CompletePayload
+    private sealed class CompletePayload
     {
+        public JsonElement FixtureChanges { get; init; }
         public string? WorkOrderId { get; init; }
 
         public string? ReportNote { get; init; }
@@ -386,7 +387,7 @@ public sealed class SyncPushService(
                 break;
             case CompletePayload complete:
                 await workOrders.Act(parsed.EntityId!, "complete", complete.ReportNote, complete.FaultOutcomes, ct,
-                    complete.MaterialsUsed, complete.PerformedAt, complete.PoleLocations);
+                    complete.MaterialsUsed, complete.PerformedAt, complete.PoleLocations, complete.FixtureChanges);
                 break;
         }
 

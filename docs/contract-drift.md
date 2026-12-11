@@ -53,7 +53,7 @@ Chạy PostGIS/break-tests, xuất raw OpenAPI→generator→lint và kiểm cli
 ## REPAIR-FIXTURE-CHANGES — khai bộ đèn khi kết thúc phiếu sửa chữa (11/12/2026)
 
 **SELF-SIGNED — Mỹ chốt D-1…D-10 theo đề xuất ngày 11/12/2026**, theo yêu cầu WP6 cùng ngày. Đặc tả đầy đủ:
-`.ai/tasks/REPAIR-FIXTURE-CHANGES.md`. Chạm bề mặt API: nền tạm cho tới FW kế tiếp. Chưa hiện thực.
+`.ai/tasks/REPAIR-FIXTURE-CHANGES.md`. Chạm bề mặt API: nền tạm cho tới FW kế tiếp. Phase 2 đã hiện thực; chờ chạy PostGIS/phá thử và tái sinh OpenAPI trước phát hành.
 
 | Mã | Quyết định |
 |---|---|
@@ -66,7 +66,16 @@ Chạy PostGIS/break-tests, xuất raw OpenAPI→generator→lint và kiểm cli
 | RFC-7 | Evidence `kind` thêm `fixture_label` (chỉ phiếu `repair`, bắt buộc `pole_id` thuộc phiếu). Bắt buộc với `replaced` / `installed_new` trừ khi có `label_photo_missing_reason` → 409 `FIXTURE_LABEL_REQUIRED` (D-8). |
 | RFC-8 | `lamp_code` tuỳ chọn; trùng trong xã (kể cả bộ đã gỡ, giữ index hiện có) → 409 `LAMP_CODE_TAKEN`, áp cả inventory (D-9). |
 | RFC-9 | Bảng mới `work_order_fixture_change` (khoá `(work_order_id, pole_id)`, theo xã, FK Restrict, không cascade); cột `fixture.manufacturer` text ≤128 nullable (D-5, D-10). |
-| RFC-10 | `GET /work-orders/{id}` trả `fixture_changes[]` kèm `old_fixture_id`, `new_fixture_id`. Lỗi theo cột mang `details.pole_ids` qua HTTP lẫn sync. Sau: `/work-orders/{id}/poles` thêm `fixture_id`, `warranty_expiry`, `manufacturer`, `lamp_model`; inventory bộ đèn thêm `manufacturer`. |
+| RFC-10 | `GET /work-orders/{id}` trả `fixture_changes[]` kèm `old_fixture_id`, `new_fixture_id`. Lỗi theo cột mang `details.pole_ids` qua HTTP lẫn sync. Cùng Phase 2: `/work-orders/{id}/poles` thêm `fixture_id`, `warranty_expiry`, `manufacturer`, `lamp_model`; inventory bộ đèn thêm `manufacturer`. |
+
+Ghi chú hiện thực Phase 2 (11/12): `WarrantyWindow` giữ luật ngày hết hạn vẫn được bảo hành hết ngày đó;
+0 tháng lưu đúng ngày thay, nên `expiring` trong ngày thay và `expired` từ hôm sau (không đổi enum/định nghĩa).
+`note` 2.000 ký tự giữ trên báo cáo, không chép vào `fixture.note` giới hạn 1.000. Ngày gỡ vẫn không được trước
+ngày lắp của bộ cũ (CHECK hiện hữu), sai trả 400 theo cột. Inventory trước đây chỉ đọc `lamp_code`/`lamp_model`;
+POST/PUT nay nhận hai trường này cùng `manufacturer` để áp kiểm trùng mã; PUT **thiếu thì giữ, null thì xoá** (như AM-C2), để form cũ không xoá mất mã đèn.
+`conflicts[]` của sync thêm `details` để giữ `pole_ids`. Nộp lại thay toàn bộ nội dung/tập cột;
+key còn lại được cập nhật tại chỗ trong EF, key bỏ đi bị xoá, tất cả chung transaction và audit `Completed`.
+
 
 ## DASHBOARD-REPORT-PDF — gửi báo cáo dashboard qua email (05/12/2026)
 
