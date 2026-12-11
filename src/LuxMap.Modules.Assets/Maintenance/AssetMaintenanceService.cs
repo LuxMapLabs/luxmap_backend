@@ -19,7 +19,8 @@ using Npgsql;
 namespace LuxMap.Modules.Assets.Maintenance;
 
 public sealed partial class AssetMaintenanceService(LuxMapDbContext db, IMaintenanceNodeLookup nodes,
-    ICurrentActorAccessor actor, ICommuneScopeAccessor scope, IAuditTrail audit, TimeProvider clock, WarrantyOptions calendar)
+    ICurrentActorAccessor actor, ICommuneScopeAccessor scope, IAuditTrail audit, TimeProvider clock, WarrantyOptions calendar,
+    IActiveAssetMaintenanceLookup activeMaintenance)
 {
     private static LuxMapException Missing() => new(ErrorCodes.AssetNotFound, HttpStatusCode.NotFound,
         "That asset or maintenance event does not exist, or it is outside your permitted commune scope.");
@@ -208,7 +209,9 @@ public sealed partial class AssetMaintenanceService(LuxMapDbContext db, IMainten
     {
         var today = Today;
         var rows = await Dates(Assets(kind).Where(a => ids.Contains(a.AssetId))).ToListAsync(ct);
-        return rows.ToDictionary(r => r.Asset.AssetId, r => new MaintenanceDates(r.Last, r.Next, Status(r.Next, today)));
+        var active = await activeMaintenance.ActiveWorkOrdersAsync(db, rows.Select(r => new MaintenanceTarget(kind, r.Asset.AssetId)).ToArray(), ct);
+        return rows.ToDictionary(r => r.Asset.AssetId, r => new MaintenanceDates(r.Last, r.Next, Status(r.Next, today),
+            active.GetValueOrDefault(new(kind, r.Asset.AssetId))));
     }
 
     public async Task<PagedResult<MaintenanceDueItem>> DueAsync(MaintenanceDueFilter filter, PageRequest page, CancellationToken ct)
@@ -244,6 +247,8 @@ public sealed partial class AssetMaintenanceService(LuxMapDbContext db, IMainten
         var total = await rows.CountAsync(ct);
         var pageRows = await ordered.ThenBy(r => r.Asset.AssetCreatedAt).ThenBy(r => r.Asset.AssetKind)
             .ThenBy(r => r.Asset.AssetId.Length).ThenBy(r => r.Asset.AssetId).Skip(page.Skip).Take(page.PageSize).ToListAsync(ct);
+        var active = await activeMaintenance.ActiveWorkOrdersAsync(db,
+            pageRows.Select(r => new MaintenanceTarget(r.Asset.AssetKind, r.Asset.AssetId)).ToArray(), ct);
         return PagedResult<MaintenanceDueItem>.From(page, total, pageRows.Select(r => new MaintenanceDueItem
         {
             AssetKind = r.Asset.AssetKind, AssetId = r.Asset.AssetId, CabinetId = r.Asset.CabinetId,
@@ -251,6 +256,7 @@ public sealed partial class AssetMaintenanceService(LuxMapDbContext db, IMainten
             Location = r.Asset.Lat is { } lat && r.Asset.Lng is { } lng ? new AssetLocation { Lat = lat, Lng = lng } : null,
             InstallDate = r.Asset.InstallDate, MaintenanceIntervalMonths = r.Asset.MaintenanceIntervalMonths,
             LastMaintainedAt = r.Last, NextMaintenanceDue = r.Next, MaintenanceStatus = Status(r.Next, today),
+            ActiveMaintenanceWorkOrderId = active.GetValueOrDefault(new(r.Asset.AssetKind, r.Asset.AssetId)),
         }).ToArray());
     }
 

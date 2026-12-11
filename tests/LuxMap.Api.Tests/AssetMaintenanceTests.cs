@@ -564,7 +564,7 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
         await factory.QueryAsync(async db =>
         {
             var service = new AssetMaintenanceService(db, new MaintenanceNodeLookup(), new EngineerActor(performer),
-                factory.Services.GetRequiredService<ICommuneScopeAccessor>(), new RefuseAudit(), new FixedClock(now), new WarrantyOptions());
+                factory.Services.GetRequiredService<ICommuneScopeAccessor>(), new RefuseAudit(), new FixedClock(now), new WarrantyOptions(), new LuxMap.Modules.WorkOrders.ActiveAssetMaintenanceLookup());
             var create = await Assert.ThrowsAsync<LuxMap.Shared.Http.LuxMapException>(() => service.CreateAsync(new CreateAssetMaintenanceRequest(), default));
             Assert.Equal("ROLE_FORBIDDEN", create.Code);
             var due = await Assert.ThrowsAsync<LuxMap.Shared.Http.LuxMapException>(() => service.DueAsync(new MaintenanceDueFilter(), PageRequest.Create(), default));

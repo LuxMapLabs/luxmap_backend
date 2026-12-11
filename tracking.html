@@ -1680,6 +1680,12 @@
     <table>
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
+        <td>11/12/2026</td>
+        <td><code>AM-C11</code> (yêu cầu WP5): <code>active_maintenance_work_order_id</code> (string|null) trên <code>GET /assets/maintenance-due</code>, danh sách / chi tiết <code>/assets/cabinets</code> và <code>/assets/iot-nodes</code> — phiếu bảo dưỡng còn giữ tài sản, cùng một điều kiện với 409 <code>ASSET_ALREADY_IN_MAINTENANCE</code> (gồm done chưa verify, bị trả về). Không migration. OpenAPI sinh lại; phá thử (port trả rỗng) đỏ rồi khôi phục. Chưa báo WP5.</td>
+        <td><code>WorkOrderMaintenance.cs</code> (Assets + WorkOrders), <code>AssetMaintenanceService.cs</code>, <code>WorkOrderMaintenanceTests.cs</code>, OpenAPI, drift AM-C11, <code>docs/asset-maintenance.md</code></td>
+        <td><code>feat(assets): show which maintenance work order holds a cabinet or node</code></td>
+      </tr>
+      <tr>
         <td>10/12/2026</td>
         <td>Sửa hai test <code>WorkOrderTests</code> đỏ khi chạy cả bộ: ID cột ghim sẵn bị test chạy trước chiếm. Nay lấy ngưỡng độ rộng từ bảng đang có. Chỉ đổi test.</td>
         <td><code>WorkOrderUnassignedPoleTests.cs</code>, <code>SchedulingSuggestionTests.cs</code>, <code>docs/agents/traps/testing.md</code></td>

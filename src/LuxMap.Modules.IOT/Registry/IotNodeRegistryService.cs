@@ -60,7 +60,7 @@ public sealed class IotNodeRegistryService(
         var dates = await maintenance.DatesAsync(MaintenanceAssetKind.IotNode, items.Select(i => i.NodeId).ToArray(), ct);
         var window = warranty.Window();
         return PagedResult<IotNodeItem>.From(page, total, items.Select(i => WithDates(i with { WarrantyStatus = window.Classify(i.WarrantyExpiry) },
-            dates.GetValueOrDefault(i.NodeId) ?? new(null, null, MaintenanceStatus.Unknown))).ToArray());
+            dates.GetValueOrDefault(i.NodeId) ?? new(null, null, MaintenanceStatus.Unknown, null))).ToArray());
     }
 
     public async Task<IotNodeItem> NodeAsync(string nodeId, CancellationToken ct)
@@ -68,12 +68,13 @@ public sealed class IotNodeRegistryService(
         var item = await db.Set<IotNode>().AsNoTracking().Where(node => node.NodeId == nodeId).Select(Row).FirstOrDefaultAsync(ct)
             ?? throw NotFound("device");
         return WithDates(item with { WarrantyStatus = warranty.Window().Classify(item.WarrantyExpiry) }, (await maintenance.DatesAsync(MaintenanceAssetKind.IotNode, [nodeId], ct)).GetValueOrDefault(nodeId)
-            ?? new(null, null, MaintenanceStatus.Unknown));
+            ?? new(null, null, MaintenanceStatus.Unknown, null));
     }
 
     private static IotNodeItem WithDates(IotNodeItem item, MaintenanceDates dates) => item with
     {
         LastMaintainedAt = dates.LastMaintainedAt, NextMaintenanceDue = dates.NextMaintenanceDue, MaintenanceStatus = dates.MaintenanceStatus,
+        ActiveMaintenanceWorkOrderId = dates.ActiveMaintenanceWorkOrderId,
     };
 
     public async Task<string> CreateAsync(CreateIotNodeRequest request, CancellationToken ct)

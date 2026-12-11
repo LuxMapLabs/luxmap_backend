@@ -22691,6 +22691,10 @@
           "maintenance_status": {
             "$ref": "#/components/schemas/MaintenanceStatus"
           },
+          "active_maintenance_work_order_id": {
+            "type": "string",
+            "nullable": true
+          },
           "warranty_expiry": {
             "type": "string",
             "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
@@ -26968,6 +26972,10 @@
           "maintenance_status": {
             "$ref": "#/components/schemas/MaintenanceStatus"
           },
+          "active_maintenance_work_order_id": {
+            "type": "string",
+            "nullable": true
+          },
           "warranty_expiry": {
             "type": "string",
             "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
@@ -27867,6 +27875,10 @@
           },
           "maintenance_status": {
             "$ref": "#/components/schemas/MaintenanceStatus"
+          },
+          "active_maintenance_work_order_id": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
