@@ -182,17 +182,49 @@ public partial class WorkOrderTests
     {
         var (cabinet, node) = await MaintenanceAssets();
         var target = new[] { MaintenanceTarget("iot_node", node) };
+        await AssertMaintenanceHolder("iot_node", node, null);
         var id = await MaintenanceOrder(target, assigned: null);
-        async Task Busy() => await Send("manager", "POST", "", new { task_kind = "maintenance", title = "Overlap", asset_targets = target }, 409, "ASSET_ALREADY_IN_MAINTENANCE");
+        // Every state that answers 409 reports the same holder on the read side, so the form can lock the row first.
+        async Task Busy()
+        {
+            var conflict = await Send("manager", "POST", "", new { task_kind = "maintenance", title = "Overlap", asset_targets = target }, 409, "ASSET_ALREADY_IN_MAINTENANCE");
+            Assert.Equal(id, conflict.GetProperty("error").GetProperty("details").GetProperty("work_order_id").GetString());
+            await AssertMaintenanceHolder("iot_node", node, id);
+        }
         await Busy();
-        await MaintenanceOrder([MaintenanceTarget("cabinet", cabinet)]); // Cabinet and its node are separate assets.
+        var cabinetOrder = await MaintenanceOrder([MaintenanceTarget("cabinet", cabinet)]); // Cabinet and its node are separate assets.
+        await AssertMaintenanceHolder("cabinet", cabinet, cabinetOrder);
         await Send("manager", "PUT", "/" + id + "/assignee", new { assigned_to = users["a"].UserId }, 200); await Busy();
         await Send("a", "POST", "/" + id + "/start", new { }, 200); await Busy();
         await Send("a", "POST", "/" + id + "/complete", new { report_note = "Checked the controller thoroughly" }, 200); await Busy();
         await Send("manager", "POST", "/" + id + "/return", new { note = "Improve report" }, 200); await Busy();
         await Send("manager", "POST", "/" + id + "/cancel", new { note = "Stop rework" }, 200);
-        await MaintenanceOrder(target);
+        await AssertMaintenanceHolder("iot_node", node, null);
+        await AssertMaintenanceHolder("cabinet", cabinet, cabinetOrder);
+        var next = await MaintenanceOrder(target);
+        await AssertMaintenanceHolder("iot_node", node, next);
         Assert.Single(await Db(db => db.Set<AssetMaintenance>().IgnoreQueryFilters().Where(m => m.WorkOrderId == id).ToListAsync()));
+    }
+
+    /// <summary>active_maintenance_work_order_id on maintenance-due, the asset list and the asset detail.</summary>
+    private async Task AssertMaintenanceHolder(string kind, string assetId, string? expected)
+    {
+        async Task<JsonElement> Read(string url)
+        {
+            var response = await clients["manager"].GetAsync(url);
+            var text = await response.Content.ReadAsStringAsync();
+            Assert.True(response.StatusCode == HttpStatusCode.OK, $"GET {url}: {(int)response.StatusCode} {text}");
+            return JsonDocument.Parse(text).RootElement.Clone();
+        }
+        static string? Holder(JsonElement item) => item.GetProperty("active_maintenance_work_order_id").GetString();
+        var due = await Read($"/api/v1/assets/maintenance-due?asset_kind={kind}&asset_id={assetId}&status=unknown,due,overdue,upcoming");
+        Assert.Equal(expected, Holder(Assert.Single(due.GetProperty("items").EnumerateArray())));
+        var path = kind == "cabinet" ? "/api/v1/assets/cabinets" : "/api/v1/assets/iot-nodes";
+        var key = kind == "cabinet" ? "cabinet_id" : "node_id";
+        var list = await Read($"{path}?commune_id={home}&page_size=200");
+        Assert.Equal(expected, Holder(list.GetProperty("items").EnumerateArray().Single(i => i.GetProperty(key).GetString() == assetId)));
+        var detail = await Read($"{path}/{assetId}");
+        Assert.Equal(expected, Holder(kind == "cabinet" ? detail.GetProperty("cabinet") : detail));
     }
 
     [Fact]

@@ -23,6 +23,8 @@ public sealed record IotNodeItem
     public DateTime? LastMaintainedAt { get; init; }
     public DateOnly? NextMaintenanceDue { get; init; }
     public LuxMap.Modules.Assets.Entities.MaintenanceStatus MaintenanceStatus { get; init; }
+    /// <summary>The unreleased maintenance order holding this node (done and returned included); null when none.</summary>
+    public string? ActiveMaintenanceWorkOrderId { get; init; }
     public DateOnly? WarrantyExpiry { get; init; }
     public WarrantyStatus WarrantyStatus { get; init; } = WarrantyStatus.Unknown;
 

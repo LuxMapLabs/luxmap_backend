@@ -32,6 +32,24 @@ public sealed class ActiveAssetMaintenanceLookup : IActiveAssetMaintenanceLookup
             throw new LuxMapException("ASSET_IN_USE", HttpStatusCode.Conflict,
                 "This node is an unreleased maintenance target. Verify or cancel its work order before deletion.");
     }
+
+    public async Task<IReadOnlyDictionary<MaintenanceTarget, string>> ActiveWorkOrdersAsync(LuxMapDbContext db,
+        IReadOnlyCollection<MaintenanceTarget> targets, CancellationToken ct)
+    {
+        if (targets.Count == 0) return new Dictionary<MaintenanceTarget, string>();
+        var rows = await Holding(db, targets).Select(t => new { t.AssetKind, AssetId = t.CabinetId ?? t.NodeId!, t.WorkOrderId }).ToListAsync(ct);
+        // At most one row per asset: ux_wo_asset_target_{cabinet,node}_active.
+        return rows.ToDictionary(r => new MaintenanceTarget(r.AssetKind, r.AssetId), r => r.WorkOrderId);
+    }
+
+    /// <summary>Unreleased targets (released only on verify/cancel), so done and returned orders still hold their assets.</summary>
+    internal static IQueryable<WorkOrderAssetTarget> Holding(LuxMapDbContext db, IReadOnlyCollection<MaintenanceTarget> targets)
+    {
+        var nodeIds = targets.Where(t => t.AssetKind == MaintenanceAssetKind.IotNode).Select(t => t.AssetId).ToArray();
+        var cabinetIds = targets.Where(t => t.AssetKind == MaintenanceAssetKind.Cabinet).Select(t => t.AssetId).ToArray();
+        return db.Set<WorkOrderAssetTarget>().AsNoTracking().Where(t => t.ReleasedAt == null &&
+            (cabinetIds.Contains(t.CabinetId!) || nodeIds.Contains(t.NodeId!)));
+    }
 }
 
 public sealed partial class WorkOrderService
@@ -65,10 +83,7 @@ public sealed partial class WorkOrderService
         var assets = await maintenance.LockWorkOrderTargetsAsync(targets, ct);
         var commune = assets[0].CommuneId;
         if (assets.Any(a => a.CommuneId != commune)) throw Error("CROSS_COMMUNE_REFERENCE", HttpStatusCode.Conflict);
-        var nodeIds = targets.Where(t => t.AssetKind == MaintenanceAssetKind.IotNode).Select(t => t.AssetId).ToArray();
-        var cabinetIds = targets.Where(t => t.AssetKind == MaintenanceAssetKind.Cabinet).Select(t => t.AssetId).ToArray();
-        var busy = await db.Set<WorkOrderAssetTarget>().AsNoTracking().FirstOrDefaultAsync(t => t.ReleasedAt == null &&
-            (cabinetIds.Contains(t.CabinetId!) || nodeIds.Contains(t.NodeId!)), ct);
+        var busy = await ActiveAssetMaintenanceLookup.Holding(db, targets).FirstOrDefaultAsync(ct);
         if (busy is not null) throw AssetConflict(busy);
         if (request.AssignedTo is not null) await RequireAssignee(request.AssignedTo, commune, ct);
         var now = UtcMicrosecondClock.UtcNow();

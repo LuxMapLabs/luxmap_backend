@@ -24,6 +24,10 @@ Supplying unchanged register values preserves update stamps.
 
 Cabinet and node reads add `last_maintained_at` (UTC timestamp or null), `next_maintenance_due` (date or null), and
 `maintenance_status` (`unknown | upcoming | due | overdue`). Cabinet reads also add `feeder_count`, derived from `feeder_ids`.
+Cabinet and node reads (list and detail) and due items also carry `active_maintenance_work_order_id` (string or null, AM-C11):
+the maintenance work order that still holds the asset — exactly the hold that makes a new maintenance order answer 409
+`ASSET_ALREADY_IN_MAINTENANCE`. It covers open, assigned, in progress, done-but-not-verified and returned orders, and becomes
+null on verify or cancel. It is an id only; opening the order still follows work-order visibility.
 Cabinet detail still nests its row under `cabinet`, and pole detail under `pole`. Node detail remains a direct row.
 Pole `install_date` describes the structure. `active_fixture.install_date` and the map's existing `install_date` still describe
 the fitting. `/iot/nodes` and map shapes do not gain these fields. Run B also includes cabinet/node register metadata
@@ -112,7 +116,7 @@ Filters/count/sort/page operate on cabinets and active nodes together in SQL. De
 deleted nodes are omitted from due assets, but their recorded visits remain readable through the retained identity.
 
 Due items: `{asset_kind, asset_id, cabinet_id, commune_id, data_source, location, install_date,
-maintenance_interval_months, last_maintained_at, next_maintenance_due, maintenance_status}`. Location is WGS84 `{lat,lng}` or null.
+maintenance_interval_months, last_maintained_at, next_maintenance_due, maintenance_status, active_maintenance_work_order_id}`. Location is WGS84 `{lat,lng}` or null.
 Both lists return `{page,page_size,total,items}`; defaults 1/50, page size capped at 200.
 
 ## Storage, rollback and consumer rollout

@@ -994,6 +994,8 @@ public sealed record CabinetListItem
     public DateTime? LastMaintainedAt { get; init; }
     public DateOnly? NextMaintenanceDue { get; init; }
     public Entities.MaintenanceStatus MaintenanceStatus { get; init; }
+    /// <summary>The unreleased maintenance order holding this cabinet (done and returned included); null when none.</summary>
+    public string? ActiveMaintenanceWorkOrderId { get; init; }
     public DateOnly? WarrantyExpiry { get; init; }
     public WarrantyStatus WarrantyStatus { get; init; } = WarrantyStatus.Unknown;
     public int FeederCount => FeederIds.Count;
