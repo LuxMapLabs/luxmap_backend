@@ -11,6 +11,8 @@ using LuxMap.Shared.Contracts.Enums;
 using LuxMap.Shared.Contracts.Errors;
 using LuxMap.Shared.Http;
 using Microsoft.EntityFrameworkCore;
+using Drawing = DocumentFormat.OpenXml.Drawing;
+using SheetDrawing = DocumentFormat.OpenXml.Drawing.Spreadsheet;
 
 namespace LuxMap.Modules.Assets.Export;
 
@@ -105,7 +107,9 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
             foreach (var layout in WorkbookSheets.All)
             {
                 var sheet = book.Workbook!.Sheets!.Elements<Sheet>().Single(s => s.Name?.Value == layout.Name);
-                var worksheet = ((WorksheetPart)book.GetPartById(sheet.Id!)).Worksheet!;
+                var part = (WorksheetPart)book.GetPartById(sheet.Id!);
+                RemoveBlankTextBoxes(part);
+                var worksheet = part.Worksheet!;
                 FillSheet(worksheet, ReviewedImportHeaders.Layout(layout), rows[layout.Kind], sharedStrings, dateStyle, ct);
             }
             if (excluded.Count > 0)
@@ -113,6 +117,31 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
             book.Workbook!.Save();
         }
         return stream.ToArray();
+    }
+
+    private static void RemoveBlankTextBoxes(WorksheetPart part)
+    {
+        if (part.DrawingsPart is not { WorksheetDrawing: { } drawing } drawingPart) return;
+        var overlays = drawing.Elements<SheetDrawing.TwoCellAnchor>().Where(anchor =>
+        {
+            var shape = anchor.GetFirstChild<SheetDrawing.Shape>();
+            return shape?.NonVisualShapeProperties?.NonVisualDrawingProperties?.Name?.Value
+                       ?.StartsWith("Text Box ", StringComparison.Ordinal) == true &&
+                   string.IsNullOrWhiteSpace(shape.TextBody?.InnerText) &&
+                   shape.ShapeProperties?.GetFirstChild<Drawing.SolidFill>()?.RgbColorModelHex?.Val?.Value == "FFFFFF";
+        }).ToArray();
+        if (overlays.Length == 0) return;
+
+        foreach (var overlay in overlays) overlay.Remove();
+        if (drawing.HasChildren)
+        {
+            drawing.Save();
+            return;
+        }
+
+        // Cell notes have their own legacy drawing and comments parts.
+        part.Worksheet!.GetFirstChild<DocumentFormat.OpenXml.Spreadsheet.Drawing>()?.Remove();
+        part.DeletePart(drawingPart);
     }
 
     private static void FillSheet(Worksheet worksheet, WorkbookSheets.Layout layout, List<Dictionary<string, object?>> data,
