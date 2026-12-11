@@ -135,6 +135,18 @@ D-3: phiếu sửa chữa mạch theo cùng luật "cột có `work_order_fault_
   bộ cũ. Giữ như vậy không? Thêm mã lỗi `LAMP_CODE_TAKEN` (kiểm thân thiện trước, index là chốt cuối) cho cả inventory.
 - **D-10 — Cột `manufacturer`** (text ≤128, nullable) trên `fixture`. Migration cộng thêm, `Down()` đối xứng.
 
+## Bổ sung sau phản hồi WP6 — Mỹ chốt 11/12/2026
+
+- **D-11 — Công bố `normal` khi verify:** mở rộng tập cột của RS-2 sang mọi cột khai `replaced`, `installed_new` hoặc
+  `repaired_in_place`, kể cả khi cột không có sự cố đèn trên phiếu. `other_open_fault` vẫn áp. **Giữ RS-3:** mốc quan sát là
+  `completed_at`, không phải lúc verify, nên sweep sau lúc sửa vẫn thắng. WP6 đề nghị dùng giờ verify; không nhận vì ghi đè
+  quan sát thật sau lúc sửa. Cột kẹt `dim` sau thay bóng (baseline của bộ cũ) là việc riêng, chưa đặc tả.
+- **D-12 — Chuyển tiếp cho app cũ:** cấu hình `WorkOrders:RequireFixtureChanges`, mặc định `false`. Tắt: thiếu
+  `fixture_changes` thì `complete` chạy như cũ (không `FIXTURE_CHANGES_REQUIRED`). Có gửi thì kiểm đầy đủ, kể cả
+  `FIXTURE_LABEL_REQUIRED`. Bật bằng biến môi trường khi app mới phát hành.
+- **D-13 — Đợt sau, không làm trong ticket này:** cờ "Cần đổi bảo hành" + nút "Đã xử lý", API bộ đèn đã gỡ,
+  `installed_by_work_order_id` trên bộ đèn (liên kết phiếu → bộ mới đã có qua `new_fixture_id`).
+
 ## Mã lỗi mới
 
 `FIXTURE_CHANGES_REQUIRED`, `FIXTURE_NOT_IN_SERVICE`, `FIXTURE_ALREADY_IN_SERVICE`, `FIXTURE_LABEL_REQUIRED`,

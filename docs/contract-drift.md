@@ -67,6 +67,9 @@ Chạy PostGIS/break-tests, xuất raw OpenAPI→generator→lint và kiểm cli
 | RFC-8 | `lamp_code` tuỳ chọn; trùng trong xã (kể cả bộ đã gỡ, giữ index hiện có) → 409 `LAMP_CODE_TAKEN`, áp cả inventory (D-9). |
 | RFC-9 | Bảng mới `work_order_fixture_change` (khoá `(work_order_id, pole_id)`, theo xã, FK Restrict, không cascade); cột `fixture.manufacturer` text ≤128 nullable (D-5, D-10). |
 | RFC-10 | `GET /work-orders/{id}` trả `fixture_changes[]` kèm `old_fixture_id`, `new_fixture_id`. Lỗi theo cột mang `details.pole_ids` qua HTTP lẫn sync. Cùng Phase 2: `/work-orders/{id}/poles` thêm `fixture_id`, `warranty_expiry`, `manufacturer`, `lamp_model`; inventory bộ đèn thêm `manufacturer`. |
+| RFC-11 | Verify công bố `normal` cho mọi cột khai `replaced` / `installed_new` / `repaired_in_place` (mở rộng RS-2), `other_open_fault` vẫn áp; **mốc vẫn `completed_at` theo RS-3**, không dùng giờ verify (D-11). |
+| RFC-12 | `WorkOrders:RequireFixtureChanges` (mặc định `false`): tắt thì thiếu `fixture_changes` chạy như cũ; có gửi thì kiểm đầy đủ. Bật khi app WP6 mới phát hành (D-12). |
+| RFC-13 | Đợt sau: cờ "Cần đổi bảo hành", API bộ đèn đã gỡ, `installed_by_work_order_id` (D-13). WP5 hiện "Không bảo hành" khi `warranty_expiry = install_date`. |
 
 Ghi chú hiện thực Phase 2 (11/12): `WarrantyWindow` giữ luật ngày hết hạn vẫn được bảo hành hết ngày đó;
 0 tháng lưu đúng ngày thay, nên `expiring` trong ngày thay và `expired` từ hôm sau (không đổi enum/định nghĩa).
