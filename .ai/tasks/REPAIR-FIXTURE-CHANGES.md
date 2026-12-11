@@ -1,8 +1,8 @@
 ---
 ticket: REPAIR-FIXTURE-CHANGES
 title: Phiếu sửa chữa khai bộ đèn đã sửa / thay / lắp mới, Quản lý verify thì mới ghi vào tài sản
-status: draft          # phase 1 — chờ Mỹ chốt D-1…D-10
-phase: 1
+status: ready          # Mỹ chốt D-1…D-10 theo đề xuất 11/12/2026; phase 2 chưa bắt đầu
+phase: 2
 owner: claude
 branch: docs/REPAIR-FIXTURE-CHANGES-spec
 contract_refs:
@@ -104,7 +104,12 @@ Khoá: work order → các cột theo thứ tự ordinal (như hiện có) → b
 - `not_fixed`: sự cố của cột **giữ mở** (D-2); không công bố trạng thái cột.
 - Sự cố của các cột còn lại đóng như hiện nay.
 
-## D-item chờ Mỹ chốt
+## D-item — Mỹ chốt theo đề xuất, 11/12/2026 (drift REPAIR-FIXTURE-CHANGES, SELF-SIGNED)
+
+D-7 chốt phương án **`warranty_expiry = replaced_on`**, không lưu `warranty_months`, không đổi `warranty_status`.
+Hai câu hỏi phụ không có đề xuất trong bản nháp, nên Claude chọn mặc định ít ràng buộc hơn. Mỹ có thể đổi:
+D-2: phiếu vẫn `verified` được dù không đóng được sự cố nào (Quản lý tự quyết trả về).
+D-3: phiếu sửa chữa mạch theo cùng luật "cột có `work_order_fault_ids`", không có luật riêng.
 
 - **D-1 — Thời điểm ghi tài sản:** lưu lúc `complete`, ghi bộ đèn lúc `verify`. *WP6 đồng ý.* Đề xuất: chốt.
 - **D-2 — Sự cố của cột `not_fixed` sau verify.** Luồng sự cố không có đường lùi. Đề xuất: giữ `in_progress`, release link như mọi
@@ -154,4 +159,4 @@ Khoá: work order → các cột theo thứ tự ordinal (như hiện có) → b
 
 ## Phase 1 dừng ở đâu
 
-Đặc tả xong thì dừng, chờ Mỹ chốt D-1…D-10, rồi gửi bản chốt cho WP6 trước khi code.
+Đã chốt. Phase 2 hiện thực theo bản này; lệch khỏi bản chốt thì dừng, ghi lại, hỏi.

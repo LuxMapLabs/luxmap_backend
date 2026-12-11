@@ -50,6 +50,24 @@ Chưa xác nhận hai consumer đã nhận thay đổi. **C giữ nguyên bốn 
 quyết định kind `maintenance`, log tại done, target/evidence/offline thuộc lượt B, không được coi là đã có trong API này.
 Chạy PostGIS/break-tests, xuất raw OpenAPI→generator→lint và kiểm client theo quy trình trước phát hành; trạng thái ở `tracking.html`.
 
+## REPAIR-FIXTURE-CHANGES — khai bộ đèn khi kết thúc phiếu sửa chữa (11/12/2026)
+
+**SELF-SIGNED — Mỹ chốt D-1…D-10 theo đề xuất ngày 11/12/2026**, theo yêu cầu WP6 cùng ngày. Đặc tả đầy đủ:
+`.ai/tasks/REPAIR-FIXTURE-CHANGES.md`. Chạm bề mặt API: nền tạm cho tới FW kế tiếp. Chưa hiện thực.
+
+| Mã | Quyết định |
+|---|---|
+| RFC-1 | `complete` / `/sync/push` phiếu `repair` nhận `fixture_changes[]` (`pole_id`, `action` = `repaired_in_place \| replaced \| installed_new \| not_fixed`, `replaced_on`, `manufacturer`, `lamp_model`, `lamp_code`, `lamp_watt`, `lamp_count`, `warranty_months`, `label_photo_missing_reason`, `note`). Phiếu khác gửi → 400. Server lưu `old_fixture_id`. Nộp lại thay toàn bộ. Bộ đèn chỉ ghi lúc **verify** (D-1). |
+| RFC-2 | `not_fixed` bắt buộc `note`. Sau verify, sự cố của cột đó **giữ `in_progress`**, link được release; ghép lại vào phiếu mới được. Không đổi luồng `fault_status`. Phiếu vẫn `verified` được dù không đóng sự cố nào (D-2). |
+| RFC-3 | Bắt buộc khai mọi cột có `work_order_fault_ids` (kể cả phiếu sửa mạch); thiếu → 409 `FIXTURE_CHANGES_REQUIRED` (D-3). |
+| RFC-4 | Kiểm ở cả complete lẫn verify: `replaced` cần bộ đang lắp (`FIXTURE_NOT_IN_SERVICE`), `installed_new` cần cột trống (`FIXTURE_ALREADY_IN_SERVICE`), `repaired_in_place` không bắt (ghi `fixture_missing` khi cột chưa có bộ, D-4). Verify: bộ đang lắp khác `old_fixture_id` → 409 `FIXTURE_STATE_CHANGED`, không tự gỡ. |
+| RFC-5 | `replaced_on` (date) do kỹ sư khai, giữ qua nộp lại; là ngày gỡ, ngày lắp và mốc bảo hành. Không sau hôm nay (giờ địa phương), không trước `assigned_at` (D-6). |
+| RFC-6 | `warranty_months` (0..120): `warranty_expiry = replaced_on + tháng`; **0 → `warranty_expiry = replaced_on`** (hết bảo hành ngay), null → `warranty_expiry` null. Không lưu `warranty_months`, không thêm giá trị `warranty_status` (D-7). |
+| RFC-7 | Evidence `kind` thêm `fixture_label` (chỉ phiếu `repair`, bắt buộc `pole_id` thuộc phiếu). Bắt buộc với `replaced` / `installed_new` trừ khi có `label_photo_missing_reason` → 409 `FIXTURE_LABEL_REQUIRED` (D-8). |
+| RFC-8 | `lamp_code` tuỳ chọn; trùng trong xã (kể cả bộ đã gỡ, giữ index hiện có) → 409 `LAMP_CODE_TAKEN`, áp cả inventory (D-9). |
+| RFC-9 | Bảng mới `work_order_fixture_change` (khoá `(work_order_id, pole_id)`, theo xã, FK Restrict, không cascade); cột `fixture.manufacturer` text ≤128 nullable (D-5, D-10). |
+| RFC-10 | `GET /work-orders/{id}` trả `fixture_changes[]` kèm `old_fixture_id`, `new_fixture_id`. Lỗi theo cột mang `details.pole_ids` qua HTTP lẫn sync. Sau: `/work-orders/{id}/poles` thêm `fixture_id`, `warranty_expiry`, `manufacturer`, `lamp_model`; inventory bộ đèn thêm `manufacturer`. |
+
 ## DASHBOARD-REPORT-PDF — gửi báo cáo dashboard qua email (05/12/2026)
 
 - **Quyết định WP5 và BE (05/12/2026).** `POST /api/v1/statistics/report-email` dùng capability
