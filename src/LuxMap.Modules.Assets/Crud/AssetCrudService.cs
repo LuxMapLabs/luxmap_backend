@@ -488,6 +488,9 @@ public sealed class AssetCrudService(
     public async Task<string> CreateFixtureAsync(CreateFixtureRequest request, CancellationToken ct)
     {
         var pole = await RequireAsync<Pole>(candidate => candidate.PoleId == request.PoleId, "pole", ct);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        await dbContext.Database.ExecuteSqlAsync($"SELECT 1 FROM pole WHERE pole_id = {pole.PoleId} FOR UPDATE", ct);
+        await dbContext.Entry(pole).ReloadAsync(ct);
 
         // ONE fitting in service per pole (ONE-FIXTURE, drift OF-1). A row that arrives already retired is
         // history, holds no slot and may coexist with any number of others. The
@@ -503,8 +506,12 @@ public sealed class AssetCrudService(
             RequireRemovedAfterInstall(request.RemovedDate.Value, request.InstallDate!.Value);
         }
 
+        await FixtureInput.RequireLampCodeAsync(dbContext, pole.CommuneId, request.LampCode, pole.PoleId, null, ct);
         var fixture = new Fixture
         {
+            Manufacturer = FixtureInput.Text(request.Manufacturer, 128, "manufacturer"),
+            LampModel = FixtureInput.Text(request.LampModel, 128, "lamp_model"),
+            LampCode = FixtureInput.Text(request.LampCode, 64, "lamp_code"),
             PoleId = pole.PoleId,
 
             // From the pole, never from the body — the same rule as LuxReading. A body-supplied value
@@ -532,6 +539,11 @@ public sealed class AssetCrudService(
         {
             await dbContext.SaveChangesAsync(ct);
         }
+        catch (DbUpdateException failure) when (FixtureInput.IsLampCodeCollision(failure))
+        {
+            dbContext.ChangeTracker.Clear();
+            throw FixtureInput.LampCodeTaken([pole.PoleId]);
+        }
         catch (DbUpdateException failure) when (IsActiveFixtureCollision(failure))
         {
             // Two requests passed the check above at the same time; the index settled it.
@@ -539,6 +551,7 @@ public sealed class AssetCrudService(
             throw ActiveFixtureConflict(pole.PoleId);
         }
 
+        await transaction.CommitAsync(ct);
         return fixture.FixtureId;
     }
 
@@ -1163,6 +1176,8 @@ public sealed class AssetCrudService(
         var (noteSent, note) = PoleNoteInput.Read(request.Note);
 
         var fixture = await RequireAsync<Fixture>(candidate => candidate.FixtureId == fixtureId, "fixture", ct);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        await FixtureInput.LockAsync(dbContext, fixture, ct);
 
         if (fixture.RemovedDate is { } removed)
         {
@@ -1173,6 +1188,11 @@ public sealed class AssetCrudService(
                 new Dictionary<string, object?> { ["removed_date"] = removed.ToString("yyyy-MM-dd") });
         }
 
+        if (request.LampCodeSpecified)
+            await FixtureInput.RequireLampCodeAsync(dbContext, fixture.CommuneId, request.LampCode, fixture.PoleId, fixtureId, ct);
+        if (request.ManufacturerSpecified) fixture.Manufacturer = FixtureInput.Text(request.Manufacturer, 128, "manufacturer");
+        if (request.LampModelSpecified) fixture.LampModel = FixtureInput.Text(request.LampModel, 128, "lamp_model");
+        if (request.LampCodeSpecified) fixture.LampCode = FixtureInput.Text(request.LampCode, 64, "lamp_code");
         fixture.FixtureType = request.FixtureType!.Value;
         fixture.PowerSource = request.PowerSource!.Value;
         fixture.LampWatt = request.LampWatt!.Value;
@@ -1186,7 +1206,13 @@ public sealed class AssetCrudService(
         }
 
         Touch(fixture);
-        await dbContext.SaveChangesAsync(ct);
+        try { await dbContext.SaveChangesAsync(ct); }
+        catch (DbUpdateException failure) when (FixtureInput.IsLampCodeCollision(failure))
+        {
+            dbContext.ChangeTracker.Clear();
+            throw FixtureInput.LampCodeTaken([fixture.PoleId]);
+        }
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>Retires a lamp. The row stays: the pole's equipment history is the point of the table.</summary>
@@ -1198,6 +1224,8 @@ public sealed class AssetCrudService(
     public async Task RetireFixtureAsync(string fixtureId, DateOnly removedDate, CancellationToken ct)
     {
         var fixture = await RequireAsync<Fixture>(candidate => candidate.FixtureId == fixtureId, "fixture", ct);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        await FixtureInput.LockAsync(dbContext, fixture, ct);
 
         if (fixture.RemovedDate is { } already)
         {
@@ -1213,6 +1241,7 @@ public sealed class AssetCrudService(
         fixture.RemovedDate = removedDate;
         Touch(fixture);
         await dbContext.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     // ── BE-13 topology ────────────────────────────────────────────────────────────────────────
@@ -1424,6 +1453,7 @@ public sealed class AssetCrudService(
                     FixtureId = lamp.FixtureId,
                     LampCode = lamp.LampCode,
                     LampModel = lamp.LampModel,
+                    Manufacturer = lamp.Manufacturer,
                     FixtureType = lamp.FixtureType,
                     PowerSource = lamp.PowerSource,
                     LampWatt = lamp.LampWatt,

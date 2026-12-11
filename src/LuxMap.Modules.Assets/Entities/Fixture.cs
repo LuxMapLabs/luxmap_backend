@@ -32,6 +32,7 @@ public class Fixture : ICommuneScoped, IUpdateStamped
 
     public string? LampCode { get; set; }
     public string? LampModel { get; set; }
+    public string? Manufacturer { get; set; }
 
     public required string PoleId { get; set; }
 

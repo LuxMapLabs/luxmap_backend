@@ -54,6 +54,7 @@ public record WorkOrderItem
 
 public sealed record WorkOrderDetail : WorkOrderItem
 {
+    public WorkOrderFixtureChangeItem[] FixtureChanges { get; init; } = [];
     /// <summary>SELF-SIGNED BE-15, pending FW: ordered survey targets.</summary>
     public string[] SegmentIds { get; init; } = [];
     public string[] MaintenanceIds { get; init; } = [];

@@ -24,7 +24,8 @@ namespace LuxMap.Modules.WorkOrders;
 
 public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAccessor actor,
     IAuditTrail audit, FaultTransitions transitions, ISurveyFindingLookup surveys, PoleRelocation relocation,
-    IRepairStatusPublication repairStatus, ILampStatePublication lampStates, WorkOrderFaultEligibility faultEligibility, AssetMaintenanceService maintenance)
+    IRepairStatusPublication repairStatus, ILampStatePublication lampStates, WorkOrderFaultEligibility faultEligibility, AssetMaintenanceService maintenance,
+    WorkOrderAgendaOptions agendaOptions, FixtureChangePolicy fixturePolicy)
 {
     private string ActorId => actor.UserId ?? throw new LuxMapException("UNAUTHENTICATED", HttpStatusCode.Unauthorized, "Authentication required.");
 
@@ -149,6 +150,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             LampStatePoleIds = targets.Select(x => x.PoleId).ToArray(),
             GpsOptionalPoleIds = targets.Where(x => !x.WasUnlocated).Select(x => x.PoleId).ToArray(),
             Attachments = await WorkOrderAttachmentService.ItemsAsync(db, id, ct),
+            FixtureChanges = await FixtureReportsAsync(id, ct),
             PriorityScore = members.Select(x => x.Fault.PriorityScore).DefaultIfEmpty().Max(),
             Note = wo.Note, ReviewNote = wo.ReviewNote, ReportNote = wo.ReportNote,
             MaterialsNote = wo.MaterialsNote, MaterialsUsed = wo.MaterialsUsed,
@@ -619,7 +621,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
 
     public async Task<WorkOrderDetail> Act(string id, string action, string? note,
         JsonElement outcomes, CancellationToken ct, string? materialsUsed = null, DateTime? performedAt = null,
-        JsonElement poleLocations = default)
+        JsonElement poleLocations = default, JsonElement fixtureChanges = default)
     {
         note = note?.Trim();
         if ((action == "complete" && (note?.Length ?? 0) < 10)
@@ -637,11 +639,13 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             if (action is "start" or "complete" && wo.AssignedTo != ActorId)
                 throw Error("WORK_ORDER_NOT_FOUND", HttpStatusCode.NotFound);
         }
-        else if (wo.TaskKind == TaskKind.Repair && action is "complete" or "cancel")
+        else if (wo.TaskKind == TaskKind.Repair && action is "complete" or "cancel" or "verify")
             await LockRepairOrderAsync(wo, ct);
-        else if (action is "start" or "cancel" || (action == "verify" && wo.TaskKind == TaskKind.Repair))
+        else if (action is "start" or "cancel")
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM work_order WHERE work_order_id = {id} FOR UPDATE", ct);
         RequireAction(wo, action);
+        if (fixtureChanges.ValueKind != JsonValueKind.Undefined && (wo.TaskKind != TaskKind.Repair || action != "complete"))
+            throw OptionalJson.Invalid("fixture_changes");
         if (action == "verify" && wo.TaskKind == TaskKind.Survey)
         {
             var undecided = await db.Set<WorkOrderPolePhoto>().NotWithdrawn().AsNoTracking()
@@ -666,6 +670,10 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         // PG-12 / RS-5: pole changes and verification commit together, or neither happens.
         var repairVerify = wo.TaskKind == TaskKind.Repair && action == "verify";
         var gpsVerify = wo.TaskKind == TaskKind.PoleGpsUpdate && action == "verify";
+        var fixtureReports = wo.TaskKind == TaskKind.Repair && action is "complete" or "verify"
+            ? await PrepareFixtureChangesAsync(wo, fixtureChanges, repairVerify, ct) : [];
+        if (repairVerify) await ApplyFixtureChangesAsync(fixtureReports, ct);
+        var notFixed = fixtureReports.Where(r => r.Action == FixtureChangeAction.NotFixed).Select(r => r.PoleId).ToHashSet(StringComparer.Ordinal);
         if (gpsVerify) await MovePolesAsync(wo, targets, ct);
         if (action == "complete")
         {
@@ -707,7 +715,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
                 var from = fault.FaultStatus;
                 if (action == "start" && from == FaultStatus.Confirmed)
                     transitions.Apply(fault, FaultStatus.InProgress, now, ActorId);
-                else if (action == "verify" && from == FaultStatus.InProgress)
+                else if (action == "verify" && from == FaultStatus.InProgress && (fault.PoleId is null || !notFixed.Contains(fault.PoleId)))
                 {
                     transitions.Apply(fault, FaultStatus.Resolved, now, wo.AssignedTo!, wo.CompletedAt);
                     transitions.Apply(fault, FaultStatus.Verified, now, ActorId);
@@ -718,9 +726,13 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             if (repairVerify)
             {
                 var verified = changes.Where(x => x.To == FaultStatus.Verified).Select(x => x.FaultId).ToArray();
+                // RFC-11 (D-11): every pole declared fixed also returns to normal, lamp fault or not. The observation
+                // stays dated completed_at (RS-3), and other_open_fault still applies inside the publisher.
                 var candidates = faults.Where(x => verified.Contains(x.FaultId) && x.PoleId is not null
                     && (x.OverrideFaultType ?? x.FaultType) is FaultType.LampOut or FaultType.LampDim)
-                    .Select(x => x.PoleId!).Distinct(StringComparer.Ordinal).ToArray();
+                    .Select(x => x.PoleId!)
+                    .Concat(fixtureReports.Where(r => r.Action != FixtureChangeAction.NotFixed).Select(r => r.PoleId))
+                    .Distinct(StringComparer.Ordinal).ToArray();
                 // Legacy/cross-commune fault references must not grant write access to their poles.
                 var poles = await db.Set<Pole>().Where(x => candidates.Contains(x.PoleId)).Select(x => x.PoleId).ToListAsync(ct);
                 poles.Sort(StringComparer.Ordinal);
@@ -776,8 +788,9 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         else if (wo.TaskKind == TaskKind.PoleGpsUpdate && action == "complete")
             Record(wo, auditAction, before,
                 new { work_order = after, pole_locations = Reported(targets), pole_lamp_reports = LampOnly(targets) }, now, note);
-        else if (repairVerify)
-            Record(wo, auditAction, before, new { work_order = after, pole_status = statusOutcomes }, now, note);
+        else if (wo.TaskKind == TaskKind.Repair && action is "complete" or "verify")
+            Record(wo, auditAction, before, new { work_order = after, pole_status = statusOutcomes,
+                fixture_changes = fixtureReports.Select(FixtureReport).ToArray(), closed_feeder_repairs = closedRepairs }, now, note);
         else if (lampOutcomes.Count > 0)
             Record(wo, auditAction, before, new { work_order = after, pole_status = lampOutcomes }, now, note);
         else if (closedRepairs.Length > 0)
@@ -968,6 +981,27 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             if (db.Database.CurrentTransaction is { } open) await open.RollbackAsync(ct);
             db.ChangeTracker.Clear();
             throw Error("ASSET_ALREADY_IN_MAINTENANCE", HttpStatusCode.Conflict);
+        }
+        catch (DbUpdateException error) when (FixtureInput.IsLampCodeCollision(error))
+        {
+            var candidates = db.ChangeTracker.Entries<Fixture>().Where(e => e.State == EntityState.Added)
+                .Select(e => new { e.Entity.PoleId, e.Entity.CommuneId, e.Entity.LampCode }).ToArray();
+            if (db.Database.CurrentTransaction is { } open) await open.RollbackAsync(ct);
+            db.ChangeTracker.Clear();
+            var codes = candidates.Select(c => c.LampCode).OfType<string>().ToArray();
+            var taken = await db.Set<Fixture>().AsNoTracking().Where(f => codes.Contains(f.LampCode!))
+                .Select(f => new { f.CommuneId, f.LampCode }).ToArrayAsync(ct);
+            throw FixtureInput.LampCodeTaken(candidates.Where(c => taken.Any(t => t.CommuneId == c.CommuneId
+                && t.LampCode == c.LampCode)).Select(c => c.PoleId).Distinct().ToArray());
+        }
+        catch (DbUpdateException error) when (error.InnerException is PostgresException
+            { SqlState: "23505", ConstraintName: "ux_fixture_pole_slot_active" })
+        {
+            var affected = db.ChangeTracker.Entries<Fixture>().Where(e => e.State == EntityState.Added)
+                .Select(e => e.Entity.PoleId).Distinct().ToArray();
+            if (db.Database.CurrentTransaction is { } open) await open.RollbackAsync(ct);
+            db.ChangeTracker.Clear();
+            throw Error(ErrorCodes.FixtureStateChanged, HttpStatusCode.Conflict, ("pole_ids", affected));
         }
         catch (DbUpdateConcurrencyException)
         {

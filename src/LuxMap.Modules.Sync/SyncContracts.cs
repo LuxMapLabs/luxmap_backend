@@ -99,7 +99,8 @@ public sealed record SyncApplied(Guid ClientOpId, string OpType, string Id, bool
 /// <c>NOTE_CHANGED</c>, <c>WORK_ORDER_NOT_FOUND</c>.</param>
 /// <param name="ServerState">The thing as it stands now — work order detail or pole row — or <c>null</c> when the
 /// caller may no longer see it.</param>
-public sealed record SyncConflict(Guid ClientOpId, string OpType, string Reason, string Message, object? ServerState);
+public sealed record SyncConflict(Guid ClientOpId, string OpType, string Reason, string Message, object? ServerState,
+    IReadOnlyDictionary<string, object?>? Details = null);
 
 /// <summary>The operation itself is wrong (validation, permission, an earlier failure on the same thing): a person must look at it.</summary>
 public sealed record SyncRejected(Guid ClientOpId, string? OpType, SyncError Error);

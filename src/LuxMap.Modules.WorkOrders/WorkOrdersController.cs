@@ -225,7 +225,7 @@ public sealed class WorkOrdersController(WorkOrderService service, WorkOrderPole
     [ProducesResponseType(typeof(ApiErrorResponse), 409)]
     public Task<WorkOrderDetail> Complete(string id, CompleteWorkOrderRequest request, CancellationToken ct)
         => service.Act(id, "complete", request.ReportNote, request.FaultOutcomes, ct, request.MaterialsUsed, request.PerformedAt,
-            request.PoleLocations);
+            request.PoleLocations, request.FixtureChanges);
 
     [HttpPost("{id}/verify")]
     [Authorize(Policy = LuxMapPolicies.ManageWorkOrders)]

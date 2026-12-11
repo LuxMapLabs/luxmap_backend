@@ -280,6 +280,8 @@ public sealed class FixtureConfiguration : IEntityTypeConfiguration<Fixture>
         builder.Property(fixture => fixture.LampWatt).IsRequired();
         builder.Property(fixture => fixture.LampCode).HasMaxLength(64);
         builder.Property(fixture => fixture.LampModel).HasMaxLength(128);
+        builder.Property(fixture => fixture.Manufacturer).HasColumnType("text");
+        builder.ToTable(t => t.HasCheckConstraint("ck_fixture_manufacturer_length", "char_length(manufacturer) <= 128"));
         builder.HasIndex(fixture => fixture.CommuneId);
         builder.HasIndex(fixture => new { fixture.CommuneId, fixture.LampCode })
             .IsUnique().HasFilter("lamp_code IS NOT NULL");

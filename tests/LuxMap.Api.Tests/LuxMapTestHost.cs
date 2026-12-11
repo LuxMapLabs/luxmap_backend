@@ -27,7 +27,9 @@ public abstract class LuxMapTestHost : WebApplicationFactory<Program>
         TestDatabase.EnsureReady();
         // BE-26: a background job scans EVERY commune of the shared run database with the real clock — it would write notices for
         // other classes' work orders and break their teardown (Restrict). Forced off here, not only in UseTestCorsOrigin.
-        builder.ConfigureHostConfiguration(config => config.AddInMemoryCollection([new("Jobs:Enabled", "false")]));
+        builder.ConfigureHostConfiguration(config => config.AddInMemoryCollection([new("Jobs:Enabled", "false"),
+            // Tests exercise the post-rollout rule; the legacy path overrides it per test (RFC-12).
+            new("WorkOrders:RequireFixtureChanges", "true")]));
         // Every test logs in from the same (absent) client address, so the login limit would refuse most of the run. Set here
         // because a value set in this hook wins over UseSetting; LoginRateLimitTests lowers it through the property.
         builder.ConfigureHostConfiguration(config => config.AddInMemoryCollection(

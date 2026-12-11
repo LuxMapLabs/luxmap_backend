@@ -195,8 +195,11 @@ public sealed class CreatePoleRequest
 /// <summary>
 /// A lamp installation. <c>commune_id</c> is absent by design — it is copied from the pole.
 /// </summary>
-public sealed record CreateFixtureRequest
+public sealed class CreateFixtureRequest
 {
+    [MaxLength(128)] public string? Manufacturer { get; init; }
+    [MaxLength(128)] public string? LampModel { get; init; }
+    [MaxLength(64)] public string? LampCode { get; init; }
     [Range(0.000001, 10_000_000)]
     public double? RatedLifetimeHours { get; init; }
     [Required]
@@ -242,6 +245,15 @@ public sealed record CreateFixtureRequest
 /// </summary>
 public sealed class UpdateFixtureRequest
 {
+    // Added to PUT after clients shipped (REPAIR-FIXTURE-CHANGES): omitted keeps, null clears, as AM-C2 —
+    // an older form that never sends these must not wipe them.
+    private string? manufacturer, lampModel, lampCode;
+    [MaxLength(128)] public string? Manufacturer { get => manufacturer; set { manufacturer = value; ManufacturerSpecified = true; } }
+    [MaxLength(128)] public string? LampModel { get => lampModel; set { lampModel = value; LampModelSpecified = true; } }
+    [MaxLength(64)] public string? LampCode { get => lampCode; set { lampCode = value; LampCodeSpecified = true; } }
+    [System.Text.Json.Serialization.JsonIgnore] public bool ManufacturerSpecified { get; private set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool LampModelSpecified { get; private set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool LampCodeSpecified { get; private set; }
     private double? ratedLifetimeHours;
     [Range(0.000001, 10_000_000)]
     public double? RatedLifetimeHours
@@ -578,6 +590,7 @@ public sealed record TopologyPole
 /// </remarks>
 public sealed record ActiveFixture
 {
+    public string? Manufacturer { get; init; }
     public string? LampCode { get; init; }
     public string? LampModel { get; init; }
     public double? RatedLifetimeHours { get; init; }

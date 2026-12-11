@@ -73,6 +73,7 @@ public sealed class AssignWorkOrderRequest
 
 public sealed class CompleteWorkOrderRequest
 {
+    public JsonElement FixtureChanges { get; init; }
     [Required] public string ReportNote { get; init; } = null!;
     public string? MaterialsUsed { get; init; }
     public JsonElement FaultOutcomes { get; init; }

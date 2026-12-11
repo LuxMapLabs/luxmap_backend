@@ -18,7 +18,7 @@ public partial class WorkOrderTests
         var id = await Create("repair", faultIds, users["a"].UserId);
         await Send("a", "POST", $"/{id}/start", new { }, 200);
         Assert.Equal(201, (await Upload("a", id, "after")).Status);
-        await Send("a", "POST", $"/{id}/complete", new { report_note = "Replaced and checked the lamp" }, 200);
+        await Send("a", "POST", $"/{id}/complete", new { report_note = "Replaced and checked the lamp", fixture_changes = await RepairedReports(id) }, 200);
         return id;
     }
 

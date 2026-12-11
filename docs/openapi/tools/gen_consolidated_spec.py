@@ -109,6 +109,8 @@ d["components"]["schemas"]["SyncConflict"]["properties"]["server_state"] = {
     "description": "Thực thể như hiện tại: WorkOrderDetail (work_order_*) hoặc dòng cột kiểm kê (pole_note); null khi người gọi không còn thấy nó.",
 }
 d["components"]["schemas"]["SyncError"]["properties"]["details"]["additionalProperties"] = {}
+# REPAIR-FIXTURE-CHANGES RFC-10: a conflict keeps the error's details (pole_ids) — same untyped-object lint fix.
+d["components"]["schemas"]["SyncConflict"]["properties"]["details"]["additionalProperties"] = {}
 
 # ── tags ───────────────────────────────────────────────────────────────────────
 TAGS = OrderedDict([

@@ -193,6 +193,7 @@ public sealed class RepairEvidenceConfiguration : IEntityTypeConfiguration<Repai
             table.HasCheckConstraint("ck_repair_evidence_one_parent", "(work_order_id IS NULL) <> (fault_id IS NULL)");
             table.HasCheckConstraint("ck_repair_evidence_fault_observation", "fault_id IS NULL OR kind = 'observation'");
             table.HasCheckConstraint("ck_repair_evidence_fault_no_pole", "fault_id IS NULL OR pole_id IS NULL");
+            table.HasCheckConstraint("ck_repair_evidence_label_pole", "kind <> 'fixture_label' OR pole_id IS NOT NULL");
         });
         builder.HasKey(x => x.EvidenceId);
         builder.Property(x => x.EvidenceId).HasPrefixedId(PrefixedIds.RepairEvidence);

@@ -82,7 +82,7 @@ public sealed partial class WorkOrderEvidenceService(LuxMapDbContext db, ICurren
 
     public static EvidenceKind[] AllowedKinds(TaskKind kind) => kind switch
     {
-        TaskKind.Repair => [EvidenceKind.Before, EvidenceKind.After],
+        TaskKind.Repair => [EvidenceKind.Before, EvidenceKind.After, EvidenceKind.FixtureLabel],
         // Every other order fixes nothing, so its photos are what was seen: no before or after (EV-3).
         TaskKind.Inspection or TaskKind.Survey or TaskKind.PoleGpsUpdate or TaskKind.Maintenance => [EvidenceKind.Observation],
         _ => [],
@@ -115,6 +115,8 @@ public sealed partial class WorkOrderEvidenceService(LuxMapDbContext db, ICurren
             if (!AllowedKinds(order.TaskKind).Contains(upload.Kind))
                 throw Error("EVIDENCE_KIND_NOT_ALLOWED", HttpStatusCode.BadRequest,
                     ("kind", WireEnum.Name(upload.Kind)), ("task_kind", WireEnum.Name(order.TaskKind)));
+            if (upload.Kind == EvidenceKind.FixtureLabel && string.IsNullOrWhiteSpace(poleId))
+                throw OptionalJson.Invalid("pole_id");
             if (order.WoStatus != WorkOrderStatus.InProgress)
                 throw Error("WORK_ORDER_NOT_IN_PROGRESS", HttpStatusCode.Conflict, ("wo_status", WireEnum.Name(order.WoStatus)));
         }

@@ -608,6 +608,19 @@ start/complete/verify/return/cancel. Bề mặt mới là **nền tạm tới FW
 [hướng dẫn phân quyền](authorization-guide.md). POST nay bắt buộc `task_kind`; PATCH chỉ
 sửa title/ngày, giao người dùng PUT `/assignee`. Không có evidence trong BE-23.
 
+REPAIR-FIXTURE-CHANGES (RFC-1…10, SELF-SIGNED 11/12/2026): `complete` của repair và sync
+`work_order_complete` nhận `fixture_changes[]`. Mọi cột có `work_order_fault_ids` phải được khai;
+`replaced`/`installed_new` cần ngày thay, watt, số bóng và ảnh `fixture_label` gắn cột hoặc lý do thiếu ảnh.
+`not_fixed` cần ghi chú, sự cố giữ `in_progress` sau verify nhưng giải phóng link cho phiếu tiếp theo.
+Complete chỉ lưu báo cáo; verify mới gỡ/lắp bộ đèn, cùng transaction với phiếu, sự cố, trạng thái và audit.
+GET chi tiết trả báo cáo với ID bộ cũ/mới và `fixture_missing`; `/poles` trả metadata bộ đang dùng.
+Inventory POST/PUT fixture nhận `manufacturer`, `lamp_model`, `lamp_code` nullable; PUT thiếu trường thì giữ, gửi null thì xoá.
+Mã đèn là duy nhất trong xã, kể cả bộ đã gỡ (`LAMP_CODE_TAKEN`). Sync conflicts trả thêm `details.pole_ids`.
+Migration `AddWorkOrderFixtureChanges` chỉ cộng thêm; Down từ chối nếu còn báo cáo, manufacturer hoặc ảnh tem nhãn.
+Xem [quyết định RFC](contract-drift.md#repair-fixture-changes--khai-bộ-đèn-khi-kết-thúc-phiếu-sửa-chữa-11122026)
+và `.ai/tasks/REPAIR-FIXTURE-CHANGES.md` cho đủ trường, giới hạn và mã lỗi.
+
+
 Seed mock thêm ba WO từ `mocks/mock-work-orders.json` và `mocks/mock-work-order-kinds.csv`,
 tra xã bằng `seed_key=study_site`, user theo username. Script từ chối khi có audit work_order;
 không xoá audit để nạp lại. Seed thay toàn bộ tài sản/fault/WO trên DB đích khi guard cho qua.
