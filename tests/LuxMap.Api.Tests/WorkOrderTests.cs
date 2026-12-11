@@ -1051,14 +1051,20 @@ public partial class WorkOrderTests(AssetImportFixture factory, ITestOutputHelpe
     // ---- BE-24: photos of a work order ------------------------------------------------------------
 
     /// <summary>A repair cannot be completed without an after photo (BE-24); tests about other rules plant one.</summary>
-    private Task PlantAfterPhoto(string workOrderId)
+    private Task PlantAfterPhoto(string workOrderId, string?[]? shown = null)
         => Db(async db =>
         {
             using var system = db.EnterUnscopedSystemWriteBackdoor();
             var order = await db.Set<WorkOrder>().IgnoreQueryFilters().SingleAsync(x => x.WorkOrderId == workOrderId);
-            db.Add(new RepairEvidence { WorkOrderId = workOrderId, CommuneId = order.CommuneId, Kind = EvidenceKind.After,
-                CapturedAt = DateTime.UtcNow, Lat = 16, Lng = 108, ObjectKey = "original/planted.jpg", ThumbnailKey = "thumb/planted.jpg",
-                ByteCount = 1, ThumbnailBytes = 1, UploadedBy = order.AssignedTo ?? users["a"].UserId });
+            // One `after` photo per pole of the order's faults (RFC-14); an order without a pole fault gets one order-level photo.
+            var poles = shown ?? await (from link in db.Set<WorkOrderFault>().IgnoreQueryFilters()
+                                     join fault in db.Set<Fault>().IgnoreQueryFilters() on link.FaultId equals fault.FaultId
+                                     where link.WorkOrderId == workOrderId && fault.PoleId != null
+                                     select fault.PoleId).Distinct().ToArrayAsync();
+            foreach (var pole in poles.Length > 0 ? poles : new string?[] { null })
+                db.Add(new RepairEvidence { WorkOrderId = workOrderId, CommuneId = order.CommuneId, PoleId = pole, Kind = EvidenceKind.After,
+                    CapturedAt = DateTime.UtcNow, Lat = 16, Lng = 108, ObjectKey = "original/planted.jpg", ThumbnailKey = "thumb/planted.jpg",
+                    ByteCount = 1, ThumbnailBytes = 1, UploadedBy = order.AssignedTo ?? users["a"].UserId });
             await db.SaveChangesAsync(); return 0;
         });
 
