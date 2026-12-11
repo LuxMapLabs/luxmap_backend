@@ -23,9 +23,11 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
         Assert.Contains($"assets-{DateTime.UtcNow:yyyy-MM-dd}.xlsx", response.Content.Headers.ContentDisposition!.FileNameStar);
         return await response.Content.ReadAsByteArrayAsync();
     }
-    private static Worksheet Sheet(SpreadsheetDocument book, string name)
-        => ((WorksheetPart)book.WorkbookPart!.GetPartById(book.WorkbookPart.Workbook!.Sheets!.Elements<Sheet>()
-            .Single(s => s.Name == name).Id!)).Worksheet!;
+    private static WorksheetPart SheetPart(SpreadsheetDocument book, string name)
+        => (WorksheetPart)book.WorkbookPart!.GetPartById(book.WorkbookPart.Workbook!.Sheets!.Elements<Sheet>()
+            .Single(s => s.Name == name).Id!);
+
+    private static Worksheet Sheet(SpreadsheetDocument book, string name) => SheetPart(book, name).Worksheet!;
     private static string Value(SpreadsheetDocument book, Cell cell) =>
         cell.DataType?.Value == CellValues.SharedString
             ? book.WorkbookPart!.SharedStringTablePart!.SharedStringTable!.Elements<SharedStringItem>()
@@ -104,8 +106,20 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
         Assert.Equal(template.WorkbookPart!.Workbook!.DefinedNames?.OuterXml, book.WorkbookPart!.Workbook!.DefinedNames?.OuterXml);
         foreach (var layout in WorkbookSheets.All)
         {
-            var sheet = Sheet(book, layout.Name);
-            var original = Sheet(template, layout.Name);
+            var exportedPart = SheetPart(book, layout.Name);
+            var templatePart = SheetPart(template, layout.Name);
+            var sheet = exportedPart.Worksheet!;
+            var original = templatePart.Worksheet!;
+            Assert.NotNull(templatePart.DrawingsPart);
+            Assert.Null(exportedPart.DrawingsPart);
+            Assert.Null(sheet.GetFirstChild<Drawing>());
+            Assert.NotNull(templatePart.WorksheetCommentsPart);
+            Assert.Equal(templatePart.WorksheetCommentsPart!.Comments!.OuterXml,
+                exportedPart.WorksheetCommentsPart!.Comments!.OuterXml);
+            Assert.Equal(original.GetFirstChild<LegacyDrawing>()!.OuterXml, sheet.GetFirstChild<LegacyDrawing>()!.OuterXml);
+            using var originalNotes = new StreamReader(Assert.Single(templatePart.VmlDrawingParts).GetStream());
+            using var exportedNotes = new StreamReader(Assert.Single(exportedPart.VmlDrawingParts).GetStream());
+            Assert.Equal(await originalNotes.ReadToEndAsync(), await exportedNotes.ReadToEndAsync());
             Assert.Equal(Headers(template, original), Headers(book, sheet));
             Assert.Equal(original.GetFirstChild<SheetViews>()!.OuterXml, sheet.GetFirstChild<SheetViews>()!.OuterXml);
             Assert.Equal(original.GetFirstChild<Columns>()!.OuterXml, sheet.GetFirstChild<Columns>()!.OuterXml);

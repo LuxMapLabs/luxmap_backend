@@ -17,7 +17,7 @@ Workbook này dùng cho Tuyến đường, Tủ điện, Mạch điện, Cột �
 
 Gọi `GET /api/v1/assets/export/workbook?commune_id=COM-070` với Bearer token có quyền `ReadNetwork` và phạm vi của xã. API giữ tên tệp trả về `assets-YYYY-MM-DD.xlsx`. Chọn một xã khi cần nhập lại. API vẫn hỗ trợ lọc nhiều xã bằng cách lặp `commune_id`, còn preview xử lý từng xã một.
 
-File xuất dùng mẫu tiếng Việt có **Mã đèn thực tế** và **Model đèn**. Dữ liệu được điền từ dòng 2 của năm sheet tài sản. Tiêu đề, thứ tự cột, chiều rộng, dropdown, vùng đặt tên và các sheet **Cách điền**, **Danh mục** đến từ mẫu. Mã như `0007` được ghi dạng văn bản. Các ngày và số được ghi đúng kiểu Excel. Có thể thêm sheet **Không xuất** để liệt kê tài sản bị loại, ví dụ bộ đèn chưa có mã đèn thực tế.
+File xuất dùng mẫu tiếng Việt có **Mã đèn thực tế** và **Model đèn**. Dữ liệu được điền từ dòng 2 của năm sheet tài sản. Tiêu đề, thứ tự cột, chiều rộng, dropdown, vùng đặt tên và các sheet **Cách điền**, **Danh mục** đến từ mẫu. File xuất bỏ các hộp văn bản trống màu trắng che bảng trên năm sheet tài sản và giữ ghi chú ô. Mã như `0007` được ghi dạng văn bản. Các ngày và số được ghi đúng kiểu Excel. Có thể thêm sheet **Không xuất** để liệt kê tài sản bị loại, ví dụ bộ đèn chưa có mã đèn thực tế.
 
 Đưa file đã xuất vào `POST /api/v1/assets/import/workbook/preview` và chọn cùng xã, cùng nguồn dữ liệu với các tài sản trong file. Dòng hợp lệ giữ nguyên sẽ báo `UNCHANGED`. Các trường chưa có cột trong mẫu, chẳng hạn hạn bảo hành tủ, không xuất hiện trong file này và được giữ nguyên khi cập nhật tài sản hiện có. Preview vẫn áp dụng các quy tắc dữ liệu hiện hành, gồm kiểm tra ranh xã. Với dữ liệu nhiều nguồn, hãy kiểm tra kết quả xem trước trước khi xác nhận vì mỗi lần import chỉ chọn một nguồn.
 
