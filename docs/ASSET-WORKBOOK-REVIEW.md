@@ -91,6 +91,12 @@ Ví dụ một tủ đã có trong hệ thống và tên trong Excel thay đổi
 - Trong `errors[]`, hiển thị `sheet`, `row`, `asset_code`, `field` và `message` khi có. Dòng `1` là tiêu đề. Dòng `0` là lỗi toàn tệp. Mã `code` tùy chọn, hiện có `DUPLICATE_CODE` và `MISSING_PARENT`. Một dòng có thể có nhiều lỗi.
 - Gợi ý nhãn cho FE theo thứ tự là `NEW` → **Mới**, `NEW_CHILD` → **Tài sản con mới**, `UNCHANGED` → **Giữ nguyên**, `MODIFIED` → **Có thay đổi**, `RELATION_CHANGED` → **Đổi liên kết**, `INVALID` → **Có lỗi**.
 
+### Kiểm tra hình tuyến theo ranh xã/phường
+
+Nếu Excel có `geom_wkt` cho một tuyến, toàn bộ đường `LineString` phải nằm trong ranh xã/phường được chọn. Đoạn nằm ngay trên biên được chấp nhận. Tuyến có hai đầu bên trong nhưng đi ra ngoài ở giữa vẫn báo lỗi. Ô hình tuyến để trống tiếp tục được hỗ trợ.
+
+Nếu tuyến ở ngoài ranh hoặc xã chưa có ranh, preview trả `status: "invalid"` và lỗi tại sheet **Tuyến đường**, trường `geom_wkt`. FE hiển thị lỗi theo dòng. Commit kiểm lại hình tuyến của các dòng được lưu theo ranh hiện tại. Nếu ranh thay đổi và tuyến không còn hợp lệ, API trả `400 VALIDATION_FAILED` với `details.field: "geom_wkt"` và phiên chưa ghi tài sản nào.
+
 ## 3. Xử lý xung đột
 
 Lưu lựa chọn theo từng `conflict_id`. Chỉ hiển thị các hành động có trong `available_actions` của xung đột đó. Có thể hiển thị `recommended_action` là gợi ý và vẫn đợi người dùng chọn. Nút **Xác nhận nhập** bật khi phiên hợp lệ và mọi xung đột đang áp dụng đã có lựa chọn.
@@ -99,6 +105,7 @@ Lưu lựa chọn theo từng `conflict_id`. Chỉ hiển thị các hành độ
 | --- | --- |
 | `ATTRIBUTE_CONFLICT` | Hiện giá trị cũ và mới. `KEEP_EXISTING` giữ hiện trạng. `USE_IMPORTED` áp dụng các giá trị từ tệp cho dòng đó. |
 | `RELATION_CONFLICT` | Hiện mã tài sản liên kết cũ và mới, ví dụ cột đổi từ mạch A sang mạch B. Dùng `KEEP_EXISTING` hoặc `USE_IMPORTED` theo cùng quy tắc. |
+| `NEW_SEGMENT_CONFIRMATION` | Hiện tuyến mới và các cột, đèn liên quan từ `related_assets`. `MERGE_BRANCH` tạo tuyến. `SKIP_BRANCH` bỏ qua tuyến, các cột tham chiếu tuyến trong file và các đèn gắn trên những cột đó. Tủ và mạch vẫn được xét theo quyết định riêng. |
 | `NEW_CABINET_CONFIRMATION`, `NEW_CIRCUIT_CONFIRMATION`, `NEW_POLE_CONFIRMATION` | Hiện mã tài sản đầu nhánh và các tài sản con từ `related_assets`. `MERGE_BRANCH` thêm nhánh. `SKIP_BRANCH` bỏ phần phụ thuộc. |
 | `LAMP_OCCUPANCY_CONFLICT` | Hiện bộ đèn đang lắp và bộ đèn trong Excel. `KEEP_EXISTING` giữ bộ đang lắp. `REPLACE_LAMP` lưu ngày tháo cho bộ cũ và thêm bộ mới, giữ lịch sử bộ cũ. `ASSIGN_CODE_TO_EXISTING` gán mã và model nếu có cho bộ đang lắp chưa có mã, giữ thông tin lắp đặt của bộ đó. Danh sách hành động phụ thuộc tình huống thực tế. |
 
@@ -123,7 +130,7 @@ Content-Type: application/json
 }
 ```
 
-Payload chỉ gồm ID phiên và lựa chọn. Dùng cùng `import_session_id` khi thử lại sau mất mạng hoặc hết thời gian chờ HTTP. Khi phiên đã lưu thành công, API trả cùng biên nhận. Khóa nút **Xác nhận nhập** trong lúc gửi để tránh bấm lặp.
+Payload chỉ gồm ID phiên và lựa chọn. Để bỏ tuyến mới, gửi quyết định `{"conflict_id": "segment-2", "action": "SKIP_BRANCH"}` với ID thật từ preview trong `decisions`. Có thể xác nhận trực tiếp bằng phiên hiện tại. Dùng cùng `import_session_id` khi thử lại sau mất mạng hoặc hết thời gian chờ HTTP. Khi phiên đã lưu thành công, API trả cùng biên nhận. Khóa nút **Xác nhận nhập** trong lúc gửi để tránh bấm lặp.
 
 ```json
 {
@@ -152,7 +159,7 @@ Payload chỉ gồm ID phiên và lựa chọn. Dùng cùng `import_session_id` 
 | `400 VALIDATION_FAILED` | Hiện `error.message`. Với quyết định thiếu hoặc không hợp lệ, trở về lựa chọn. Với lỗi workbook, hướng dẫn sửa trường mà API báo. |
 | `401` hoặc `403` | Dùng luồng xử lý đăng nhập/quyền truy cập chung của web. |
 | `404 IMPORT_SESSION_NOT_FOUND` | Phiên không còn khả dụng cho người dùng đang đăng nhập. Chạy xem trước lại. |
-| `409 IMPORT_PREVIEW_STALE` | Phiên chưa commit đã hết hạn một giờ, hoặc dữ liệu liên quan đã đổi. Xóa quyết định cũ và cho xem trước lại tệp hiện tại. |
+| `409 IMPORT_PREVIEW_STALE` | Phiên chưa commit đã hết hạn một giờ, được tạo trước khi cập nhật quy tắc import, hoặc dữ liệu liên quan đã đổi. Xóa quyết định cũ và cho xem trước lại tệp hiện tại. |
 | `413` hoặc `415` | Hiển thị thông báo dung lượng hoặc định dạng tệp tương ứng. |
 | Lỗi mạng khi commit | Giữ lựa chọn và ID phiên để thử lại. |
 
@@ -170,9 +177,9 @@ Backend xác nhận và ghi các dòng đã chọn trong một giao dịch. Khi 
 
 ## Kiểm tra trước khi bàn giao FE
 
-- Nhập workbook hợp lệ có mã đèn dạng văn bản `0007`. Xem trước rồi xác nhận với `decisions: []`.
+- Nhập workbook hợp lệ có mã đèn dạng văn bản `0007`. Nếu có tuyến mới, chọn `MERGE_BRANCH` rồi xác nhận.
 - Đổi tên một tủ đã có. Xem hai giá trị, thử giữ hiện trạng và thử nhập tên mới ở hai phiên riêng.
-- Bỏ qua một nhánh mạch mới có cột và bộ đèn phụ thuộc. Kiểm tra các tài sản độc lập vẫn được nhập.
+- Bỏ qua một tuyến mới có cột và bộ đèn phụ thuộc. Thử thêm trường hợp tuyến cắt qua ngoài ranh dù hai đầu đều trong xã. Kiểm tra các tài sản độc lập vẫn được nhập.
 - Thay bộ đèn trên cột đã có đèn. Kiểm tra biên nhận có mã bộ đèn đã tháo và mã bộ đèn mới.
 - Thử mã tài sản trùng hoặc thiếu tài sản cha. Kiểm tra chỉ dẫn đúng sheet và dòng, nút xác nhận bị khóa.
 - Xem trước rồi thay đổi một tài sản liên quan trước khi commit. Kiểm tra FE xử lý `409` và cho xem trước lại.
