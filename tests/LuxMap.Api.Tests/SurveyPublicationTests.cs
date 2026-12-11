@@ -718,7 +718,7 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         new WorkOrderFaultEligibility(db, new CitizenFaultLookup(db)),
         new LuxMap.Modules.Assets.Maintenance.AssetMaintenanceService(db, new LuxMap.Modules.IOT.MaintenanceNodeLookup(),
             new Actor(user), new Scope([a, b]), new AuditTrail(db, new Correlation()), TimeProvider.System,
-            new LuxMap.Modules.Assets.Warranty.WarrantyOptions()), new WorkOrderAgendaOptions());
+            new LuxMap.Modules.Assets.Warranty.WarrantyOptions()), new WorkOrderAgendaOptions(), new FixtureChangePolicy(true));
 
     private async Task VerifyOrder()
     {

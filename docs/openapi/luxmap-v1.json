@@ -21636,6 +21636,10 @@
         ],
         "type": "object",
         "properties": {
+          "manufacturer": {
+            "type": "string",
+            "nullable": true
+          },
           "lamp_code": {
             "type": "string",
             "nullable": true
@@ -24142,6 +24146,7 @@
         ],
         "type": "object",
         "properties": {
+          "fixture_changes": { },
           "report_note": {
             "minLength": 10,
             "type": "string",
@@ -24367,6 +24372,21 @@
         ],
         "type": "object",
         "properties": {
+          "manufacturer": {
+            "maxLength": 128,
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_model": {
+            "maxLength": 128,
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_code": {
+            "maxLength": 64,
+            "type": "string",
+            "nullable": true
+          },
           "rated_lifetime_hours": {
             "maximum": 10000000,
             "minimum": 1E-06,
@@ -25313,7 +25333,8 @@
         "enum": [
           "before",
           "after",
-          "observation"
+          "observation",
+          "fixture_label"
         ],
         "type": "string"
       },
@@ -25711,6 +25732,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "FixtureChangeAction": {
+        "enum": [
+          "repaired_in_place",
+          "replaced",
+          "installed_new",
+          "not_fixed"
+        ],
+        "type": "string"
       },
       "FixtureStatus": {
         "enum": [
@@ -31936,6 +31966,13 @@
           },
           "server_state": {
             "nullable": true
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {
+              "nullable": true
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -32415,6 +32452,21 @@
         ],
         "type": "object",
         "properties": {
+          "manufacturer": {
+            "maxLength": 128,
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_model": {
+            "maxLength": 128,
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_code": {
+            "maxLength": 64,
+            "type": "string",
+            "nullable": true
+          },
           "rated_lifetime_hours": {
             "maximum": 10000000,
             "minimum": 1E-06,
@@ -33407,6 +33459,12 @@
             "format": "date-time",
             "nullable": true
           },
+          "fixture_changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkOrderFixtureChangeItem"
+            }
+          },
           "segment_ids": {
             "type": "array",
             "items": {
@@ -33550,6 +33608,70 @@
             "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
             "format": "date-time",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkOrderFixtureChangeItem": {
+        "type": "object",
+        "properties": {
+          "pole_id": {
+            "type": "string"
+          },
+          "action": {
+            "$ref": "#/components/schemas/FixtureChangeAction"
+          },
+          "replaced_on": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "manufacturer": {
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_model": {
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_watt": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "lamp_count": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "warranty_months": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "label_photo_missing_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "old_fixture_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "new_fixture_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "fixture_missing": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -33811,6 +33933,24 @@
           "lamp_count": {
             "type": "integer",
             "format": "int32",
+            "nullable": true
+          },
+          "fixture_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "warranty_expiry": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "manufacturer": {
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_model": {
+            "type": "string",
             "nullable": true
           },
           "fixture_count": {

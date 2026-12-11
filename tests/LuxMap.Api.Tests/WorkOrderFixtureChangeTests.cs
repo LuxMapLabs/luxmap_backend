@@ -11,6 +11,8 @@ using LuxMap.Persistence;
 using LuxMap.Persistence.Audit;
 using LuxMap.Shared.Contracts.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
 namespace LuxMap.Api.Tests;
@@ -562,5 +564,63 @@ public partial class WorkOrderTests
             fixture.InstallDate = FixtureToday.AddDays(1); await db.SaveChangesAsync(); return 0; });
         FixturePoleError(await CompleteFixtures(id, [FixtureReportBody(pole, "replaced")], 400, "VALIDATION_FAILED"), pole);
         Assert.Null((await FixturesAt(pole)).Single().RemovedDate);
+    }
+
+    [Fact]
+    public async Task Fixture_declared_poles_return_to_normal_at_verify_dated_at_completion()
+    {
+        // RFC-11: a declared pole with no lamp fault on the order also returns to normal; an undeclared one does not.
+        var faulted = await PlantPole(.2, lamp: true, status: FixtureStatus.Out);
+        var road = await PlantPole(.3, lamp: true, status: FixtureStatus.Dim);
+        var untouched = await PlantPole(.4, status: FixtureStatus.Dim);
+        var id = await FixtureRepair(faulted);
+        var completed = await CompleteFixtures(id, [FixtureReportBody(faulted, "repaired_in_place"), FixtureReportBody(road, "repaired_in_place")]);
+        var completedAt = completed.GetProperty("completed_at").GetDateTime();
+        await Send("manager", "POST", $"/{id}/verify", new { }, 200);
+        foreach (var pole in new[] { faulted, road })
+        {
+            var current = await RepairPoleStatus(pole);
+            Assert.Equal(FixtureStatus.Normal, current.FixtureStatus);
+            Assert.Equal(completedAt, current.LastSeenAt); // RS-3 kept: dated at completion, not at verify.
+        }
+        Assert.Equal(FixtureStatus.Dim, (await RepairPoleStatus(untouched)).FixtureStatus);
+    }
+
+    [Fact]
+    public async Task Fixture_reports_stay_optional_for_the_old_app_until_required_by_configuration()
+    {
+        // RFC-12: with WorkOrders:RequireFixtureChanges off, an order with no report runs as before at complete and verify.
+        await using var legacy = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.Replace(ServiceDescriptor.Singleton(new FixtureChangePolicy(false)))));
+        async Task<HttpClient> Client(string who)
+        {
+            var client = legacy.CreateClient();
+            var token = await (await client.PostLoginAsync(users[who].Username, factory.AccountPassword)).ReadTokensAsync();
+            client.DefaultRequestHeaders.Authorization = new("Bearer", token.AccessToken);
+            return client;
+        }
+        using var engineer = await Client("a"); using var manager = await Client("manager");
+        var pole = await PlantPole(.2, lamp: true, status: FixtureStatus.Out);
+        var id = await FixtureRepair(pole);
+        var complete = await engineer.PostAsJsonAsync($"{Route}/{id}/complete", new { report_note = "Fixed with the old app build" });
+        Assert.Equal(HttpStatusCode.OK, complete.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await manager.PostAsJsonAsync($"{Route}/{id}/verify", new { })).StatusCode);
+        Assert.Equal(0, await Db(db => db.Set<WorkOrderFixtureChange>().IgnoreQueryFilters().CountAsync(x => x.WorkOrderId == id)));
+        Assert.Equal(FixtureStatus.Normal, (await RepairPoleStatus(pole)).FixtureStatus);
+        Assert.Single(await FixturesAt(pole));
+
+        // A report that IS sent is checked in full even while the setting is off.
+        var other = await PlantPole(.3, lamp: true); var second = await PlantPole(.4);
+        var next = await FixtureRepair(other, second);
+        var partial = await engineer.PostAsJsonAsync($"{Route}/{next}/complete", new { report_note = "Sent from the new app build",
+            fixture_changes = new[] { FixtureReportBody(other, "repaired_in_place") } });
+        Assert.Equal(HttpStatusCode.Conflict, partial.StatusCode);
+        var body = await partial.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("FIXTURE_CHANGES_REQUIRED", body.GetProperty("error").GetProperty("code").GetString());
+        FixturePoleError(body, second);
+        var unlabeled = await engineer.PostAsJsonAsync($"{Route}/{next}/complete", new { report_note = "Sent from the new app build",
+            fixture_changes = new object[] { FixtureReportBody(other, "repaired_in_place"), FixtureReportBody(second, "installed_new", reason: false) } });
+        Assert.Equal(HttpStatusCode.Conflict, unlabeled.StatusCode);
+        Assert.Equal("FIXTURE_LABEL_REQUIRED", (await unlabeled.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetProperty("code").GetString());
     }
 }

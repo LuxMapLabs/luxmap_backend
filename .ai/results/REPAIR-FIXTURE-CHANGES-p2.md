@@ -98,3 +98,14 @@ Time Elapsed 00:00:08.21
 ⚠️ PostGIS integration tests, break-tests and migration apply/rollback/reapply not run: no Docker/Postgres in this sandbox, as specified.
 ⚠️ OpenAPI export/generator/lint intentionally deferred to the user; generated JSON and docs/api-contract-v1.1.md were not edited.
 - No commit, as requested. tracking.html and development instructions updated.
+
+## Owner verification (Claude, 11/12/2026)
+- Fixed a Codex test that assumed the order listed one pole (a second pole shares the planted road).
+- Inventory PUT: omitted `manufacturer` / `lamp_model` / `lamp_code` are now **kept**, null clears (AM-C2); Codex's "omitted clears"
+  would have wiped lamp codes on every edit from the current web form.
+- Added RFC-11 (declared poles publish `normal`, still dated `completed_at`) and RFC-12 (`WorkOrders:RequireFixtureChanges`,
+  default off; test host sets it on) with tests `Fixture_declared_poles_return_to_normal_at_verify_dated_at_completion` and
+  `Fixture_reports_stay_optional_for_the_old_app_until_required_by_configuration`.
+- Break-tests, each red then restored: RFC-11 union, RFC-12 early return, FIXTURE_STATE_CHANGED, not_fixed exclusion, PUT keep.
+- Migration up / down to `AddReviewedAssetImport` / reapply on a throwaway PostGIS container: clean. Down refusal with data not exercised.
+- OpenAPI regenerated; lint needed the same untyped-object fix for `SyncConflict.details` as `SyncError.details`.

@@ -33,6 +33,12 @@ public sealed record WorkOrderFixtureChangeItem(string PoleId, FixtureChangeActi
     string? Manufacturer, string? LampModel, string? LampCode, int? LampWatt, int? LampCount, int? WarrantyMonths,
     string? LabelPhotoMissingReason, string? Note, string? OldFixtureId, string? NewFixtureId, bool FixtureMissing);
 
+/// <summary>RFC-12: <c>WorkOrders:RequireFixtureChanges</c>, off by default until the WP6 app that sends reports ships.</summary>
+public sealed record FixtureChangePolicy(bool Required)
+{
+    public const string Key = "WorkOrders:RequireFixtureChanges";
+}
+
 public sealed partial class WorkOrderService
 {
     private static bool NewFitting(FixtureChangeAction action)
@@ -58,6 +64,10 @@ public sealed partial class WorkOrderService
         bool verify, CancellationToken ct)
     {
         var stored = await db.Set<WorkOrderFixtureChange>().Where(x => x.WorkOrderId == wo.WorkOrderId).ToListAsync(ct);
+        // RFC-12 (D-12): until the new app ships, an order nobody reported on completes and verifies exactly as before.
+        // A report that is sent (or was stored) is checked in full, FIXTURE_CHANGES_REQUIRED included.
+        if (!fixturePolicy.Required && (verify ? stored.Count == 0 : body.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null))
+            return verify ? stored : [];
         List<WorkOrderFixtureChange> reports;
         if (verify) reports = stored;
         else

@@ -41,10 +41,11 @@
 <div class="wrap">
   <div class="card" id="repair-fixture-changes-p2">
     <strong>REPAIR-FIXTURE-CHANGES Phase 2 · 11/12/2026</strong>
-    <p><span class="tag t-next">Đã hiện thực, chờ PostGIS/phá thử</span> HTTP và sync dùng chung kiểm tra;
-    verify nguyên tử, một audit; cột chưa sửa giữ sự cố mở. Metadata bộ đèn được đọc/ghi đầy đủ.
-    Build xanh; kiểm thứ tự câu lệnh EF không DB xanh. Không commit, không sửa Contract/OpenAPI theo yêu cầu.
-    Còn lại: chạy integration/phá thử trên Docker, apply/rollback/reapply migration, sinh và lint OpenAPI.</p>
+    <p><span class="tag t-next">Đã hiện thực + kiểm · chưa push</span> HTTP và sync dùng chung kiểm tra; verify nguyên tử, một audit;
+    cột <code>not_fixed</code> giữ sự cố mở. Thêm RFC-11 (cột khai đã sửa về <code>normal</code>, mốc <code>completed_at</code>)
+    và RFC-12 (<code>WorkOrders:RequireFixtureChanges</code>, mặc định tắt cho app cũ). PUT bộ đèn: thiếu trường thì giữ.
+    PostGIS: test vùng xanh, 5 phá thử đỏ rồi khôi phục; migration up / down / reapply trên container riêng. OpenAPI sinh lại, lint xanh.
+    Còn: báo WP5 / WP6; bật <code>RequireFixtureChanges</code> khi app WP6 mới phát hành.</p>
   </div>
 
   <div class="card" id="iot-feeder-history-timeout">
@@ -1688,9 +1689,9 @@
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
         <td>11/12/2026</td>
-        <td><code>REPAIR-FIXTURE-CHANGES</code> Phase 1 đã chốt D-1…D-10; Phase 2 đã viết <code>fixture_changes[]</code> cho HTTP/sync, ảnh <code>fixture_label</code>, ghi bộ đèn lúc verify, metadata inventory và /poles. Build xanh; kiểm thứ tự EF retirement → insert → report xanh bằng harness không DB. <strong>Chờ PostGIS, phá thử và tái sinh OpenAPI</strong> (sandbox không Docker/Postgres).</td>
+        <td><code>REPAIR-FIXTURE-CHANGES</code> Phase 1 đã chốt D-1…D-10; Phase 2 đã viết <code>fixture_changes[]</code> cho HTTP/sync, ảnh <code>fixture_label</code>, ghi bộ đèn lúc verify, metadata inventory và /poles. Build xanh; kiểm thứ tự EF retirement → insert → report xanh bằng harness không DB. Thêm RFC-11 / RFC-12, PUT bộ đèn giữ trường bị bỏ. PostGIS, phá thử, migration up/down và OpenAPI đã kiểm.</td>
         <td><code>WorkOrderFixtureChanges.cs</code>, <code>FixtureInput.cs</code>, migration <code>AddWorkOrderFixtureChanges</code>, test + <code>.ai/results/REPAIR-FIXTURE-CHANGES-p2.md</code></td>
-        <td>Chưa commit theo yêu cầu. Dự kiến: <code>feat(work-orders): apply reported fixture changes at repair verification</code></td>
+        <td><code>feat(work-orders): declare fixture changes when completing a repair</code>, <code>feat(work-orders): publish declared repairs and keep fixture reports optional for the old app</code></td>
       </tr>
       <tr>
         <td>10/12/2026</td>

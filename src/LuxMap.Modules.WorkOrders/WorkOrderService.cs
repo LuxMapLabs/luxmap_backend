@@ -25,7 +25,7 @@ namespace LuxMap.Modules.WorkOrders;
 public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAccessor actor,
     IAuditTrail audit, FaultTransitions transitions, ISurveyFindingLookup surveys, PoleRelocation relocation,
     IRepairStatusPublication repairStatus, ILampStatePublication lampStates, WorkOrderFaultEligibility faultEligibility, AssetMaintenanceService maintenance,
-    WorkOrderAgendaOptions agendaOptions)
+    WorkOrderAgendaOptions agendaOptions, FixtureChangePolicy fixturePolicy)
 {
     private string ActorId => actor.UserId ?? throw new LuxMapException("UNAUTHENTICATED", HttpStatusCode.Unauthorized, "Authentication required.");
 
@@ -726,9 +726,13 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             if (repairVerify)
             {
                 var verified = changes.Where(x => x.To == FaultStatus.Verified).Select(x => x.FaultId).ToArray();
+                // RFC-11 (D-11): every pole declared fixed also returns to normal, lamp fault or not. The observation
+                // stays dated completed_at (RS-3), and other_open_fault still applies inside the publisher.
                 var candidates = faults.Where(x => verified.Contains(x.FaultId) && x.PoleId is not null
                     && (x.OverrideFaultType ?? x.FaultType) is FaultType.LampOut or FaultType.LampDim)
-                    .Select(x => x.PoleId!).Distinct(StringComparer.Ordinal).ToArray();
+                    .Select(x => x.PoleId!)
+                    .Concat(fixtureReports.Where(r => r.Action != FixtureChangeAction.NotFixed).Select(r => r.PoleId))
+                    .Distinct(StringComparer.Ordinal).ToArray();
                 // Legacy/cross-commune fault references must not grant write access to their poles.
                 var poles = await db.Set<Pole>().Where(x => candidates.Contains(x.PoleId)).Select(x => x.PoleId).ToListAsync(ct);
                 poles.Sort(StringComparer.Ordinal);
