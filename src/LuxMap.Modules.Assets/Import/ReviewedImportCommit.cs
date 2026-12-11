@@ -42,12 +42,10 @@ public sealed partial class AssetImportService
             foreach (var row in plan.Candidates)
             {
                 choices.TryGetValue(ConflictId(row), out var action);
-                var parentSkipped = row.Parents.Any(skipped.Contains);
-                if (action is "SKIP_BRANCH" or "KEEP_EXISTING" || parentSkipped)
-                {
-                    if (row.Existing is null || parentSkipped) skipped.Add(new(row.Kind, row.Code));
+                if (action == "SKIP_BRANCH") skipped.Add(new(row.Kind, row.Code));
+                if (action is "SKIP_BRANCH" or "KEEP_EXISTING" ||
+                    (row.Kind == ImportKind.Fixtures && row.Parents.Any(skipped.Contains)))
                     results.Add(ResultItem(row, "SKIPPED"));
-                }
                 else if (row.Existing is not null && action is null)
                     results.Add(ResultItem(row, "UNCHANGED"));
                 else
@@ -66,6 +64,12 @@ public sealed partial class AssetImportService
                 var readers = group.Select(x =>
                 {
                     var cells = new Dictionary<string, string?>(x.Row.Cells);
+                    foreach (var parent in x.Row.Parents.Where(skipped.Contains))
+                    {
+                        cells.Remove(ParentColumn(parent.Kind));
+                        if (parent.Kind == ImportKind.Cabinets) cells.Remove("cabinet_source");
+                        if (parent.Kind == ImportKind.Feeders) cells.Remove("feeder_source");
+                    }
                     if (x.Row.Existing is { } existing)
                         foreach (var field in existing.Fields)
                             if (!field.Key.EndsWith("_external_ref", StringComparison.Ordinal) &&

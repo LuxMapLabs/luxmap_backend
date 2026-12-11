@@ -105,13 +105,21 @@ Lưu lựa chọn theo từng `conflict_id`. Chỉ hiển thị các hành độ
 | --- | --- |
 | `ATTRIBUTE_CONFLICT` | Hiện giá trị cũ và mới. `KEEP_EXISTING` giữ hiện trạng. `USE_IMPORTED` áp dụng các giá trị từ tệp cho dòng đó. |
 | `RELATION_CONFLICT` | Hiện mã tài sản liên kết cũ và mới, ví dụ cột đổi từ mạch A sang mạch B. Dùng `KEEP_EXISTING` hoặc `USE_IMPORTED` theo cùng quy tắc. |
-| `NEW_SEGMENT_CONFIRMATION` | Hiện tuyến mới và các cột, đèn liên quan từ `related_assets`. `MERGE_BRANCH` tạo tuyến. `SKIP_BRANCH` bỏ qua tuyến, các cột tham chiếu tuyến trong file và các đèn gắn trên những cột đó. Tủ và mạch vẫn được xét theo quyết định riêng. |
-| `NEW_CABINET_CONFIRMATION`, `NEW_CIRCUIT_CONFIRMATION`, `NEW_POLE_CONFIRMATION` | Hiện mã tài sản đầu nhánh và các tài sản con từ `related_assets`. `MERGE_BRANCH` thêm nhánh. `SKIP_BRANCH` bỏ phần phụ thuộc. |
+| `NEW_SEGMENT_CONFIRMATION`, `NEW_CABINET_CONFIRMATION`, `NEW_CIRCUIT_CONFIRMATION`, `NEW_POLE_CONFIRMATION` | Mỗi tuyến, tủ, mạch và cột mới có một lựa chọn riêng. `MERGE_BRANCH` thêm đúng dòng đó. `SKIP_BRANCH` bỏ dòng đó. Dùng `related_assets` để hiển thị các liên kết có thể bị ảnh hưởng. |
 | `LAMP_OCCUPANCY_CONFLICT` | Hiện bộ đèn đang lắp và bộ đèn trong Excel. `KEEP_EXISTING` giữ bộ đang lắp. `REPLACE_LAMP` lưu ngày tháo cho bộ cũ và thêm bộ mới, giữ lịch sử bộ cũ. `ASSIGN_CODE_TO_EXISTING` gán mã và model nếu có cho bộ đang lắp chưa có mã, giữ thông tin lắp đặt của bộ đó. Danh sách hành động phụ thuộc tình huống thực tế. |
 
-`dependencies` chứa ID của các xung đột ở nhánh cha. Nếu bất kỳ nhánh cha nào được chọn `SKIP_BRANCH`, bỏ qua xung đột phụ thuộc khi xác định điều kiện bật nút lưu và khi tạo `decisions`.
+`dependencies` là mảng rỗng đối với tuyến, tủ, mạch và cột. FE giữ và yêu cầu một quyết định cho từng xung đột của bốn loại này, kể cả khi tài sản được tham chiếu đã bị bỏ qua. Nếu dòng đèn cần quyết định và tham chiếu một cột mới, `dependencies` chứa ID xác nhận của cột đó. Chọn bỏ cột thì FE có thể ẩn và bỏ quyết định của đèn khỏi request.
 
-Ví dụ `fixture-5` có `dependencies: ["feeder-3"]`. Khi chọn `SKIP_BRANCH` cho `feeder-3`, chỉ gửi quyết định của `feeder-3` và các xung đột độc lập đang áp dụng. Nếu đổi sang `MERGE_BRANCH`, hiện lại `fixture-5` và yêu cầu một lựa chọn hợp lệ cho dòng này.
+| Bỏ qua | Dòng khác được chọn thêm |
+| --- | --- |
+| Tuyến | Cột vẫn được tạo với `segment_id: null`. Giữ mạch nếu mạch có sẵn hoặc được chọn thêm. |
+| Tủ | Mạch vẫn được tạo với `cabinet_id: null`. |
+| Mạch | Cột vẫn được tạo với `feeder_id: null`. Giữ tuyến nếu tuyến có sẵn hoặc được chọn thêm. |
+| Cột mới | Các dòng đèn tham chiếu cột đó được ghi `SKIPPED` trong biên nhận. |
+
+Với tài sản đã tồn tại, nếu file đề xuất chuyển sang cha mới nhưng người dùng bỏ qua cha đó, BE giữ liên kết hiện tại. Với dòng mới, FE có thể dùng `incoming_data`, các lựa chọn theo mã tài sản hoặc danh sách tài sản sau khi tải lại để cảnh báo liên kết còn thiếu. Mã cha có điền nhưng không tìm thấy ở cả file lẫn hệ thống vẫn báo `MISSING_PARENT`.
+
+Bóng đèn cần một cột. Đèn hợp lệ được nhập nếu cột được thêm hoặc đã có trong hệ thống. Khi trên cột đã có bộ đèn đang lắp, FE xử lý `LAMP_OCCUPANCY_CONFLICT` như trên.
 
 ## 4. Xác nhận, nhận biên nhận và tải lại danh sách
 
@@ -177,9 +185,11 @@ Backend xác nhận và ghi các dòng đã chọn trong một giao dịch. Khi 
 
 ## Kiểm tra trước khi bàn giao FE
 
-- Nhập workbook hợp lệ có mã đèn dạng văn bản `0007`. Nếu có tuyến mới, chọn `MERGE_BRANCH` rồi xác nhận.
+- Nhập workbook hợp lệ có mã đèn dạng văn bản `0007`. Chọn `MERGE_BRANCH` riêng cho mỗi tuyến, tủ, mạch và cột mới muốn lưu.
 - Đổi tên một tủ đã có. Xem hai giá trị, thử giữ hiện trạng và thử nhập tên mới ở hai phiên riêng.
-- Bỏ qua một tuyến mới có cột và bộ đèn phụ thuộc. Thử thêm trường hợp tuyến cắt qua ngoài ranh dù hai đầu đều trong xã. Kiểm tra các tài sản độc lập vẫn được nhập.
+- Bỏ tuyến, tủ hoặc mạch rồi chọn thêm các dòng con. Kiểm tra chỉ liên kết đến tài sản bị bỏ được để trống.
+- Bỏ cột mới và kiểm tra những dòng đèn gắn cột đó có kết quả `SKIPPED`.
+- Thử tuyến cắt qua ngoài ranh dù hai đầu đều trong xã.
 - Thay bộ đèn trên cột đã có đèn. Kiểm tra biên nhận có mã bộ đèn đã tháo và mã bộ đèn mới.
 - Thử mã tài sản trùng hoặc thiếu tài sản cha. Kiểm tra chỉ dẫn đúng sheet và dòng, nút xác nhận bị khóa.
 - Xem trước rồi thay đổi một tài sản liên quan trước khi commit. Kiểm tra FE xử lý `409` và cho xem trước lại.

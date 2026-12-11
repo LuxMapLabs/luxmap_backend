@@ -20,13 +20,19 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
         var lamps = Lamp("0007", "2025-05-01", "Road X");
         var preview = await Preview(client, [.. fields, lamps]);
         Assert.Equal("awaiting_decisions", preview.GetProperty("status").GetString());
-        var conflict = Assert.Single(preview.GetProperty("conflicts").EnumerateArray());
+        var conflicts = preview.GetProperty("conflicts").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "segment-2", "cabinet-2", "feeder-2", "pole-2" },
+            conflicts.Select(x => x.GetProperty("conflict_id").GetString()));
+        Assert.All(conflicts, row => Assert.Empty(row.GetProperty("dependencies").EnumerateArray()));
+        var conflict = conflicts[0];
         Assert.Equal("NEW_SEGMENT_CONFIRMATION", conflict.GetProperty("conflict_type").GetString());
         Assert.Equal(new[] { "SKIP_BRANCH", "MERGE_BRANCH" },
             conflict.GetProperty("available_actions").EnumerateArray().Select(x => x.GetString()));
         Assert.Empty(await Snapshot());
         var id = preview.GetProperty("import_session_id").GetGuid();
-        using var first = await Commit(client, id, "segment-2", "MERGE_BRANCH");
+        using var incomplete = await Commit(client, id, "segment-2", "MERGE_BRANCH");
+        Assert.Equal(HttpStatusCode.BadRequest, incomplete.StatusCode);
+        using var first = await CommitNew(client, preview);
         var firstBody = await Read(first);
         Assert.Equal(5, firstBody.GetProperty("summary").GetProperty("inserted").GetInt32());
         using var repeated = await Commit(client, id);
@@ -46,7 +52,7 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
     {
         using var client = Client();
         var baseline = await Preview(client, [.. Full()[..4], Lamp("DEN-A", "2025-05-01", "Road X")]);
-        using var inserted = await Commit(client, baseline.GetProperty("import_session_id").GetGuid(), "segment-2", "MERGE_BRANCH");
+        using var inserted = await CommitNew(client, baseline);
         await Read(inserted);
         var next = Lamp("DEN-B", "2025-06-01", "Road X");
         var preview = await Preview(client, [next]);
@@ -78,17 +84,14 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
     {
         using var client = Client();
         var baseline = await Preview(client, Full()[..4]);
-        using var inserted = await Commit(client, baseline.GetProperty("import_session_id").GetGuid(), "segment-2", "MERGE_BRANCH");
+        using var inserted = await CommitNew(client, baseline);
         await Read(inserted);
         var poles = new AssetWorkbookFile.Sheet("Cột điện", ["Mã cột", "Thuộc tuyến", "Thuộc mạch", "Ghi chú"],
             [(2, Row(("Mã cột", "008"), ("Thuộc tuyến", "TUYEN-A"), ("Thuộc mạch", "MACH-A"), ("Ghi chú", "New pole")))]);
         var cabinets = new AssetWorkbookFile.Sheet("Tủ điện", ["Mã tủ", "Tên tủ", "Vị trí tủ"],
             [(2, Row(("Mã tủ", "TU-B"), ("Tên tủ", "Another cabinet"), ("Vị trí tủ", "POINT(106.49 10.97)")))]);
         var preview = await Preview(client, [poles, cabinets, Lamp("DEN-B", "2025-06-01", "Road X", "008")]);
-        var conflict = Assert.Single(preview.GetProperty("conflicts").EnumerateArray());
-        Assert.Equal("NEW_POLE_CONFIRMATION", conflict.GetProperty("conflict_type").GetString());
-        using var result = await Commit(client, preview.GetProperty("import_session_id").GetGuid(),
-            conflict.GetProperty("conflict_id").GetString(), "SKIP_BRANCH");
+        using var result = await CommitNew(client, preview, "pole-2");
         var summary = (await Read(result)).GetProperty("summary");
         Assert.Equal(2, summary.GetProperty("skipped").GetInt32());
         Assert.Equal(1, summary.GetProperty("inserted").GetInt32());
@@ -99,7 +102,7 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
     {
         using var client = Client();
         var baseline = await Preview(client, [Cabinet("2027-01-01")]);
-        using var inserted = await Commit(client, baseline.GetProperty("import_session_id").GetGuid());
+        using var inserted = await CommitNew(client, baseline);
         await Read(inserted);
 
         var invalid = await Preview(client, [Cabinet("01/02/2028")]);
@@ -128,23 +131,97 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
             (columns[2], "POINT(106.49 10.97)"), (columns[3], warranty)))]);
     }
 
-    [Fact]
-    public async Task Skipping_new_segment_keeps_shared_cabinet_and_feeder()
+    [Theory]
+    [InlineData("segment-2")]
+    [InlineData("cabinet-2")]
+    [InlineData("feeder-2")]
+    public async Task Skipping_a_new_parent_keeps_the_other_rows_and_clears_only_its_link(string skippedConflict)
     {
         using var client = Client();
         var preview = await Preview(client, [.. Full()[..4], Lamp("DEN-A", "2025-05-01", "Road X")]);
-        var conflict = Assert.Single(preview.GetProperty("conflicts").EnumerateArray());
-        Assert.Equal("segment-2", conflict.GetProperty("conflict_id").GetString());
-        Assert.Equal(new[] { "fixture", "pole" },
-            conflict.GetProperty("related_assets").EnumerateArray().Select(x => x.GetProperty("asset_type").GetString()).Order());
-
-        using var response = await Commit(client, preview.GetProperty("import_session_id").GetGuid(), "segment-2", "SKIP_BRANCH");
+        using var response = await CommitNew(client, preview, skippedConflict);
         var result = await Read(response);
-        var skipped = result.GetProperty("items").EnumerateArray().Where(x => x.GetProperty("status").GetString() == "SKIPPED");
-        Assert.Equal(new[] { "TUYEN-A", "007", "DEN-A" }, skipped.Select(x => x.GetProperty("asset_code").GetString()));
-        Assert.All(await Snapshot(), item => Assert.True(item.StartsWith("C/", StringComparison.Ordinal) ||
-            item.StartsWith("F/", StringComparison.Ordinal)));
-        Assert.Equal(2, result.GetProperty("summary").GetProperty("inserted").GetInt32());
+        Assert.Equal(1, result.GetProperty("summary").GetProperty("skipped").GetInt32());
+        Assert.Equal(4, result.GetProperty("summary").GetProperty("inserted").GetInt32());
+
+        await Fixture.QueryAsync(async db =>
+        {
+            var pole = await db.Set<Pole>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune);
+            var lamp = await db.Set<Fixture>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune);
+            Assert.Equal(pole.PoleId, lamp.PoleId);
+            Assert.Equal(skippedConflict == "segment-2", pole.SegmentId is null);
+            Assert.Equal(skippedConflict == "feeder-2", pole.FeederId is null);
+            Assert.Equal(skippedConflict == "feeder-2", pole.FeederSource is null);
+            if (skippedConflict != "feeder-2")
+            {
+                var feeder = await db.Set<Feeder>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune);
+                Assert.Equal(skippedConflict == "cabinet-2", feeder.CabinetId is null);
+                Assert.Equal(skippedConflict == "cabinet-2", feeder.CabinetSource is null);
+            }
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task Skipping_the_new_pole_does_not_require_a_decision_for_an_existing_lamp_moving_to_it()
+    {
+        using var client = Client();
+        var baseline = await Preview(client, [.. Full()[..4], Lamp("DEN-A", "2025-05-01", "Road X")]);
+        using var inserted = await CommitNew(client, baseline);
+        await Read(inserted);
+
+        var pole = Full()[3];
+        pole.Rows[0].Cells["external_ref"] = "008";
+        var preview = await Preview(client, [pole, Lamp("DEN-A", "2025-05-01", "Road X", "008")]);
+        var lampConflict = preview.GetProperty("conflicts").EnumerateArray()
+            .Single(x => x.GetProperty("asset_type").GetString() == "fixture");
+        Assert.Equal("pole-2", Assert.Single(lampConflict.GetProperty("dependencies").EnumerateArray()).GetString());
+
+        using var response = await Commit(client, preview.GetProperty("import_session_id").GetGuid(), "pole-2", "SKIP_BRANCH");
+        var result = await Read(response);
+        Assert.Equal(2, result.GetProperty("summary").GetProperty("skipped").GetInt32());
+        await Fixture.QueryAsync(async db =>
+        {
+            var originalPole = await db.Set<Pole>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune);
+            var lamp = await db.Set<Fixture>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune);
+            Assert.Equal("007", originalPole.ExternalRef);
+            Assert.Equal(originalPole.PoleId, lamp.PoleId);
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task Skipping_the_proposed_new_feeder_keeps_the_existing_pole_link()
+    {
+        using var client = Client();
+        var baseline = await Preview(client, Full()[..4]);
+        using var inserted = await CommitNew(client, baseline);
+        await Read(inserted);
+
+        var feeder = Full()[2];
+        feeder.Rows[0].Cells["external_ref"] = "MACH-B";
+        var pole = Full()[3];
+        pole.Rows[0].Cells["feeder_external_ref"] = "MACH-B";
+        var preview = await Preview(client, [feeder, pole]);
+        using var response = await client.PostAsJsonAsync(Endpoint + "/commit", new
+        {
+            import_session_id = preview.GetProperty("import_session_id").GetGuid(),
+            decisions = new[]
+            {
+                new { conflict_id = "feeder-2", action = "SKIP_BRANCH" },
+                new { conflict_id = "pole-2", action = "USE_IMPORTED" },
+            },
+        });
+        await Read(response);
+        await Fixture.QueryAsync(async db =>
+        {
+            var saved = await db.Set<Pole>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune);
+            var original = await db.Set<Feeder>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune);
+            Assert.Equal("MACH-A", original.ExternalRef);
+            Assert.Equal(original.FeederId, saved.FeederId);
+            Assert.NotNull(saved.FeederSource);
+            return true;
+        });
     }
 
     [Theory]
@@ -173,7 +250,6 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
     {
         using var client = Client();
         var preview = await Preview(client, Full()[..4]);
-        var id = preview.GetProperty("import_session_id").GetGuid();
         await Fixture.QueryAsync(async db =>
         {
             var commune = await db.Set<AdministrativeUnit>().SingleAsync(x => x.CommuneId == Commune);
@@ -182,7 +258,7 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
             return true;
         });
 
-        using var response = await Commit(client, id, "segment-2", "MERGE_BRANCH");
+        using var response = await CommitNew(client, preview);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         using var error = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.Equal("geom_wkt", error.RootElement.GetProperty("error").GetProperty("details").GetProperty("field").GetString());
@@ -198,6 +274,16 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
         using var response = await client.PostAsync(Endpoint + "/preview", form);
         return await Read(response);
     }
+
+    private static Task<HttpResponseMessage> CommitNew(HttpClient client, JsonElement preview, params string[] skipped)
+        => client.PostAsJsonAsync(Endpoint + "/commit", new
+        {
+            import_session_id = preview.GetProperty("import_session_id").GetGuid(),
+            decisions = preview.GetProperty("conflicts").EnumerateArray()
+                .Select(x => x.GetProperty("conflict_id").GetString())
+                .Select(id => new { conflict_id = id, action = skipped.Contains(id) ? "SKIP_BRANCH" : "MERGE_BRANCH" })
+                .ToArray(),
+        });
 
     private static Task<HttpResponseMessage> Commit(HttpClient client, Guid id, string? conflict = null, string? action = null)
         => client.PostAsJsonAsync(Endpoint + "/commit", new
