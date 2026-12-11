@@ -471,6 +471,19 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
             return Assert.Single(page.GetProperty("items").EnumerateArray());
         }
 
+        async Task<JsonElement> InventoryItem()
+        {
+            const int pageSize = 200;
+            for (var number = 1; ; number++)
+            {
+                using var response = await manager.GetAsync($"{inventory}?commune_id={factory.CommuneId}&page={number}&page_size={pageSize}");
+                var page = await Body(response);
+                var item = page.GetProperty("items").EnumerateArray().SingleOrDefault(row => row.GetProperty(itemKey).GetString() == id);
+                if (item.ValueKind != JsonValueKind.Undefined) return item;
+                Assert.True((long)number * pageSize < page.GetProperty("total").GetInt64(), $"Asset {id} was not found in {inventory}.");
+            }
+        }
+
         async Task SetInterval(int? interval)
         {
             var install = new DateOnly(2026, 1, 31);
@@ -490,8 +503,7 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
         Assert.Equal(1, combined.GetProperty("total").GetInt32());
         Assert.Equal(id, Assert.Single(combined.GetProperty("items").EnumerateArray()).GetProperty("asset_id").GetString());
         var details = await Body(await manager.GetAsync($"{inventory}/{id}"));
-        var list = await Body(await manager.GetAsync($"{inventory}?commune_id={factory.CommuneId}&page_size=200"));
-        var listItem = list.GetProperty("items").EnumerateArray().Single(item => item.GetProperty(itemKey).GetString() == id);
+        var listItem = await InventoryItem();
         foreach (var item in new[] { first, isCabinet ? details.GetProperty("cabinet") : details, listItem })
         {
             Assert.Null(item.GetProperty("last_maintained_at").GetString());
