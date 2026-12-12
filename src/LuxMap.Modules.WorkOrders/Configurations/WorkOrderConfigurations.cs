@@ -194,6 +194,8 @@ public sealed class RepairEvidenceConfiguration : IEntityTypeConfiguration<Repai
             table.HasCheckConstraint("ck_repair_evidence_fault_observation", "fault_id IS NULL OR kind = 'observation'");
             table.HasCheckConstraint("ck_repair_evidence_fault_no_pole", "fault_id IS NULL OR pole_id IS NULL");
             table.HasCheckConstraint("ck_repair_evidence_label_pole", "kind <> 'fixture_label' OR pole_id IS NOT NULL");
+            table.HasCheckConstraint("ck_repair_evidence_asset_target",
+                "asset_target_position IS NULL OR (work_order_id IS NOT NULL AND pole_id IS NULL AND kind = 'observation')");
         });
         builder.HasKey(x => x.EvidenceId);
         builder.Property(x => x.EvidenceId).HasPrefixedId(PrefixedIds.RepairEvidence);
@@ -208,6 +210,9 @@ public sealed class RepairEvidenceConfiguration : IEntityTypeConfiguration<Repai
         builder.HasOne<WorkOrder>().WithMany().HasForeignKey(x => new { x.WorkOrderId, x.CommuneId })
             .HasPrincipalKey(x => new { x.WorkOrderId, x.CommuneId }).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => new { x.WorkOrderId, x.CommuneId });
+        // Both the photo and the target already reference the same order and its commune.
+        builder.HasOne(x => x.AssetTarget).WithMany().HasForeignKey(x => new { x.WorkOrderId, x.AssetTargetPosition })
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_repair_evidence_work_order_asset_target");
         // Same commune as the fault, by schema; Fault.CommuneId is already an alternate key for work_order_fault.
         builder.HasOne<Fault>().WithMany().HasForeignKey(x => new { x.FaultId, x.CommuneId })
             .HasPrincipalKey(x => new { x.FaultId, x.CommuneId }).OnDelete(DeleteBehavior.Restrict);

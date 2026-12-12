@@ -91,6 +91,8 @@ public sealed class WorkOrdersController(WorkOrderService service, WorkOrderPole
     /// The assigned engineer adds a photo while the order is in progress (BE-24): <c>before</c>/<c>after</c> on a
     /// repair, <c>observation</c> on every other kind. JPEG decided by magic bytes; <c>client_op_id</c> makes a retry
     /// return the same photo (200) instead of a second one (201). Optional <c>pole_id</c> links a target in the order's commune (EV-4).
+    /// Maintenance requires <c>asset_kind</c> and <c>asset_id</c> from the order's <c>asset_targets</c> and forbids <c>pole_id</c>.
+    /// Other kinds forbid the asset fields.
     /// </summary>
     [HttpPost("{id}/evidence")]
     [Authorize(Policy = LuxMapPolicies.ExecuteWorkOrders)]
@@ -108,17 +110,29 @@ public sealed class WorkOrdersController(WorkOrderService service, WorkOrderPole
     public async Task<ActionResult<EvidenceItem>> UploadEvidence(string id, [Required] IFormFile? file,
         [Required, FromForm(Name = "kind")] string? kind, [Required, FromForm(Name = "captured_at")] string? capturedAt,
         [Required, FromForm(Name = "lat")] string? lat, [Required, FromForm(Name = "lng")] string? lng,
-        [FromForm(Name = "client_op_id")] string? clientOpId, [FromForm(Name = "pole_id")] string? poleId, CancellationToken ct)
+        [FromForm(Name = "client_op_id")] string? clientOpId,
+        [FromForm(Name = "pole_id")] string? poleId,
+        [FromForm(Name = "asset_kind")] string? assetKind,
+        [FromForm(Name = "asset_id")] string? assetId, CancellationToken ct)
     {
-        var (item, created) = await evidence.UploadAsync(id, file, kind, capturedAt, lat, lng, clientOpId, poleId, ct);
+        // MVC binds empty form fields as null. The target rules also distinguish explicitly supplied blanks from omission.
+        var form = Request.Form;
+        if (form.ContainsKey("pole_id")) poleId ??= "";
+        if (form.ContainsKey("asset_kind")) assetKind ??= "";
+        if (form.ContainsKey("asset_id")) assetId ??= "";
+        var (item, created) = await evidence.UploadAsync(id, file, kind, capturedAt, lat, lng, clientOpId, poleId, assetKind, assetId, ct);
         return created ? StatusCode(201, item) : Ok(item);
     }
 
-    /// <summary>The order's photos, oldest capture first, with API paths to each image; optionally filtered by pole_id (EV-4).</summary>
+    /// <summary>The order's photos, oldest capture first, with API paths to each image. Filters apply before pagination.</summary>
     [HttpGet("{id}/evidence")]
     [Authorize(Policy = LuxMapPolicies.ReadWorkOrders)]
-    public Task<PagedResult<EvidenceItem>> Evidence(string id, PageQuery page, [FromQuery(Name = "pole_id")] string? poleId, CancellationToken ct)
-        => evidence.ListAsync(id, page.ToPageRequest(), poleId, ct);
+    [ProducesResponseType(typeof(PagedResult<EvidenceItem>), 200)]
+    [ProducesResponseType(typeof(LuxMap.Shared.Contracts.Errors.ApiErrorResponse), 400)]
+    [ProducesResponseType(typeof(LuxMap.Shared.Contracts.Errors.ApiErrorResponse), 404)]
+    public Task<PagedResult<EvidenceItem>> Evidence(string id, PageQuery page, [FromQuery(Name = "pole_id")] string? poleId,
+        [FromQuery(Name = "asset_id")] string? assetId, CancellationToken ct)
+        => evidence.ListAsync(id, page.ToPageRequest(), poleId, assetId ?? (Request.Query.ContainsKey("asset_id") ? "" : null), ct);
 
     /// <summary>
     /// The manager attaches one PDF (the QR labels to print) to a pole_gps_update order while it can still be edited — one file per

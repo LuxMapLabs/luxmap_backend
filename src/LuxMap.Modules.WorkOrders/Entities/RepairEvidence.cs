@@ -28,6 +28,11 @@ public class RepairEvidence : ICommuneScoped
     public string? FaultId { get; set; }
     /// <summary>Optional pole of a work-order photo; same commune as the order (EV-4). Fault photos leave this null.</summary>
     public string? PoleId { get; set; }
+
+    /// <summary>One of this order's maintenance targets. Null for evidence uploaded without a target before AM-B6a.</summary>
+    public int? AssetTargetPosition { get; set; }
+    public WorkOrderAssetTarget? AssetTarget { get; set; }
+
     public required string CommuneId { get; set; }
     public EvidenceKind Kind { get; set; }
 

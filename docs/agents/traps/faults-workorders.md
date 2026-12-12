@@ -18,7 +18,9 @@ Tra cứu tách từ `CLAUDE.md` (20/10/2026). Đọc trước khi sự cố, ph
   Rollback trước query khi bắt conflict. Không bắt nhầm `pk_sync_operation` — để Sync xử lý op type/entity replay.
 - D-7 A: return không xoá log, recomplete không ghi lại source/time/performer/note và không tăng số lần bảo trì.
   Verify/cancel mới release, done vẫn chặn tạo trùng/xoá node. WO mới cho chuyến mới. Không tác động fixture/fault/status/feeder repair.
-- Optional observation evidence cấp WO; cấm pole_id/before/after; không chép sang pole gallery. JPEG/replay giữ luật cũ.
+- AM-B6a/b: ảnh observation mới trỏ mục tiêu bằng FK `(work_order_id, asset_target_position)` Restrict; ảnh cũ giữ NULL.
+  Mục tiêu giữ nguyên position qua verify/cancel, kể cả node đã xoá ở inventory. Kiểm membership trước ghi object và kiểm lại
+  sau khoá WO; replay so cả cặp tài sản. Copy mục tiêu trước ảnh; teardown xoá ảnh trước mục tiêu.
 - `/assets` targets và default bundle dùng cùng reader/DbContext; batch metadata/calendar/history queries, kể cả retained nodes,
   không query từng target. Default bundle **không phân trang/cắt** targets; named segment bundle không lôi maintenance vào.
   Push dùng đúng Act và UUID/type/entity receipts cũ; không nới capability create cho engineer.

@@ -91,7 +91,7 @@ public partial class WorkOrderTests(AssetImportFixture factory, ITestOutputHelpe
                 await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM asset_maintenance WHERE commune_id = {home} OR commune_id = {foreign}");
                 await transaction.CommitAsync();
             }
-            foreach (var table in new[] { "work_order_photo_copy", "pole_asset_photo", "survey_recurring_occurrence", "survey_recurring_schedule", "notification", "work_order_fixture_change", "work_order_fault", "work_order_asset_target", "work_order_segment", "work_order_pole_target", "work_order_attachment", "repair_evidence", "fault", "lux_reading", "work_order_pole_photo", "work_order", "fault_cluster", "fixture", "pole", "road_segment", "iot_node", "iot_node_identity", "electrical_cabinet" })
+            foreach (var table in new[] { "work_order_photo_copy", "pole_asset_photo", "survey_recurring_occurrence", "survey_recurring_schedule", "notification", "work_order_fixture_change", "work_order_fault", "repair_evidence", "work_order_asset_target", "work_order_segment", "work_order_pole_target", "work_order_attachment", "fault", "lux_reading", "work_order_pole_photo", "work_order", "fault_cluster", "fixture", "pole", "road_segment", "iot_node", "iot_node_identity", "electrical_cabinet" })
             {
                 var sql = $"DELETE FROM {table} WHERE commune_id = {{0}} OR commune_id = {{1}}";
                 await db.Database.ExecuteSqlRawAsync(sql, home, foreign);
@@ -1086,7 +1086,8 @@ public partial class WorkOrderTests(AssetImportFixture factory, ITestOutputHelpe
     private static byte[] Jpeg(byte shade = 90) => PhotoStore.Jpeg(shade);
 
     private async Task<(int Status, JsonElement Body)> Upload(string who, string id, string kind, byte[]? bytes = null,
-        string capturedAt = "2026-10-04T13:30:00Z", string lat = "16.0001", string lng = "108.0001", string? clientOpId = null, string? poleId = null)
+        string capturedAt = "2026-10-04T13:30:00Z", string lat = "16.0001", string lng = "108.0001", string? clientOpId = null,
+        string? poleId = null, string? assetKind = null, string? assetId = null)
     {
         using var form = new MultipartFormDataContent();
         var file = new ByteArrayContent(bytes ?? Jpeg());
@@ -1098,6 +1099,8 @@ public partial class WorkOrderTests(AssetImportFixture factory, ITestOutputHelpe
         form.Add(new StringContent(lng), "lng");
         if (clientOpId is not null) form.Add(new StringContent(clientOpId), "client_op_id");
         if (poleId is not null) form.Add(new StringContent(poleId), "pole_id");
+        if (assetKind is not null) form.Add(new StringContent(assetKind), "asset_kind");
+        if (assetId is not null) form.Add(new StringContent(assetId), "asset_id");
         var response = await (await PhotoClient(who)).PostAsync($"{Route}/{id}/evidence", form);
         var text = await response.Content.ReadAsStringAsync();
         return ((int)response.StatusCode, text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone());
