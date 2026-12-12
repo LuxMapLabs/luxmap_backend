@@ -93,6 +93,10 @@ và **không suy `commune_id`**. Đừng nhét nó vào guard — guard chỉ th
 không phân biệt được "toạ độ không đổi". 400 `VALIDATION_FAILED` + `details.reason` là hình dạng đúng, không phải 403
 `COMMUNE_FORBIDDEN`.
 
+COMMUNE-DUPLICATE (12/12/2026): các luồng ghi ở `CommuneAdminService` lấy advisory lock `admin-commune-write` trong transaction
+trước khi kiểm trùng ranh giới. Hai xã khác nhau có thể ghi đồng thời nếu chỉ khóa hàng theo xã. Kiểm hình bằng `ST_Equals`
+để cùng một vùng vẫn bị nhận diện khi thứ tự đỉnh khác. Khóa hàng của lệnh `UPDATE` vẫn phối hợp với `FOR SHARE` của import và dời cột.
+
 **2. Tạo schema và quyền ghi là hai chuyện khác nhau.**
 
 `pole_current_status` do **BE-09 tạo bảng** (BE-14 chạy trước BE-15 và cần 4 trường đó), nhưng

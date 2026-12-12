@@ -10,6 +10,10 @@ public sealed record CreateCommuneRequest
     public string? Name { get; init; }
 
     public CommuneBbox? Bbox { get; init; }
+
+    /// <summary>Optional GeoJSON Polygon or MultiPolygon in EPSG:4326.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement Boundary { get; init; }
 }
 
 /// <summary>
@@ -23,6 +27,10 @@ public sealed record UpdateCommuneRequest
 
     [JsonRequired]
     public CommuneBbox? Bbox { get; init; }
+
+    /// <summary>Omit to keep the outline, supply null to clear it, or supply a GeoJSON Polygon or MultiPolygon to replace it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement Boundary { get; init; }
 }
 
 /// <summary>

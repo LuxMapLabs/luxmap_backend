@@ -370,7 +370,7 @@
         "tags": [
           "AdminCommunes"
         ],
-        "summary": "[Web] [COMMUNE-BBOX] Quản trị tạo xã; bbox {min_lng, min_lat, max_lng, max_lat} tuỳ chọn",
+        "summary": "[Web] [COMMUNE-DUPLICATE] Quản trị tạo xã cùng bbox và boundary tuỳ chọn trong một lần ghi; tên hoặc hình ranh giới trùng trả 409 kèm mã và tên xã đang dùng",
         "requestBody": {
           "content": {
             "application/json": {
@@ -571,7 +571,7 @@
         "tags": [
           "AdminCommunes"
         ],
-        "summary": "[Web] [COMMUNE-BBOX] Thay tên + khung bản đồ; cả hai khoá bắt buộc, bbox null = xoá khung",
+        "summary": "[Web] [COMMUNE-DUPLICATE] Thay tên và bbox bắt buộc; boundary tuỳ chọn, gửi null để xoá. Tên hoặc hình ranh giới trùng trả 409 kèm mã và tên xã đang dùng",
         "parameters": [
           {
             "name": "id",
@@ -717,7 +717,7 @@
         "tags": [
           "AdminCommunes"
         ],
-        "summary": "[Web] [TẠM — COMMUNE-BOUNDARY] Đặt ranh giới xã (GeoJSON Polygon | MultiPolygon, EPSG:4326); khoá bắt buộc, null = xoá. Từ COMMUNE-BOUNDARY-GUARD đây là ranh giới dùng để từ chối tài sản dạng điểm nằm ngoài (pole, electrical_cabinet) và là nơi DUY NHẤT nạp ranh giới; vẫn không lọc / không ẩn tài sản, không suy commune_id, không kiểm tuyến / feeder. Ghi ranh giới chờ import / dời cột đang kiểm (chúng giữ FOR SHARE trên hàng xã) nên không đổi hình giữa chừng",
+        "summary": "[Web] [COMMUNE-BOUNDARY] Đặt ranh giới xã (GeoJSON Polygon | MultiPolygon, EPSG:4326); khoá bắt buộc, null = xoá. Hình đã thuộc xã khác trả 409 COMMUNE_BOUNDARY_TAKEN; ghi ranh giới chờ import / dời cột đang giữ FOR SHARE trên hàng xã",
         "parameters": [
           {
             "name": "id",
@@ -790,6 +790,26 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "text/plain": {
                 "schema": {
@@ -28766,7 +28786,8 @@
           },
           "bbox": {
             "$ref": "#/components/schemas/CommuneBbox"
-          }
+          },
+          "boundary": {}
         },
         "additionalProperties": false
       },
@@ -37143,7 +37164,8 @@
           },
           "bbox": {
             "$ref": "#/components/schemas/CommuneBbox"
-          }
+          },
+          "boundary": {}
         },
         "additionalProperties": false
       },
