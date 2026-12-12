@@ -60,6 +60,8 @@ public sealed record WorkOrderDetail : WorkOrderItem
     public string[] MaintenanceIds { get; init; } = [];
     public string? Note { get; init; }
     public string? ReviewNote { get; init; }
+    /// <summary>Server time of the most recent return for revision, or null. Compare with evidence upload time.</summary>
+    public DateTime? LastReturnedAt { get; init; }
     public string? ReportNote { get; init; }
     public string? MaterialsNote { get; init; }
     public string? MaterialsUsed { get; init; }

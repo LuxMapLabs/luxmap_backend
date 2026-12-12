@@ -263,7 +263,10 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
     }
 
     /// <summary>Warranty inventory of fixtures in service, cabinets and IoT nodes, with counts split by source.</summary>
-    /// <remarks>Includes every data source by default. Counts ignore asset_kind and status. within_days changes the expiring window (default 90).</remarks>
+    /// <remarks>
+    /// Includes every data source by default. Counts ignore asset_kind and status. within_days changes the expiring window
+    /// (default 90). status accepts no_warranty for in-service fixtures whose expiry equals their install date.
+    /// </remarks>
     [HttpGet("asset-warranty")]
     [Authorize(Policy = LuxMapPolicies.ReadStatistics)]
     [ProducesResponseType<AssetWarrantyList>(StatusCodes.Status200OK, "application/json")]
@@ -282,7 +285,7 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
         var csv = CsvExport.IsRequested(format);
         var body = await service.AssetWarrantyAsync(new AssetWarrantyQuery(
             WireEnum.ParseCsv<WarrantyAssetKind>(assetKind, "asset_kind"),
-            WireEnum.ParseCsv<WarrantyStatus>(status, "status"),
+            WireEnum.ParseCsv<AssetWarrantyStatus>(status, "status"),
             CommuneFilter.Narrow(scopeAccessor.Scope, communeId),
             WireEnum.ParseCsv<DataSource>(dataSource, "data_source"), withinDays), csv ? null : page.ToPageRequest(), ct);
         return csv ? Csv(body.Items, "asset-warranty", body.Today) : body;

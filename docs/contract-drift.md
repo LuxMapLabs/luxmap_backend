@@ -104,6 +104,18 @@ Không đổi schema. Ticket `.ai/tasks/REPAIR-FIXTURE-PENDING.md`.
 Chưa phủ: ảnh quyết định **trước khi** khai báo tới server (kỹ sư còn offline) vẫn chấm theo bộ cũ; số đo của bộ cũ quyết định
 **sau khi** đã `verified` được gắn vào bộ mới; đường sweep video không đổi.
 
+### REPAIR-FIXTURE-WEB — các trường đọc phục vụ màn duyệt WP5 (12/12/2026)
+
+Theo yêu cầu WP5. Các thay đổi dùng schema hiện có.
+
+| Mã | Hợp đồng bổ sung |
+|---|---|
+| RFW-1 | `GET /map/poles/{pole_id}` trả `manufacturer`, `lamp_model` và `lamp_code` trên `fixture` và từng phần tử `fixtures[]`. Giá trị chưa nhập là null. |
+| RFW-2 | `GET /work-orders/{id}` đọc lại bộ theo `old_fixture_id` và cùng xã, kể cả sau khi tháo. `fixture_changes[]` thêm `old_manufacturer`, `old_lamp_model`, `old_lamp_code`, `old_lamp_watt`, `old_lamp_count`, `old_install_date`, `old_warranty_expiry`. Các trường phản ánh hồ sơ đang lưu tại thời điểm đọc và là null nếu phiếu chưa từng có bộ cũ. |
+| RFW-3 | Chi tiết phiếu thêm `last_returned_at` (UTC từ audit `Returned`, null nếu chưa từng trả). WP5 có thể nhận diện ảnh tải lên sau lần trả bằng `uploaded_at > last_returned_at`. Giữ toàn bộ ảnh và luật kiểm RFC-14. |
+| RFW-4 | Riêng `GET /statistics/asset-warranty`, bộ đèn đang lắp có `warranty_expiry = install_date` mang trạng thái `no_warranty` và `days_remaining: null`. `counts[].no_warranty` là nhóm riêng, tính trong `total`. `status=no_warranty` dùng được một mình hoặc cùng các trạng thái cũ, cả JSON và CSV. Inventory và `/statistics/warranty` vẫn dùng `WarrantyWindow` như RFC-6. |
+
+Giữ `WorkOrders:RequireFixtureChanges` mặc định tắt. Chỉ cân nhắc bật sau khi Thịnh xác nhận WP6 gửi `pole_id` cho ảnh trước/sau và phiên bản đã phát hành. Đợt RFC-13 tiếp theo gồm API bộ đèn đã tháo, cờ đổi bảo hành, liên kết phiếu lắp và tóm tắt thay đèn đang chờ duyệt trên inventory.
 
 ## DASHBOARD-REPORT-PDF — gửi báo cáo dashboard qua email (05/12/2026)
 

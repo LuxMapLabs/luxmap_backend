@@ -116,7 +116,7 @@ public sealed class DeviceWarrantyTests(AssetImportFixture factory) : IAsyncLife
     }
 
     private async Task<(string Id, string Kind)> Plant(string commune, string kind, int? days, bool removed = false,
-        DataSource source = DataSource.Simulated)
+        DataSource source = DataSource.Simulated, int? installedDays = null)
         => await Db(async db =>
         {
             using var system = db.EnterUnscopedSystemWriteBackdoor();
@@ -136,7 +136,7 @@ public sealed class DeviceWarrantyTests(AssetImportFixture factory) : IAsyncLife
                 ExternalRef = "dw-" + Guid.NewGuid(), DataSource = source, Geom = null };
             db.Add(pole); await db.SaveChangesAsync();
             var lamp = new Fixture { PoleId = pole.PoleId, CommuneId = commune, FixtureType = FixtureType.LedRoadLamp,
-                PowerSource = PowerSource.Grid, LampWatt = 60, InstallDate = Today.AddYears(-3),
+                PowerSource = PowerSource.Grid, LampWatt = 60, InstallDate = installedDays is { } installed ? Today.AddDays(installed) : Today.AddYears(-3),
                 RemovedDate = removed ? Today : null, WarrantyExpiry = expiry, DataSource = source };
             db.Add(lamp); await db.SaveChangesAsync(); return (lamp.FixtureId, kind);
         });
@@ -293,6 +293,48 @@ public sealed class DeviceWarrantyTests(AssetImportFixture factory) : IAsyncLife
         using var cleared = await clients["manager"].PutAsJsonAsync(path, clear);
         Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
         await AssertExpiry(null);
+    }
+
+    [Fact]
+    public async Task Zero_month_fixtures_have_their_own_status_in_counts_filters_and_csv()
+    {
+        var installedEarlier = await Plant(home, "fixture", -1, installedDays: -1);
+        var installedToday = await Plant(home, "fixture", 0, installedDays: 0);
+        var expired = await Plant(home, "fixture", -1);
+        var expiring = await Plant(home, "fixture", 0);
+        var unknown = await Plant(home, "fixture", null);
+        await Plant(home, "fixture", -2, removed: true, installedDays: -2);
+        await Plant(home, "cabinet", -1);
+        await Plant(home, "iot_node", 0);
+
+        var body = await Get("status=no_warranty");
+        var counts = body.GetProperty("counts").EnumerateArray().ToArray();
+        var fixtures = Assert.Single(counts, c => c.GetProperty("asset_kind").GetString() == "fixture");
+        Assert.Equal(2, fixtures.GetProperty("no_warranty").GetInt32());
+        Assert.Equal(1, fixtures.GetProperty("expired").GetInt32());
+        Assert.Equal(1, fixtures.GetProperty("expiring").GetInt32());
+        Assert.Equal(1, fixtures.GetProperty("unknown").GetInt32());
+        Assert.Equal(5, fixtures.GetProperty("total").GetInt32());
+        Assert.All(counts.Where(c => c.GetProperty("asset_kind").GetString() != "fixture"),
+            c => Assert.Equal(0, c.GetProperty("no_warranty").GetInt32()));
+        var uncovered = Items(body);
+        Assert.Equal(new[] { installedEarlier.Id, installedToday.Id }, uncovered.Select(i => i.GetProperty("asset_id").GetString()));
+        Assert.All(uncovered, item =>
+        {
+            Assert.Equal("no_warranty", item.GetProperty("warranty_status").GetString());
+            Assert.Equal(JsonValueKind.Null, item.GetProperty("days_remaining").ValueKind);
+        });
+        var mixed = Items(await Get("asset_kind=fixture&status=expired,no_warranty"));
+        Assert.Equal(new[] { installedEarlier.Id, expired.Id, installedToday.Id }, mixed.Select(i => i.GetProperty("asset_id").GetString()));
+        Assert.Equal(expired.Id, Assert.Single(Items(await Get("asset_kind=fixture&status=expired"))).GetProperty("asset_id").GetString());
+        Assert.Equal(expiring.Id, Assert.Single(Items(await Get("asset_kind=fixture&status=expiring"))).GetProperty("asset_id").GetString());
+        Assert.Equal(unknown.Id, Assert.Single(Items(await Get("asset_kind=fixture&status=unknown"))).GetProperty("asset_id").GetString());
+
+        var csv = await clients["manager"].GetStringAsync("/api/v1/statistics/asset-warranty?status=no_warranty&format=csv");
+        Assert.Contains(installedEarlier.Id, csv);
+        Assert.Contains(installedToday.Id, csv);
+        Assert.Contains("no_warranty", csv);
+        Assert.DoesNotContain(expired.Id, csv);
     }
 
     [Fact]

@@ -66,6 +66,7 @@ public sealed class PoleDetailService(
             .Select(f => new PoleMapFixture
             {
                 FixtureId = f.FixtureId, FixtureType = f.FixtureType, PowerSource = f.PowerSource,
+                Manufacturer = f.Manufacturer, LampModel = f.LampModel, LampCode = f.LampCode,
                 LampWatt = f.LampWatt, LampCount = f.LampCount,
                 InstallDate = f.InstallDate, WarrantyExpiry = f.WarrantyExpiry, Note = f.Note,
                 RatedLifetimeHours = f.RatedLifetimeHours, TotalOnHours = f.TotalOnSeconds / 3600d,

@@ -31,7 +31,16 @@ public sealed class FixtureChangeRequest
 
 public sealed record WorkOrderFixtureChangeItem(string PoleId, FixtureChangeAction Action, DateOnly? ReplacedOn,
     string? Manufacturer, string? LampModel, string? LampCode, int? LampWatt, int? LampCount, int? WarrantyMonths,
-    string? LabelPhotoMissingReason, string? Note, string? OldFixtureId, string? NewFixtureId, bool FixtureMissing);
+    string? LabelPhotoMissingReason, string? Note, string? OldFixtureId, string? NewFixtureId, bool FixtureMissing)
+{
+    public string? OldManufacturer { get; init; }
+    public string? OldLampModel { get; init; }
+    public string? OldLampCode { get; init; }
+    public int? OldLampWatt { get; init; }
+    public int? OldLampCount { get; init; }
+    public DateOnly? OldInstallDate { get; init; }
+    public DateOnly? OldWarrantyExpiry { get; init; }
+}
 
 /// <summary>RFC-12: <c>WorkOrders:RequireFixtureChanges</c>, off by default until the WP6 app that sends reports ships.</summary>
 public sealed record FixtureChangePolicy(bool Required)
@@ -51,8 +60,26 @@ public sealed partial class WorkOrderService
         row.Action == FixtureChangeAction.RepairedInPlace && row.OldFixtureId is null);
 
     private async Task<WorkOrderFixtureChangeItem[]> FixtureReportsAsync(string id, CancellationToken ct)
-        => (await db.Set<WorkOrderFixtureChange>().AsNoTracking().Where(x => x.WorkOrderId == id)
-            .OrderBy(x => x.PoleId.Length).ThenBy(x => x.PoleId).ToArrayAsync(ct)).Select(FixtureReport).ToArray();
+    {
+        var reports = await (from change in db.Set<WorkOrderFixtureChange>().AsNoTracking()
+                             where change.WorkOrderId == id
+                             join fixture in db.Set<Fixture>() on new { Id = change.OldFixtureId, change.CommuneId }
+                                 equals new { Id = (string?)fixture.FixtureId, fixture.CommuneId } into oldFixtures
+                             from old in oldFixtures.DefaultIfEmpty()
+                             orderby change.PoleId.Length, change.PoleId
+                             select new
+                             {
+                                 Change = change,
+                                 old!.Manufacturer, old.LampModel, old.LampCode, LampWatt = (int?)old.LampWatt,
+                                 LampCount = (int?)old.LampCount, InstallDate = (DateOnly?)old.InstallDate, old.WarrantyExpiry,
+                             }).ToArrayAsync(ct);
+        return reports.Select(row => FixtureReport(row.Change) with
+        {
+            OldManufacturer = row.Manufacturer, OldLampModel = row.LampModel, OldLampCode = row.LampCode,
+            OldLampWatt = row.LampWatt, OldLampCount = row.LampCount, OldInstallDate = row.InstallDate,
+            OldWarrantyExpiry = row.WarrantyExpiry,
+        }).ToArray();
+    }
 
     private static void RequirePoles(string code, IEnumerable<string> poleIds)
     {

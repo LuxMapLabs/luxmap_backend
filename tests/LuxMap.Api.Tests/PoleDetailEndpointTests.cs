@@ -80,14 +80,22 @@ public sealed class PoleDetailEndpointTests(AssetImportFixture fixture)
         var client = await fixture.ManagerClientAsync();
         var poleId = await NewPoleAsync(fixture.CommuneId);
         await NewFixtureAsync(poleId, watt: 40, removed: new DateOnly(2026, 6, 1));
-        await NewFixtureAsync(poleId, watt: 60, removed: null, warranty: new DateOnly(2031, 1, 1));
+        var code = "detail-label-" + Guid.NewGuid().ToString("N");
+        await NewFixtureAsync(poleId, watt: 60, removed: null, warranty: new DateOnly(2031, 1, 1), lampCode: code);
 
-        var lamp = (await ReadAsync(await client.GetAsync(Url(poleId)))).GetProperty("fixture");
+        var detail = await ReadAsync(await client.GetAsync(Url(poleId)));
+        var lamp = detail.GetProperty("fixture");
 
         Assert.Equal(60, lamp.GetProperty("lamp_watt").GetInt32());
         Assert.Equal("led_road_lamp", lamp.GetProperty("fixture_type").GetString());
         Assert.Equal("grid", lamp.GetProperty("power_source").GetString());
         Assert.Equal("2031-01-01", lamp.GetProperty("warranty_expiry").GetString());
+        foreach (var item in new[] { lamp, Assert.Single(detail.GetProperty("fixtures").EnumerateArray()) })
+        {
+            Assert.Equal("Detail manufacturer", item.GetProperty("manufacturer").GetString());
+            Assert.Equal("Detail LED model", item.GetProperty("lamp_model").GetString());
+            Assert.Equal(code, item.GetProperty("lamp_code").GetString());
+        }
     }
 
     [Fact]
@@ -212,7 +220,7 @@ public sealed class PoleDetailEndpointTests(AssetImportFixture fixture)
             }
         });
 
-    private Task NewFixtureAsync(string poleId, int watt, DateOnly? removed, DateOnly? warranty = null)
+    private Task NewFixtureAsync(string poleId, int watt, DateOnly? removed, DateOnly? warranty = null, string? lampCode = null)
         => fixture.QueryAsync(async db =>
         {
             using (db.EnterUnscopedSystemWriteBackdoor())
@@ -222,6 +230,9 @@ public sealed class PoleDetailEndpointTests(AssetImportFixture fixture)
                 {
                     PoleId = poleId, CommuneId = pole.CommuneId, FixtureType = FixtureType.LedRoadLamp,
                     PowerSource = PowerSource.Grid, LampWatt = watt, InstallDate = new DateOnly(2026, 1, 1),
+                    Manufacturer = lampCode is null ? null : "Detail manufacturer",
+                    LampModel = lampCode is null ? null : "Detail LED model",
+                    LampCode = lampCode,
                     RemovedDate = removed, WarrantyExpiry = warranty, DataSource = DataSource.PublicImagery,
                 });
                 await db.SaveChangesAsync();

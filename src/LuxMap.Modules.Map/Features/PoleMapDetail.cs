@@ -99,6 +99,9 @@ public sealed record PoleMapFixture
     public required string FixtureId { get; init; }
     public FixtureType FixtureType { get; init; }
     public PowerSource PowerSource { get; init; }
+    public string? Manufacturer { get; init; }
+    public string? LampModel { get; init; }
+    public string? LampCode { get; init; }
     public int LampWatt { get; init; }
     public int LampCount { get; init; }
     public DateOnly InstallDate { get; init; }
