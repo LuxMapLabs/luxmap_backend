@@ -224,6 +224,7 @@ public sealed class AssetImportFixture : LuxMapTestHost, IAsyncLifetime
                 "DELETE FROM feeder_repair_period WHERE commune_id = @c OR commune_id = @f;",
                 "DELETE FROM work_order_fault WHERE commune_id = @c OR commune_id = @f;",
                 "DELETE FROM work_order WHERE commune_id = @c OR commune_id = @f;",
+                "DELETE FROM fault_admin_delivery WHERE commune_id = @c OR commune_id = @f;",
                 "DELETE FROM fault WHERE commune_id = @c OR commune_id = @f;",
                 // Same RESTRICT edge, same trap. Currently no test here leaves one behind, but a net
                 // with a known hole in it is not much of a net — and the hole is invisible until a

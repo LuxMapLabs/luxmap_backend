@@ -97,14 +97,30 @@ public static class AccountMailTemplate
             "Truy cập LuxMap", passwordNote, help, email));
     }
 
+    public static (string Subject, string Text, string Html) RenderHardwareFault(
+        string fullName, string faultId, string details, Uri link)
+    {
+        var subject = $"[LuxMap] Manager báo lỗi phần cứng IoT – {faultId}";
+        const string opening = "Quản lý đã chuyển một sự cố phần cứng IoT để bạn kiểm tra.";
+        const string signIn = "Đăng nhập LuxMap để mở trang quản lý IoT.";
+        var text = $"Chào {fullName},\n\n{opening}\n\n{details}\n\nMở quản lý IoT: {link}\n\n{signIn}";
+        return (subject, text, RenderHtml(subject, opening, "Sự cố IoT", "Báo lỗi phần cứng", fullName,
+            opening, faultId, link, "Mở quản lý IoT", signIn, "Thông báo tự động từ LuxMap.", faultDetails: details));
+    }
+
     private static string RenderHtml(string subject, string preheader, string eyebrow, string heading,
         string fullName, string opening, string username, Uri link, string action,
-        string afterButton, string ignoreNote, string? email = null)
+        string afterButton, string ignoreNote, string? email = null, string? faultDetails = null)
     {
         var e = Encoder;
         var emailRow = email is null ? "" : $"""
             <tr><td style="padding-top:12px;font-size:13px;line-height:20px;color:{Muted};">Email mới</td>
             <td align="right" style="padding-top:12px;font-size:14px;line-height:20px;color:{Navy};word-break:break-word;">{e.Encode(email)}</td></tr>
+            """;
+        var detailsRows = faultDetails is null ? "" : $"""
+            <tr><td colspan="2" style="padding:12px 0;font-size:14px;line-height:21px;color:{Ink};">
+            {string.Join("<br>", faultDetails.Split('\n').Select(e.Encode))}
+            </td></tr>
             """;
         var html = $"""
             <!DOCTYPE html>
@@ -137,10 +153,11 @@ public static class AccountMailTemplate
                       <tr><td style="background-color:#f6f8fb;border:1px solid {Line};border-radius:8px;padding:14px 18px;">
                         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                           <tr>
-                            <td style="font-size:13px;line-height:20px;color:{Muted};">Tên đăng nhập</td>
+                            <td style="font-size:13px;line-height:20px;color:{Muted};">{(faultDetails is null ? "Tên đăng nhập" : "Mã sự cố")}</td>
                             <td align="right" style="font-size:16px;line-height:20px;font-weight:700;color:{Navy};font-family:Consolas,Menlo,'Courier New',monospace;">{e.Encode(username)}</td>
                           </tr>
                           {emailRow}
+                          {detailsRows}
                         </table>
                       </td></tr>
                     </table>
