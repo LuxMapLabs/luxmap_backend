@@ -368,6 +368,8 @@ public sealed class PoleCurrentStatusConfiguration : IEntityTypeConfiguration<Po
         builder.Property(status => status.UpdatedAt).HasDefaultValueSql("now()");
 
         builder.HasContractEnum(status => status.FixtureStatus);
+        builder.HasContractEnum(status => status.StatusSourceChannel);
+        builder.Property(status => status.StatusWorkOrderId).HasColumnType("text");
 
         builder.HasCommuneScope();
 
@@ -381,6 +383,10 @@ public sealed class PoleCurrentStatusConfiguration : IEntityTypeConfiguration<Po
         // PHOTO-REVIEW: a human classification has no AI score; unknown still cannot carry one.
         builder.ToTable(table =>
         {
+            table.HasCheckConstraint(
+                "ck_pole_current_status_repair_source",
+                "(status_source_channel IS NOT DISTINCT FROM 'repair') = (status_work_order_id IS NOT NULL)");
+
             table.HasCheckConstraint(
                 "ck_pole_current_status_confidence_matches_status",
                 "fixture_status <> 'unknown' OR status_confidence IS NULL");

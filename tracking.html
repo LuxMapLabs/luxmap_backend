@@ -39,6 +39,19 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="card" id="pole-status-source">
+    <strong>POLE-STATUS-SOURCE — nguồn trạng thái chi tiết cột · 12/12/2026</strong>
+    <p><span class="tag t-next">Đã kiểm hồi quy · chờ triển khai</span>
+    API đọc nguồn đã xác lập phân loại. Khi Quản lý nghiệm thu, trả <code>repair</code> và mã phiếu nếu người gọi được xem.
+    Migration điền lại nguồn cho hàng cũ có bằng chứng khớp. Dấu thời gian giúp nhận ra nguồn hết hiệu lực nếu bản API cũ vừa ghi.</p>
+    <p>Build thành công. 34 test hồi quy API đạt trên PostGIS, gồm nghiệm thu RFC-11, ảnh ON giữ nguồn,
+    ảnh OFF cập nhật nguồn, quyền xem mã phiếu, lượt ghi từ API cũ và migration up/down/up.
+    OpenAPI lint đạt với 11 cảnh báo có sẵn. Lượt chạy đầy đủ gặp lỗi FFmpeg cũng tái hiện trên nhánh gốc,
+    và một lần login fixture trả 500 trước bước kiểm ảnh. Ca kiểm ảnh đạt khi chạy lại.</p>
+    <p>Thay đổi trong Map, Survey, WorkOrders, Assets, migration <code>AddPoleStatusSource</code>, test API và OpenAPI.
+    Xem <a href="docs/contract-drift.md#pole-status-source--nguồn-trạng-thái-chi-tiết-cột-12122026">PSS-1…PSS-4</a>.
+    Commit <code>fix(map): report the published pole status source</code>.</p>
+  </div>
   <div class="card" id="repair-fixture-web-readbacks">
     <strong>REPAIR-FIXTURE-WEB — dữ liệu màn duyệt WP5 · 12/12/2026</strong>
     <p><span class="tag t-done">Đã hiện thực và kiểm tra · chưa triển khai</span>

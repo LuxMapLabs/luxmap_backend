@@ -288,7 +288,8 @@ public sealed class SurveyReviewService(LuxMapDbContext db, ICurrentActorAccesso
                 var history = SurveyPublicationRules.History(target, sweep, run.RunId, poles[target.PoleId].CommuneId, now, ActorId);
                 db.Add(history);
                 if (await PoleStatusPublication.StageAsync(db, target.PoleId, history.CommuneId,
-                    history.ClassifiedAs, history.StatusConfidence, history.EvaluatedAt, now, sweep.SweepId, run.RunId, ct)
+                    history.ClassifiedAs, history.StatusConfidence, history.EvaluatedAt, now, sweep.SweepId, run.RunId,
+                    PoleStatusSourceChannel.Cv, ct)
                     && choice is not null && SurveyPublicationRules.FaultFor(choice.Status) is { } type)
                     faults.Add((choice, type));
                 if (choice is not null && choice.Status != FixtureStatus.Unknown)

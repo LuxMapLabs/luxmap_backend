@@ -1026,6 +1026,18 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("status_confidence");
 
+                    b.Property<string>("StatusSourceChannel")
+                        .HasColumnType("text")
+                        .HasColumnName("status_source_channel");
+
+                    b.Property<DateTime?>("StatusSourceRecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("status_source_recorded_at");
+
+                    b.Property<string>("StatusWorkOrderId")
+                        .HasColumnType("text")
+                        .HasColumnName("status_work_order_id");
+
                     b.Property<DateTime>("UpdatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -1051,6 +1063,10 @@ namespace LuxMap.Persistence.Migrations
                             t.HasCheckConstraint("ck_pole_current_status_confidence_range", "status_confidence IS NULL OR (status_confidence >= 0 AND status_confidence <= 1 AND status_confidence <> 'NaN'::float8 AND status_confidence <> 'Infinity'::float8 AND status_confidence <> '-Infinity'::float8)");
 
                             t.HasCheckConstraint("ck_pole_current_status_fixture_status", "\"fixture_status\" IN ('normal', 'dim', 'out', 'unknown')");
+
+                            t.HasCheckConstraint("ck_pole_current_status_repair_source", "(status_source_channel IS NOT DISTINCT FROM 'repair') = (status_work_order_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_pole_current_status_status_source_channel", "\"status_source_channel\" IS NULL OR \"status_source_channel\" IN ('cv', 'iot', 'field_report', 'repair')");
                         });
 
                     b.HasAnnotation("LuxMap:CommuneScopeApplied", true);

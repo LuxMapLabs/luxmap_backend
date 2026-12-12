@@ -29486,7 +29486,20 @@
             "nullable": true
           },
           "source_channel": {
-            "$ref": "#/components/schemas/SourceChannel"
+            "enum": [
+              "cv",
+              "iot",
+              "field_report",
+              "repair",
+              null
+            ],
+            "type": "string",
+            "description": "Source of the current classification. Null for an imported initial status or unknown provenance.",
+            "nullable": true
+          },
+          "work_order_id": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

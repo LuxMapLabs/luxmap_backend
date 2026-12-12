@@ -28,10 +28,11 @@ public sealed class LampStatePublisher(LuxMapDbContext db, IAuditTrail audit, IC
             var current = await db.Set<PoleCurrentStatus>().SingleOrDefaultAsync(x => x.PoleId == report.PoleId, ct);
             var off = report.State == ObservedLampState.Off;
             var status = SurveyPublicationRules.PhotoStatus(off ? "off" : "on", current?.FixtureStatus);
-            // ON cannot rebut dim: a kept classification keeps its confidence too, and only its observation clock moves (PP-9).
+            // ON cannot rebut dim. A preserved classification keeps its confidence and source (PP-9).
             var preserve = !off && current?.FixtureStatus == status;
             if (!await PoleStatusPublication.StageAsync(db, pole.PoleId, pole.CommuneId, status,
-                preserve ? current!.StatusConfidence : null, report.ObservedAt, now, null, null, ct))
+                null, report.ObservedAt, now, null, null, PoleStatusSourceChannel.FieldReport, ct,
+                preserveClassification: preserve))
             {
                 outcomes.Add(new(pole.PoleId, report.State, false, "not_newer", null, null));
                 continue;

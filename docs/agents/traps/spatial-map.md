@@ -86,7 +86,10 @@ tên đó trong cả `src/` trước.
 
 **Hợp đồng chi tiết cột:** `fixture=null` khi không có bóng đang dùng; `iot_node=null`, `runtime_history=[]` theo mô hình IoT ở tủ.
 Baseline có bản hiện tại + danh sách theo chiều; history tối đa 30 điểm, cũ → mới (`PoleDetailService.HistoryAsync`).
-Trạng thái đọc **quan sát công bố gần nhất** (sweep hoặc ảnh cột được xác nhận, `PoleStatusPublication`), chưa có thì `unknown`.
+Trạng thái đọc từ `PoleStatusPublication`, chưa có thì `unknown`. Chỉ dùng `status_source_channel` khi dấu thời gian
+`status_source_recorded_at` khớp `updated_at` (PSS-1, PSS-4);
+ảnh hoặc báo cáo ON chỉ giữ phân loại cũ thì giữ cả nguồn cũ. Khi nguồn là `repair`, chỉ trả mã phiếu đã công bố qua query filter
+của `WorkOrder` (xã và phân công). Lịch sử bảo trì dùng một tiêu chí khác nên mã phiếu ở đó có thể khác.
 Properties bản đồ lấy từ `MapProperties` / spec; có `warranty_status` (`WarrantyWindow`), không tự duy trì danh sách cũ thiếu trường.
 
 **Cái gì được LIỆT KÊ phải mở được.** Danh sách frame của chi tiết cột và `GET /frames/{id}/thumbnail` dùng **cùng một**

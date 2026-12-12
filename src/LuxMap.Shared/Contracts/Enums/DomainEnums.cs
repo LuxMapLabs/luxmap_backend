@@ -85,6 +85,15 @@ public enum SourceChannel
     FieldReport,
 }
 
+/// <summary>The source of a pole's current classification, including verified repairs.</summary>
+public enum PoleStatusSourceChannel
+{
+    Cv,
+    Iot,
+    FieldReport,
+    Repair,
+}
+
 /// <summary>
 /// data_source : field | public_imagery | calibration_rig | simulated — <em>where the data came
 /// from</em>. A different axis from <see cref="SourceChannel"/>; one record carries both at once.

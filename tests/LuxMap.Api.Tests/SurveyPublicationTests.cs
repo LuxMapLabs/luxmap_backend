@@ -598,7 +598,8 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
         Assert.Equal(baseline, detail.LuminanceBaseline);
 
         Assert.Equal(FixtureStatus.Dim, detail.CurrentStatus.FixtureStatus);
-        Assert.Equal(SourceChannel.Cv, detail.CurrentStatus.SourceChannel);
+        Assert.Equal(PoleStatusSourceChannel.Cv, detail.CurrentStatus.SourceChannel);
+        Assert.Null(detail.CurrentStatus.WorkOrderId);
         Assert.Equal(captures[3].At.AddSeconds(5), detail.CurrentStatus.DeterminedAt);
 
         var fault = Assert.Single(detail.OpenFaults);

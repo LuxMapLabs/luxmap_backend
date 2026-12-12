@@ -1,5 +1,16 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## POLE-STATUS-SOURCE — nguồn trạng thái chi tiết cột (12/12/2026)
+
+**Mỹ yêu cầu hiện thực theo báo lỗi của FE ngày 12/12/2026 · SELF-SIGNED, chờ WP5/WP6 xác nhận ở FW.**
+
+| Mã | Hợp đồng bổ sung cho `GET /map/poles/{pole_id}` |
+|---|---|
+| PSS-1 | `current_status.source_channel` là nguồn đã xác lập phân loại hiện tại: `cv` (sweep đã công bố hoặc ảnh dùng nhãn AI), `field_report` (nhãn ảnh do người đặt hoặc báo cáo ON/OFF hiện trường được duyệt), `repair` (nghiệm thu theo RS-1…RS-5 và RFC-11), `iot` (dành cho quan sát IoT, hiện chưa có đường ghi). Demo import và dữ liệu cũ thiếu bằng chứng trả `null`. Enum `source_channel` của sự cố vẫn theo Contract §1.6. |
+| PSS-2 | `current_status.work_order_id` trả mã chính xác của phiếu đã công bố trạng thái `repair` nếu phiếu nằm trong phạm vi xã và phân công của người gọi. Các trường hợp khác trả `null`. Đây là một trường riêng với `last_maintenance_work_order_id`. |
+| PSS-3 | Nếu ảnh/báo cáo ON chỉ giữ kết luận normal/dim theo PP-9, giữ cả nguồn, mã phiếu và confidence của kết luận đó. Vẫn tiến mốc quan sát để chặn dữ liệu đến muộn. Khi công bố phân loại khác, ghi nguồn mới cùng trạng thái và xoá mã phiếu cũ nếu nguồn mới khác `repair`. |
+| PSS-4 | Migration thêm các cột nullable vào `pole_current_status`. Điền nguồn cũ từ liên kết sweep/run, quyết định ảnh hoặc audit khớp lần công bố. Giữ `null` khi không đủ bằng chứng, kể cả bản ghi cũ từ ON giữ phân loại mà nguồn trước đó chưa được lưu. So `status_source_recorded_at` với `updated_at` để nhận ra nguồn hết hiệu lực khi phiên bản cũ ghi trong lúc triển khai hoặc rollback ứng dụng. Khi lệch, trả nguồn và mã phiếu `null` cho tới lúc có kết luận mới. |
+
 ## Ảnh bảo dưỡng theo tài sản (12/12/2026)
 
 **Mỹ duyệt 12/12/2026 · SELF-SIGNED, chờ WP5/WP6 xác nhận ở FW.** Quyết định này thay phần gắn ảnh cấp phiếu của AM-B6 cho upload mới. Contract giữ version hiện hành.

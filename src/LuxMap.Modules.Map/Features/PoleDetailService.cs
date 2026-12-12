@@ -7,6 +7,7 @@ using LuxMap.Modules.Faults.Entities;
 using LuxMap.Modules.Survey.Entities;
 using LuxMap.Modules.Survey.Processing;
 using LuxMap.Modules.Survey.Review;
+using LuxMap.Modules.WorkOrders.Entities;
 using LuxMap.Persistence;
 using LuxMap.Persistence.Settings;
 using LuxMap.Shared.Contracts.Enums;
@@ -19,7 +20,7 @@ namespace LuxMap.Modules.Map.Features;
 
 /// <summary>
 /// The pole screen behind <c>GET /map/poles/{pole_id}</c> (BE-20). One method, a handful of small
-/// queries on indexed keys — no joins across modules in SQL, so each module's query filter applies.
+/// queries on indexed keys that respect each module's query filter.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -88,7 +89,20 @@ public sealed class PoleDetailService(
             .NewestFirst().Select(f => f.FixtureId).FirstOrDefaultAsync(ct);
 
         var status = await db.Set<PoleCurrentStatus>().AsNoTracking()
-            .Where(s => s.PoleId == poleId).SingleOrDefaultAsync(ct);
+            .Where(s => s.PoleId == poleId)
+            .Select(s => new PoleMapStatus
+            {
+                FixtureStatus = s.FixtureStatus,
+                StatusConfidence = s.StatusConfidence,
+                DeterminedAt = s.LastEvaluatedAt ?? s.LastSeenAt,
+                // An older writer can advance the status without refreshing the provenance.
+                SourceChannel = s.StatusSourceRecordedAt == s.UpdatedAt ? s.StatusSourceChannel : null,
+                WorkOrderId = s.StatusSourceRecordedAt == s.UpdatedAt
+                    ? db.Set<WorkOrder>().Where(w => w.WorkOrderId == s.StatusWorkOrderId)
+                        .Select(w => w.WorkOrderId).FirstOrDefault()
+                    : null,
+            })
+            .SingleOrDefaultAsync(ct);
 
         var baselines = await CurrentBaselinesAsync(poleId, anchorId, ct);
         var maintained = (await maintenance.ReadAsync([poleId], ct)).GetValueOrDefault(poleId);
@@ -107,14 +121,7 @@ public sealed class PoleDetailService(
             Location = pole.Geom is null ? null : new PoleMapLocation(pole.Geom.Y, pole.Geom.X),
             Fixture = fixtures.FirstOrDefault(),
             Fixtures = fixtures,
-            CurrentStatus = new PoleMapStatus
-            {
-                // No row = no published sweep ever covered the pole = `unknown` (Contract 3.1).
-                FixtureStatus = status?.FixtureStatus ?? FixtureStatus.Unknown,
-                StatusConfidence = status?.StatusConfidence,
-                DeterminedAt = status?.LastEvaluatedAt ?? status?.LastSeenAt,
-                SourceChannel = status is null ? null : SourceChannel.Cv,
-            },
+            CurrentStatus = status ?? new PoleMapStatus { FixtureStatus = FixtureStatus.Unknown },
             IotNode = null,
             LuminanceBaseline = baselines.OrderByDescending(b => b.ComputedAt).FirstOrDefault(),
             LuminanceBaselines = baselines,

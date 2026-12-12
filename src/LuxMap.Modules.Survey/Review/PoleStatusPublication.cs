@@ -5,12 +5,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LuxMap.Modules.Survey.Review;
 
-/// <summary>One current-status writer for accepted sweeps, confirmed operational photos and verified repairs.</summary>
+/// <summary>One current-status writer for published sweeps, field observations and verified repairs.</summary>
 internal static class PoleStatusPublication
 {
     public static async Task<bool> StageAsync(LuxMapDbContext db, string poleId, string communeId,
         FixtureStatus status, double? confidence, DateTime evaluatedAt, DateTime now,
-        string? sweepId, long? runId, CancellationToken ct)
+        string? sweepId, long? runId, PoleStatusSourceChannel sourceChannel, CancellationToken ct,
+        bool preserveClassification = false, string? workOrderId = null)
     {
         if (status == FixtureStatus.Unknown && confidence is not null
             || confidence is { } c && (!double.IsFinite(c) || c is < 0 or > 1))
@@ -18,7 +19,20 @@ internal static class PoleStatusPublication
         var current = await db.Set<PoleCurrentStatus>().SingleOrDefaultAsync(p => p.PoleId == poleId, ct);
         if (!SurveyPublicationRules.IsNewer(evaluatedAt, current?.LastEvaluatedAt ?? current?.LastSeenAt)) return false;
         if (current is null) { current = new() { PoleId = poleId, CommuneId = communeId }; db.Add(current); }
-        current.FixtureStatus = status; current.StatusConfidence = confidence;
+        if (!preserveClassification)
+        {
+            current.FixtureStatus = status;
+            current.StatusConfidence = confidence;
+            current.StatusSourceChannel = sourceChannel;
+            current.StatusWorkOrderId = workOrderId;
+        }
+        else if (current.StatusSourceRecordedAt != current.UpdatedAt)
+        {
+            // An older API can publish between the migration and deployment, or during an app rollback.
+            current.StatusSourceChannel = null;
+            current.StatusWorkOrderId = null;
+        }
+        current.StatusSourceRecordedAt = now;
         current.LastSeenAt = status == FixtureStatus.Unknown ? null : evaluatedAt;
         current.LastEvaluatedAt = evaluatedAt; current.LastRunId = runId;
         current.LastSweepId = sweepId; current.UpdatedAt = now;

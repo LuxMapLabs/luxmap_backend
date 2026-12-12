@@ -117,19 +117,21 @@ public sealed record PoleMapFixture
 }
 
 /// <summary>
-/// <c>unknown</c> with null timestamps when no sweep has been published for the pole — the CORRECT
-/// answer for a pole nothing has classified, not a placeholder (Contract 3.1).
+/// <c>unknown</c> with no timestamp or source when the pole has no classification.
 /// </summary>
 public sealed record PoleMapStatus
 {
     public FixtureStatus FixtureStatus { get; init; }
     public double? StatusConfidence { get; init; }
 
-    /// <summary>When the pole was evaluated (survey time, not review time).</summary>
+    /// <summary>Observation time, including repair completion for a newly published repair.</summary>
     public DateTime? DeterminedAt { get; init; }
 
-    /// <summary><c>cv</c> whenever a status row exists: only a published sweep writes it. Null otherwise.</summary>
-    public SourceChannel? SourceChannel { get; init; }
+    /// <summary>Source of the classification, or null when there is no recorded source.</summary>
+    public PoleStatusSourceChannel? SourceChannel { get; init; }
+
+    /// <summary>The repair behind the current classification, if the caller can see the order.</summary>
+    public string? WorkOrderId { get; init; }
 }
 
 public sealed record PoleMapBaseline
