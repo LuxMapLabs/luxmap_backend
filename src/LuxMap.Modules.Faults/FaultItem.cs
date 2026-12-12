@@ -49,9 +49,9 @@ public record FaultItem
     public string? OriginNodeId { get; init; }
     public string? FeederId { get; init; }
     public string? CabinetId { get; init; }
-    public FaultAdminReportState? AdminReport { get; init; }
     public string? IotAnomalyCode { get; init; }
     public DateTime? RecoveredAt { get; init; }
+    public FaultAdminReportState? AdminReport { get; init; }
 }
 
 /// <summary><c>location{lat,lng}</c> — EPSG:4326 degrees.</summary>

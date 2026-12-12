@@ -25847,9 +25847,6 @@
             "type": "string",
             "nullable": true
           },
-          "admin_report": {
-            "$ref": "#/components/schemas/FaultAdminReportState"
-          },
           "iot_anomaly_code": {
             "type": "string",
             "nullable": true
@@ -25859,6 +25856,9 @@
             "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
             "format": "date-time",
             "nullable": true
+          },
+          "admin_report": {
+            "$ref": "#/components/schemas/FaultAdminReportState"
           }
         },
         "additionalProperties": false
@@ -30622,9 +30622,6 @@
             "type": "string",
             "nullable": true
           },
-          "admin_report": {
-            "$ref": "#/components/schemas/FaultAdminReportState"
-          },
           "iot_anomaly_code": {
             "type": "string",
             "nullable": true
@@ -30634,6 +30631,9 @@
             "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
             "format": "date-time",
             "nullable": true
+          },
+          "admin_report": {
+            "$ref": "#/components/schemas/FaultAdminReportState"
           },
           "client_op_id": {
             "type": "string"
