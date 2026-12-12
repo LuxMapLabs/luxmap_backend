@@ -200,8 +200,7 @@ Return and recompletion preserve the original logs, including time, source, note
 A second actual visit requires a new WO. Verify/cancel never erases first-done history. Maintenance never creates/retires/edits fixtures,
 changes faults or pole status, starts a feeder repair period, or changes lighting modes/credentials. Lamp replacement remains a Manager asset edit.
 
-Evidence is optional `observation` at WO level, through the existing upload/list/original/thumbnail routes. Reject before/after and any pole_id.
-Keep JPEG, replay, assigned-engineer and in_progress rules. No after-photo requirement, per-target proof, pole-photo publication or maintenance PDF attachment.
+Observation photos are optional and attach to individual targets through the existing evidence routes. See [Evidence theo tài sản](#evidence-theo-tài-sản-am-b6ab).
 
 List/detail/agenda add ordered `asset_targets: [{asset_kind,asset_id}]` (`[]` for other kinds). Detail also adds `maintenance_ids[]` in target order,
 empty before first done and retained after return/recompletion. `GET /api/v1/work-orders/{id}/assets` uses `ReadWorkOrders` and normal pagination,
@@ -220,6 +219,38 @@ Agenda groups maintenance under its commune without a road; navigation uses the 
 Notices label it “bảo dưỡng”. Work-order status statistics JSON/CSV include maintenance after GPS when grouping by kind; commune/all filters include it,
 segment filters exclude it. Repair timeliness remains repair-only. Maintenance consumes normal engineer-day/week load in dispatch and recurring-survey
 selection, but preview explicitly rejects maintenance and suggestions keep their five categories. The due list remains the Manager's manual entry point.
+
+### Evidence theo tài sản (AM-B6a/b)
+
+Mỹ duyệt ngày 12/12/2026. WP5 và WP6 xác nhận ở FW trước khi hợp nhất vào Contract.
+
+`POST /api/v1/work-orders/{id}/evidence` dùng `multipart/form-data`. Với phiếu `maintenance`, gửi:
+
+| Trường | Giá trị |
+|---|---|
+| `file` | JPEG theo magic bytes, tối đa 16 MiB, toàn request tối đa 17 MiB |
+| `kind` | `observation` |
+| `captured_at`, `lat`, `lng` | Cùng quy ước evidence hiện hành |
+| `asset_kind`, `asset_id` | Cặp bắt buộc, lấy nguyên từ một mục `asset_targets`, ví dụ `cabinet` và `CAB-001` |
+| `client_op_id` | UUID tùy chọn, mobile giữ nguyên một UUID và form cho mỗi ảnh khi gửi lại |
+
+`asset_kind` nhận đúng `cabinet` hoặc `iot_node`. ID có tiền tố tương ứng `CAB-` hoặc `NODE-` và ít nhất ba chữ số ASCII, tối đa 32 ký tự cả tiền tố.
+Thiếu, rỗng hoặc sai định dạng nhận 400 `VALIDATION_FAILED` với `details.field`. Cùng mã khi phiếu bảo dưỡng gửi `pole_id`
+hoặc phiếu loại khác gửi trường tài sản. Cặp đúng định dạng nhưng ngoài mục tiêu của phiếu nhận 404 `ASSET_NOT_FOUND`.
+Phản hồi tra cứu chỉ dựa trên danh sách mục tiêu của phiếu. Quyền đọc phiếu, kỹ sư được giao, điều kiện `in_progress` cho ảnh mới,
+`400 EVIDENCE_KIND_NOT_ALLOWED`, `409 WORK_ORDER_NOT_IN_PROGRESS`, `413 UPLOAD_TOO_LARGE` và `415 UNSUPPORTED_IMAGE_FORMAT` theo evidence hiện hành.
+
+Upload mới trả 201. Cùng người gửi dùng lại UUID với cùng phiếu, nhãn và cặp tài sản trả 200 cùng ảnh nếu còn quyền, kể cả sau `complete`.
+Dùng lại UUID với cặp khác (kể cả UUID của ảnh cũ cấp phiếu) trả 409 `IDEMPOTENCY_CONFLICT`.
+Có thể nộp phiếu khi bất kỳ mục tiêu nào chưa có ảnh, kể cả khi phiếu chưa có ảnh nào.
+
+POST 201/200 và GET `/api/v1/work-orders/{id}/evidence` trả `asset_kind`, `asset_id`. Ảnh cấp phiếu đã có và ảnh ngoài luồng bảo dưỡng trả cả hai trường `null`.
+GET hỗ trợ `?asset_id=CAB-001`, lọc đúng ID trước khi đếm và phân trang. ID hợp lệ không có ảnh khớp trả trang rỗng.
+Web nhóm ảnh theo cặp tài sản, hiển thị riêng ảnh cũ cấp phiếu và dùng lại đường dẫn original/thumbnail trên từng item.
+
+Áp migration `LinkMaintenanceEvidenceToAssetTarget` rồi phát hành BE trước khi mobile gửi hai trường mới. Với ảnh đang chờ gửi từ app cũ,
+kỹ sư cần chọn mục tiêu trước. Nếu ảnh đã xuất hiện ở cấp phiếu, giữ bản ghi cũ. Quay lui ứng dụng BE giữ schema bổ sung và tạm dừng luồng
+upload mới trên mobile cho tới khi BE hỗ trợ lại. Hiển thị ảnh trong nhật ký tài sản sau verify thuộc lượt riêng.
 
 ### Offline use and consumer rollout
 

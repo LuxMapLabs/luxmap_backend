@@ -1,5 +1,16 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## Ảnh bảo dưỡng theo tài sản (12/12/2026)
+
+**Mỹ duyệt 12/12/2026 · SELF-SIGNED, chờ WP5/WP6 xác nhận ở FW.** Quyết định này thay phần gắn ảnh cấp phiếu của AM-B6 cho upload mới. Contract giữ version hiện hành.
+
+| Mã | Quyết định |
+|---|---|
+| AM-B6a | POST multipart evidence của phiếu `maintenance` cần `kind=observation` và cặp `asset_kind` (`cabinet\|iot_node`), `asset_id` đúng một mục trong `asset_targets`. Thiếu/sai trường, `pole_id` trên maintenance hoặc trường tài sản trên loại phiếu khác → 400 `VALIDATION_FAILED` + `details.field`; đúng định dạng nhưng không thuộc phiếu → 404 `ASSET_NOT_FOUND`. Giữ quyền, JPEG và trạng thái upload. `complete` vẫn không đòi ảnh. |
+| AM-B6b | POST 201/200 và GET evidence trả cặp tài sản; ảnh cũ và ảnh không gắn tài sản trả hai trường null. GET `?asset_id=` lọc trước count/phân trang; ID hợp lệ không khớp → trang rỗng. Retry so cả cặp tài sản; giữ nguyên UUID và form giữa các lần gửi. Đính ảnh vào lịch sử tài sản sau verify là lượt riêng. |
+
+[Hợp đồng chi tiết và thứ tự phát hành](asset-maintenance.md#evidence-theo-tài-sản-am-b6ab).
+
 ## ASSET-MAINTENANCE B — phiếu bảo trì tủ và node (09/12/2026)
 
 **Mỹ ký D-1…D-13 và addendum cuối “Chỉ tủ và node”; API SELF-SIGNED, nền tạm tới FW.**
@@ -14,7 +25,7 @@ Không tăng version hay sửa Contract trong lượt này. Im lặng với thay
 | AM-B3 | D-7 A: done **đầu tiên** tạo đúng một `asset_maintenance` mỗi WO×target, `client_op_id=null`, `work_order_id` do server gắn. Giờ thực hiện = completed_at chuẩn hoá, performer = actor kỹ sư, note = report trim 10..2000. Source/xã từ từng tài sản hiện tại dưới khoá, node chỉ calibration_rig/simulated. Phiếu, N log, **một** audit WorkOrder/Completed chứa snapshot N log, notification và sync receipt (nếu có) trong cùng SaveChanges/transaction. Không N audit riêng cho N log. |
 | AM-B4 | Return giữ log đầu, giữ reservation; recomplete chỉ sửa báo cáo/completed_at của WO, không sửa/thêm log. Thăm lại thật = WO mới. Verify/cancel nhả targets, không xoá log. Hai partial unique log indexes là chốt một WO×tủ/node. |
 | AM-B5 | D-8: một WO maintenance chưa release cho mỗi tài sản; tủ và node gắn trên tủ là hai tài sản riêng. `work_order_asset_target` có typed XOR, thứ tự và release, FKs Restrict cùng xã, index xã đầy đủ và partial uniques cabinet/node chưa release. Conflict→409 `ASSET_ALREADY_IN_MAINTENANCE`; done vẫn giữ reservation. |
-| AM-B6 | D-9: ảnh evidence observation **tuỳ chọn cấp WO**, cấm before/after/pole_id. Không bắt ảnh sau, không publish ảnh/trạng thái cột, không PDF attachment bảo trì. JPEG/retry/scope/assignee/in_progress giữ luật evidence hiện có. |
+| AM-B6 | D-9 ban đầu: ảnh evidence observation tuỳ chọn cấp WO (AM-B6a/b thay cho upload mới), cấm before/after/pole_id. Không bắt ảnh sau, không publish ảnh/trạng thái cột, không PDF attachment bảo trì. JPEG/retry/scope/assignee/in_progress giữ luật evidence hiện có. |
 | AM-B7 | D-10: target/log mới cần active node. Cả DELETE inventory và DELETE `/iot/nodes/{nodeId}` kiểm chưa release dưới cùng khoá node **trước** thu hồi MQTT/nguồn/ghi lịch sử. Bị giữ→409 `ASSET_IN_USE`. Đóng phiếu cho phép xoá node active theo luật cũ; target/log giữ FK tới retained identity. Read target node đã xoá giữ id/xã/deleted_at và last visit; metadata hiện tại không còn (source/location/register/cabinet null), không bịa toạ độ/nguồn. |
 | AM-B8 | List/detail/agenda thêm `asset_targets` theo request order (`[]` loại khác); detail thêm `maintenance_ids` theo target order, giữ lần done đầu. GET `/work-orders/{id}/assets` ReadWorkOrders, paged theo position, kiểm parent commune+assignee trước; loại khác rỗng, maintenance `/poles` rỗng. Agenda maintenance nhóm xã, location mục tiêu đầu hoặc null. Notification gọi đúng “bảo trì”; status stats JSON/CSV có nhóm maintenance sau GPS, chỉ xuất nhóm có dữ liệu; repair timeliness không đổi. Maintenance vẫn tính tải kỹ sư của dispatch/recurrence; preview không nhận maintenance, năm category suggestions không đổi. |
 | AM-B9 | Default sync bundle chứa maintenance assigned/in_progress của caller và đủ `maintenance_assets[]` (scalar GET assets + work_order_id/position), cùng REPEATABLE READ snapshot, không credentials. Maintenance-only bundle có segment_ids rỗng. Named segment bundle giữ phạm vi cũ, maintenance_assets rỗng. Snapshot thay cache: done/đổi người/xã/cancel biến mất, return xuất hiện lại. Push tái dùng start/complete, kiểm capability mỗi op + UUID replay nguyên tử; không create WO/manual-history op. Ảnh vẫn upload ngoài JSON giữa start và complete. |

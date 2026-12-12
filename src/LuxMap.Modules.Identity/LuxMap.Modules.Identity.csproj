@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <EmbeddedResource Include="../../assets/branding/icon/png/icon-192.png" LogicalName="LuxMap.Branding.Icon.png" />
   </ItemGroup>
 
   <ItemGroup>

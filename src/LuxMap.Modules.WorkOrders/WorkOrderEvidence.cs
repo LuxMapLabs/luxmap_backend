@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using LuxMap.Modules.Assets.Entities;
+using LuxMap.Modules.Assets.Maintenance;
 using LuxMap.Modules.Faults;
 using LuxMap.Modules.Faults.Entities;
 using LuxMap.Modules.WorkOrders.Entities;
@@ -30,6 +31,10 @@ public sealed record EvidenceItem
 
     /// <summary>Optional direct pole link on a work-order photo (EV-4); null for fault photos.</summary>
     public string? PoleId { get; init; }
+
+    /// <summary>The target of a maintenance photo. Both fields are null on photos without an asset target.</summary>
+    public MaintenanceAssetKind? AssetKind { get; init; }
+    public string? AssetId { get; init; }
 
     public EvidenceKind Kind { get; init; }
     public DateTime CapturedAt { get; init; }
@@ -92,43 +97,70 @@ public sealed partial class WorkOrderEvidenceService(LuxMapDbContext db, ICurren
     /// <param name="Own">Visibility and ownership; 404 when not the caller's. Returns the parent's commune.</param>
     /// <param name="Writable">Label and state rules (400 / 409) — checked AFTER a replay, which answers whatever the state.</param>
     /// <param name="Lock">Row lock on the parent, taken after the image write and before the row is inserted.</param>
-    private sealed record Target(string? WorkOrderId, string? FaultId, string? PoleId, Func<CancellationToken, Task<string>> Own,
-        Func<CancellationToken, Task> Writable, FormattableString Lock);
+    private sealed record Target(string? WorkOrderId, string? FaultId, string? PoleId, MaintenanceTarget? Asset,
+        Func<CancellationToken, Task<string>> Own, Func<CancellationToken, Task> Writable, FormattableString Lock);
 
     private sealed record Upload(IFormFile File, EvidenceKind Kind, DateTime CapturedAt, double Lat, double Lng, Guid? Operation);
 
     /// <summary>A photo on a work order: the assignee, while it is in progress, labelled for the kind of order.</summary>
-    public Task<(EvidenceItem Item, bool Created)> UploadAsync(string id, IFormFile? file, string? kind,
-        string? capturedAt, string? lat, string? lng, string? clientOpId, string? poleId, CancellationToken ct)
+    public async Task<(EvidenceItem Item, bool Created)> UploadAsync(string id, IFormFile? file, string? kind,
+        string? capturedAt, string? lat, string? lng, string? clientOpId, string? poleId, string? assetKind, string? assetId, CancellationToken ct)
     {
         var upload = Parse(file, kind, capturedAt, lat, lng, clientOpId);
-        async Task<string> Own(CancellationToken token)
-        {
-            var order = await VisibleOrder(id, token);
-            if (order.TaskKind == TaskKind.Maintenance && poleId is not null) throw OptionalJson.Invalid("pole_id");
-            if (order.AssignedTo != ActorId) throw Error("WORK_ORDER_NOT_FOUND", HttpStatusCode.NotFound);
-            return order.CommuneId;
-        }
+        var order = await OwnedOrder(id, ct);
+        var asset = ParseAssetTarget(order.TaskKind, poleId, assetKind, assetId);
+        poleId = string.IsNullOrWhiteSpace(poleId) ? null : poleId;
         async Task Writable(CancellationToken token)
         {
-            var order = await VisibleOrder(id, token);
-            if (!AllowedKinds(order.TaskKind).Contains(upload.Kind))
+            var current = await VisibleOrder(id, token);
+            if (!AllowedKinds(current.TaskKind).Contains(upload.Kind))
                 throw Error("EVIDENCE_KIND_NOT_ALLOWED", HttpStatusCode.BadRequest,
-                    ("kind", WireEnum.Name(upload.Kind)), ("task_kind", WireEnum.Name(order.TaskKind)));
+                    ("kind", WireEnum.Name(upload.Kind)), ("task_kind", WireEnum.Name(current.TaskKind)));
             if (upload.Kind == EvidenceKind.FixtureLabel && string.IsNullOrWhiteSpace(poleId))
                 throw OptionalJson.Invalid("pole_id");
-            if (order.WoStatus != WorkOrderStatus.InProgress)
-                throw Error("WORK_ORDER_NOT_IN_PROGRESS", HttpStatusCode.Conflict, ("wo_status", WireEnum.Name(order.WoStatus)));
+            if (current.WoStatus != WorkOrderStatus.InProgress)
+                throw Error("WORK_ORDER_NOT_IN_PROGRESS", HttpStatusCode.Conflict, ("wo_status", WireEnum.Name(current.WoStatus)));
         }
-        return StoreAsync(new Target(id, null, poleId, Own, Writable,
-            $"SELECT 1 FROM work_order WHERE work_order_id = {id} FOR UPDATE"), upload, ct);
+        return await StoreAsync(new Target(id, null, poleId, asset, async token => (await OwnedOrder(id, token)).CommuneId,
+            Writable, $"SELECT 1 FROM work_order WHERE work_order_id = {id} FOR UPDATE"), upload, order.CommuneId, ct);
     }
+
+    private async Task<WorkOrder> OwnedOrder(string id, CancellationToken ct)
+    {
+        var order = await VisibleOrder(id, ct);
+        if (order.AssignedTo != ActorId) throw Error("WORK_ORDER_NOT_FOUND", HttpStatusCode.NotFound);
+        return order;
+    }
+
+    private static MaintenanceTarget? ParseAssetTarget(TaskKind taskKind, string? poleId, string? assetKind, string? assetId)
+    {
+        if (taskKind != TaskKind.Maintenance)
+        {
+            if (assetKind is not null) throw OptionalJson.Invalid("asset_kind");
+            if (assetId is not null) throw OptionalJson.Invalid("asset_id");
+            return null;
+        }
+        if (poleId is not null) throw OptionalJson.Invalid("pole_id");
+
+        var (kind, idSpec) = assetKind switch
+        {
+            "cabinet" => (MaintenanceAssetKind.Cabinet, PrefixedIds.ElectricalCabinet),
+            "iot_node" => (MaintenanceAssetKind.IotNode, PrefixedIds.IotNode),
+            _ => throw OptionalJson.Invalid("asset_kind"),
+        };
+        if (assetId is null || !MatchesId(assetId, idSpec)) throw OptionalJson.Invalid("asset_id");
+        return new(kind, assetId);
+    }
+
+    private static bool MatchesId(string id, PrefixedIdSpec spec) => id.Length <= 32 &&
+        id.Length >= spec.Prefix.Length + 1 + spec.Digits && id.StartsWith(spec.Prefix + "-", StringComparison.Ordinal) &&
+        id.Skip(spec.Prefix.Length + 1).All(char.IsAsciiDigit);
 
     /// <summary>
     /// A photo on a fault the caller REPORTED (BE-41, drift EV-2), while it is still open. Always an
     /// <c>observation</c>: a report fixes nothing, so it has no before or after.
     /// </summary>
-    public Task<(EvidenceItem Item, bool Created)> UploadToFaultAsync(string id, IFormFile? file,
+    public async Task<(EvidenceItem Item, bool Created)> UploadToFaultAsync(string id, IFormFile? file,
         string? capturedAt, string? lat, string? lng, string? clientOpId, CancellationToken ct)
     {
         var upload = Parse(file, "observation", capturedAt, lat, lng, clientOpId);
@@ -144,8 +176,8 @@ public sealed partial class WorkOrderEvidenceService(LuxMapDbContext db, ICurren
             if (!FaultStatusSets.IsOpen(fault.FaultStatus))
                 throw Error("FAULT_NOT_OPEN", HttpStatusCode.Conflict, ("fault_status", WireEnum.Name(fault.FaultStatus)));
         }
-        return StoreAsync(new Target(null, id, null, Own, Writable,
-            $"SELECT 1 FROM fault WHERE fault_id = {id} FOR UPDATE"), upload, ct);
+        return await StoreAsync(new Target(null, id, null, null, Own, Writable,
+            $"SELECT 1 FROM fault WHERE fault_id = {id} FOR UPDATE"), upload, await Own(ct), ct);
     }
 
     private static Upload Parse(IFormFile? file, string? kind, string? capturedAt, string? lat, string? lng, string? clientOpId)
@@ -168,12 +200,12 @@ public sealed partial class WorkOrderEvidenceService(LuxMapDbContext db, ICurren
         return new Upload(file, parsedKind, captured, Coordinate(lat, "lat", 90), Coordinate(lng, "lng", 180), operation);
     }
 
-    private async Task<(EvidenceItem Item, bool Created)> StoreAsync(Target target, Upload upload, CancellationToken ct)
+    private async Task<(EvidenceItem Item, bool Created)> StoreAsync(Target target, Upload upload, string communeId, CancellationToken ct)
     {
-        var communeId = await target.Own(ct);
         if (upload.Operation is { } op && await Replay(target, op, upload.Kind, ct) is { } replayed) return (replayed, false);
         await target.Writable(ct);
         await ValidatePole(target, communeId, ct);
+        await ResolveAssetTarget(target, ct);
 
         // A fixed expression from the id registry, no user input: the same draw the column DEFAULT makes.
         var nextId = $"SELECT {PrefixedIds.RepairEvidence.DefaultValueSql} AS \"Value\"";
@@ -200,11 +232,13 @@ public sealed partial class WorkOrderEvidenceService(LuxMapDbContext db, ICurren
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM pole WHERE pole_id = {poleId} AND commune_id = {communeId} FOR UPDATE", ct);
             await ValidatePole(target, communeId, ct);
         }
+        var assetTarget = await ResolveAssetTarget(target, ct);
 
         var row = new RepairEvidence
         {
             EvidenceId = evidenceId, WorkOrderId = target.WorkOrderId, FaultId = target.FaultId, PoleId = target.PoleId, CommuneId = communeId,
-            Kind = upload.Kind, CapturedAt = upload.CapturedAt, Lat = upload.Lat, Lng = upload.Lng,
+            AssetTargetPosition = assetTarget?.Position, Kind = upload.Kind,
+            CapturedAt = upload.CapturedAt, Lat = upload.Lat, Lng = upload.Lng,
             ObjectKey = stored.OriginalKey, ThumbnailKey = stored.ThumbnailKey, ByteCount = stored.OriginalBytes,
             ThumbnailBytes = stored.ThumbnailBytes, UploadedBy = ActorId, UploadedAt = UtcMicrosecondClock.UtcNow(),
             ClientOpId = upload.Operation,
@@ -224,7 +258,7 @@ public sealed partial class WorkOrderEvidenceService(LuxMapDbContext db, ICurren
             db.Entry(row).State = EntityState.Detached;
             return (await Replay(target, retry, upload.Kind, ct) ?? throw Error("IDEMPOTENCY_CONFLICT", HttpStatusCode.Conflict), false);
         }
-        return (Item(row), true);
+        return (Item(row, assetTarget), true);
     }
 
     private async Task ValidatePole(Target target, string communeId, CancellationToken ct)
@@ -237,23 +271,41 @@ public sealed partial class WorkOrderEvidenceService(LuxMapDbContext db, ICurren
             throw Error("POLE_NOT_IN_WORK_ORDER", HttpStatusCode.Conflict);
     }
 
-    /// <summary>The photo this user already sent with this key, if parent, label and nullable pole match exactly.</summary>
+    private async Task<WorkOrderAssetTarget?> ResolveAssetTarget(Target target, CancellationToken ct)
+    {
+        if (target.Asset is not { } asset) return null;
+        return await db.Set<WorkOrderAssetTarget>().AsNoTracking().SingleOrDefaultAsync(t =>
+            t.WorkOrderId == target.WorkOrderId && t.AssetKind == asset.AssetKind &&
+            (t.CabinetId == asset.AssetId || t.NodeId == asset.AssetId), ct)
+            ?? throw Error("ASSET_NOT_FOUND", HttpStatusCode.NotFound);
+    }
+
+    /// <summary>The photo this user already sent with this key, if parent, label and optional targets match exactly.</summary>
     private async Task<EvidenceItem?> Replay(Target target, Guid operation, EvidenceKind kind, CancellationToken ct)
     {
         var actorId = ActorId;
-        var earlier = await db.Set<RepairEvidence>().AsNoTracking()
+        var earlier = await db.Set<RepairEvidence>().AsNoTracking().Include(x => x.AssetTarget)
             .FirstOrDefaultAsync(x => x.UploadedBy == actorId && x.ClientOpId == operation, ct);
         if (earlier is null) return null;
-        if (earlier.WorkOrderId != target.WorkOrderId || earlier.FaultId != target.FaultId || earlier.Kind != kind || earlier.PoleId != target.PoleId)
+        if (earlier.WorkOrderId != target.WorkOrderId || earlier.FaultId != target.FaultId || earlier.Kind != kind ||
+            earlier.PoleId != target.PoleId || earlier.AssetTarget?.AssetKind != target.Asset?.AssetKind ||
+            AssetIdOf(earlier.AssetTarget) != target.Asset?.AssetId)
             throw Error("IDEMPOTENCY_CONFLICT", HttpStatusCode.Conflict);
-        return Item(earlier);
+        return Item(earlier, earlier.AssetTarget);
     }
 
-    public async Task<PagedResult<EvidenceItem>> ListAsync(string id, PageRequest page, string? poleId, CancellationToken ct)
+    public async Task<PagedResult<EvidenceItem>> ListAsync(string id, PageRequest page, string? poleId, string? assetId, CancellationToken ct)
     {
         await VisibleOrder(id, ct);
-        var query = db.Set<RepairEvidence>().AsNoTracking().Where(x => x.WorkOrderId == id);
+        var query = db.Set<RepairEvidence>().AsNoTracking().Include(x => x.AssetTarget).Where(x => x.WorkOrderId == id);
         if (poleId is not null) query = query.Where(x => x.PoleId == poleId);
+        if (assetId is not null)
+        {
+            if (!MatchesId(assetId, PrefixedIds.ElectricalCabinet) && !MatchesId(assetId, PrefixedIds.IotNode))
+                throw OptionalJson.Invalid("asset_id");
+            query = query.Where(x => x.AssetTarget != null &&
+                (x.AssetTarget.CabinetId == assetId || x.AssetTarget.NodeId == assetId));
+        }
         return await Page(query, page, ct);
     }
 
@@ -270,7 +322,7 @@ public sealed partial class WorkOrderEvidenceService(LuxMapDbContext db, ICurren
         var rows = await query.OrderBy(x => x.CapturedAt).ThenBy(x => x.UploadedAt)
             .ThenBy(x => x.EvidenceId.Length).ThenBy(x => x.EvidenceId)
             .Skip(page.Skip).Take(page.PageSize).ToListAsync(ct);
-        return PagedResult<EvidenceItem>.From(page, total, rows.Select(Item).ToList());
+        return PagedResult<EvidenceItem>.From(page, total, rows.Select(x => Item(x, x.AssetTarget)).ToList());
     }
 
     /// <summary>The image bytes, after the same visibility check as the list — through the parent. 404 otherwise.</summary>
@@ -300,9 +352,12 @@ public sealed partial class WorkOrderEvidenceService(LuxMapDbContext db, ICurren
         => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
             && double.IsFinite(number) && Math.Abs(number) <= limit ? number : throw OptionalJson.Invalid(field);
 
-    private static EvidenceItem Item(RepairEvidence x) => new()
+    private static string? AssetIdOf(WorkOrderAssetTarget? target) => target?.CabinetId ?? target?.NodeId;
+
+    private static EvidenceItem Item(RepairEvidence x, WorkOrderAssetTarget? assetTarget) => new()
     {
-        EvidenceId = x.EvidenceId, WorkOrderId = x.WorkOrderId, FaultId = x.FaultId, PoleId = x.PoleId, Kind = x.Kind, CapturedAt = x.CapturedAt,
+        EvidenceId = x.EvidenceId, WorkOrderId = x.WorkOrderId, FaultId = x.FaultId, PoleId = x.PoleId, Kind = x.Kind,
+        AssetKind = assetTarget?.AssetKind, AssetId = AssetIdOf(assetTarget), CapturedAt = x.CapturedAt,
         Lat = x.Lat, Lng = x.Lng, UploadedBy = x.UploadedBy, UploadedAt = x.UploadedAt,
         ThumbnailUrl = $"/api/v1/evidence/{x.EvidenceId}/thumbnail",
         OriginalUrl = $"/api/v1/evidence/{x.EvidenceId}/original",

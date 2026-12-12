@@ -246,15 +246,96 @@ public partial class WorkOrderTests
     }
 
     [Fact]
-    public async Task Maintenance_optional_evidence_is_observation_at_order_level_only()
+    public async Task Maintenance_evidence_rejects_invalid_or_unassigned_targets_before_storage()
     {
-        var (cabinet, _) = await MaintenanceAssets(); var id = await MaintenanceOrder([MaintenanceTarget("cabinet", cabinet)]);
-        await Send("a", "POST", "/" + id + "/start", new { }, 200);
-        foreach (var kind in new[] { "before", "after" }) Assert.Equal(400, (await Upload("a", id, kind)).Status);
-        Assert.Equal(201, (await Upload("a", id, "observation")).Status);
-        var pole = await PlantPole(.3);
-        Assert.Equal(400, (await Upload("a", id, "observation", poleId: pole)).Status);
-        await Send("a", "POST", "/" + id + "/complete", new { report_note = "Maintenance visit complete" }, 200);
+        var (cabinet, node) = await MaintenanceAssets();
+        var outside = await MaintenanceAssets(foreign);
+        var id = await MaintenanceOrder([MaintenanceTarget("cabinet", cabinet)]);
+        var assigned = await Upload("a", id, "observation", assetKind: "cabinet", assetId: cabinet);
+        Assert.Equal((409, "WORK_ORDER_NOT_IN_PROGRESS"), (assigned.Status, Code(assigned.Body)));
+        await Send("a", "POST", $"/{id}/start", new { }, 200);
+        var inspection = await Plant(WorkOrderStatus.InProgress);
+        var writes = 0;
+        photos.DuringWrite = () => { writes++; return Task.CompletedTask; };
+        try
+        {
+            foreach (var (kind, asset, pole, field) in new (string?, string?, string?, string)[]
+            {
+                (null, null, null, "asset_kind"), ("cabinet", null, null, "asset_id"),
+                ("cabinet", " ", null, "asset_id"), ("cabinet", node, null, "asset_id"),
+                ("cabinet", "CAB-missing", null, "asset_id"), ("pole", cabinet, null, "asset_kind"),
+                ("cabinet", cabinet, "", "pole_id"),
+            })
+            {
+                var response = await Upload("a", id, "observation", poleId: pole, assetKind: kind, assetId: asset);
+                Assert.Equal((400, "VALIDATION_FAILED"), (response.Status, Code(response.Body)));
+                Assert.Equal(field, response.Body.GetProperty("error").GetProperty("details").GetProperty("field").GetString());
+            }
+
+            var unrelated = await Upload("a", id, "observation", assetKind: "iot_node", assetId: node);
+            var foreignAsset = await Upload("a", id, "observation", assetKind: "cabinet", assetId: outside.Cabinet);
+            Assert.Equal((404, "ASSET_NOT_FOUND"), (unrelated.Status, Code(unrelated.Body)));
+            Assert.Equal((404, "ASSET_NOT_FOUND"), (foreignAsset.Status, Code(foreignAsset.Body)));
+
+            var hidden = await Upload("b", id, "observation", assetKind: "cabinet", assetId: cabinet);
+            Assert.Equal((404, "WORK_ORDER_NOT_FOUND"), (hidden.Status, Code(hidden.Body)));
+            var disallowed = await Upload("a", id, "after", assetKind: "cabinet", assetId: cabinet);
+            Assert.Equal((400, "EVIDENCE_KIND_NOT_ALLOWED"), (disallowed.Status, Code(disallowed.Body)));
+            var nonMaintenance = await Upload("a", inspection, "observation", assetKind: "");
+            Assert.Equal((400, "VALIDATION_FAILED"), (nonMaintenance.Status, Code(nonMaintenance.Body)));
+        }
+        finally { photos.DuringWrite = null; }
+        Assert.Equal(0, writes);
+        await Send("a", "POST", $"/{id}/complete", new { report_note = "Maintenance visit complete without images" }, 200);
+    }
+
+    [Fact]
+    public async Task Maintenance_evidence_lists_and_replays_only_the_exact_asset_and_keeps_legacy_photos()
+    {
+        var (cabinet, node) = await MaintenanceAssets();
+        var id = await MaintenanceOrder([MaintenanceTarget("cabinet", cabinet), MaintenanceTarget("iot_node", node)]);
+        await Send("a", "POST", $"/{id}/start", new { }, 200);
+        var legacyKey = Guid.NewGuid();
+        var legacyId = await PlantEvidence(id, null, legacyKey);
+        var key = Guid.NewGuid().ToString();
+        var firstPhoto = await Upload("a", id, "observation", clientOpId: key, assetKind: "cabinet", assetId: cabinet);
+        Assert.Equal(201, firstPhoto.Status);
+        Assert.Equal("cabinet", firstPhoto.Body.GetProperty("asset_kind").GetString());
+        Assert.Equal(cabinet, firstPhoto.Body.GetProperty("asset_id").GetString());
+
+        var nodePhoto = await Upload("a", id, "observation", assetKind: "iot_node", assetId: node);
+        Assert.Equal(201, nodePhoto.Status);
+        Assert.Equal("iot_node", nodePhoto.Body.GetProperty("asset_kind").GetString());
+        Assert.Equal(node, nodePhoto.Body.GetProperty("asset_id").GetString());
+
+        var laterPhoto = await Upload("a", id, "observation", capturedAt: "2026-10-04T13:31:00Z", assetKind: "cabinet", assetId: cabinet);
+        Assert.Equal(201, laterPhoto.Status);
+        var page = await Send("manager", "GET", $"/{id}/evidence?asset_id={cabinet}&page=2&page_size=1", null, 200);
+        Assert.Equal(2, page.GetProperty("total").GetInt32());
+        Assert.Equal(laterPhoto.Body.GetProperty("evidence_id").GetString(),
+            Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("evidence_id").GetString());
+
+        var absent = (await MaintenanceAssets()).Cabinet;
+        var empty = await Send("manager", "GET", $"/{id}/evidence?asset_id={absent}", null, 200);
+        Assert.Equal(0, empty.GetProperty("total").GetInt32());
+        await Send("manager", "GET", $"/{id}/evidence?asset_id=", null, 400, "VALIDATION_FAILED");
+        await Send("b", "GET", $"/{id}/evidence?asset_id={cabinet}", null, 404, "WORK_ORDER_NOT_FOUND");
+
+        var all = await Send("manager", "GET", $"/{id}/evidence", null, 200);
+        Assert.Equal(4, all.GetProperty("total").GetInt32());
+        var old = Assert.Single(all.GetProperty("items").EnumerateArray(), item => item.GetProperty("evidence_id").GetString() == legacyId);
+        Assert.Equal(JsonValueKind.Null, old.GetProperty("asset_kind").ValueKind);
+        Assert.Equal(JsonValueKind.Null, old.GetProperty("asset_id").ValueKind);
+
+        var legacyConflict = await Upload("a", id, "observation", clientOpId: legacyKey.ToString(), assetKind: "cabinet", assetId: cabinet);
+        Assert.Equal((409, "IDEMPOTENCY_CONFLICT"), (legacyConflict.Status, Code(legacyConflict.Body)));
+        await Send("a", "POST", $"/{id}/complete", new { report_note = "Maintenance visit complete" }, 200);
+        var retry = await Upload("a", id, "observation", clientOpId: key, assetKind: "cabinet", assetId: cabinet);
+        Assert.Equal(200, retry.Status);
+        Assert.Equal(firstPhoto.Body.GetRawText(), retry.Body.GetRawText());
+        var conflict = await Upload("a", id, "observation", clientOpId: key, assetKind: "iot_node", assetId: node);
+        Assert.Equal((409, "IDEMPOTENCY_CONFLICT"), (conflict.Status, Code(conflict.Body)));
+        Assert.Equal(4, await Db(db => db.Set<RepairEvidence>().IgnoreQueryFilters().CountAsync(e => e.WorkOrderId == id)));
     }
 
     [Fact]

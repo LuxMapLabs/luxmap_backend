@@ -6,9 +6,27 @@ using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace LuxMap.Api.OpenApi;
 
-/// <summary>Wire types for BE-23's presence-aware fields; runtime retains missing versus null.</summary>
-public sealed class WorkOrderSchemaFilter : ISchemaFilter
+/// <summary>Work-order wire rules that the OpenAPI generator cannot infer from the action and DTO types.</summary>
+public sealed class WorkOrderSchemaFilter : ISchemaFilter, IOperationFilter
 {
+    public void Apply(OpenApiOperation operation, OperationFilterContext context)
+    {
+        if (context.MethodInfo.DeclaringType != typeof(WorkOrdersController)) return;
+        if (context.MethodInfo.Name == nameof(WorkOrdersController.UploadEvidence) &&
+            operation.RequestBody?.Content?.TryGetValue("multipart/form-data", out var multipart) == true &&
+            multipart.Schema is OpenApiSchema { Properties: { } properties })
+        {
+            var kind = WireValues(false, "cabinet", "iot_node");
+            kind.Description = "Required on maintenance orders only. Other work-order kinds reject this field.";
+            properties["asset_kind"] = kind;
+            if (properties["asset_id"] is OpenApiSchema id)
+                id.Description = "Required on maintenance orders only. The exact ID paired with asset_kind in asset_targets.";
+        }
+        if (context.MethodInfo.Name == nameof(WorkOrdersController.Evidence))
+            foreach (var filter in operation.Parameters?.OfType<OpenApiParameter>().Where(p => p.Name == "asset_id") ?? [])
+                filter.Description = "Exact cabinet or node ID. Applies before count and pagination. No matching photos returns an empty page.";
+    }
+
     public void Apply(IOpenApiSchema schema, SchemaFilterContext context)
     {
         if (schema is not OpenApiSchema concrete || concrete.Properties is null) return;
@@ -26,6 +44,13 @@ public sealed class WorkOrderSchemaFilter : ISchemaFilter
             concrete.Properties["decision"] = WireValues(false, "confirm", "reject");
         if (context.Type == typeof(WorkOrderAssetItem) || context.Type == typeof(MaintenanceTargetDetails))
             concrete.Properties["asset_kind"] = WireValues(false, "cabinet", "iot_node");
+        if (context.Type == typeof(EvidenceItem))
+        {
+            var assetKind = WireValues(true, "cabinet", "iot_node");
+            assetKind.Enum!.Add(null!);
+            assetKind.Description = "Assigned maintenance asset kind, or null for older order-level photos and other evidence.";
+            concrete.Properties["asset_kind"] = assetKind;
+        }
         if (context.Type == typeof(MaintenanceTarget))
         {
             concrete.Properties["asset_kind"] = WireValues(false, "cabinet", "iot_node");

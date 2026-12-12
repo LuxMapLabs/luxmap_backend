@@ -5,22 +5,21 @@ using LuxMap.Modules.Identity.Entities;
 namespace LuxMap.Modules.Identity.Accounts;
 
 /// <summary>
-/// The invitation and reset mails, as HTML with a plain-text twin (multipart/alternative).
+/// Shared layout for account and hardware-fault mail, with a plain-text alternative.
 /// </summary>
 /// <remarks>
-/// Written the way mail clients need it, not the way a web page would be: layout with tables, every
-/// style inline (some clients and forwarding paths drop or ignore <c>&lt;style&gt;</c> blocks), no images
-/// (often blocked), line heights in px (Outlook's Word engine mishandles unitless ones), and a button
-/// that is a link inside a coloured cell, with <c>mso-padding-alt</c> so Outlook keeps its size. Gaps and borders sit on table
-/// cells or paragraph margins, never padding on a <c>p</c> / <c>div</c> (Outlook drops it); every text colour passes WCAG AA
-/// against its background. Every value from an account is
-/// HTML-encoded: a display name is typed by an admin and must not become markup in someone's inbox.
+/// Tables, inline styles, pixel line heights and <c>mso-padding-alt</c> support email clients such
+/// as Outlook. The LuxMap name stays visible when the linked icon is blocked. Dynamic text is
+/// HTML-encoded, including account values and hardware-fault details.
 /// </remarks>
 public static class AccountMailTemplate
 {
+    internal const string LogoSourceAttribute = "src=\"cid:luxmap-icon\"";
+
     private const string Navy = "#0f2a44";
     private const string Amber = "#f5a623";
     private const string AmberText = "#9c6000";
+    private const string Teal = "#016975";
     private const string Ink = "#1f2933";
     private const string Muted = "#5f6b7a";
     private const string Line = "#e3e8ef";
@@ -74,17 +73,17 @@ public static class AccountMailTemplate
         string fullName, string username, string email, Uri link, bool hasPassword)
     {
         const string subject = "LuxMap — Đổi email thành công";
-        const string opening = "Email tài khoản của bạn đã được cập nhật thành công.";
+        const string opening = "Địa chỉ bên dưới đã được liên kết với tài khoản LuxMap của bạn.";
         var passwordNote = hasPassword
-            ? "Mật khẩu hiện tại vẫn giữ nguyên. Bạn có thể đăng nhập bằng tên đăng nhập hoặc email mới và mật khẩu cũ."
-            : "Tài khoản chưa đặt mật khẩu. Vui lòng liên hệ Quản trị để nhận lại lời mời tại email mới và đặt mật khẩu.";
+            ? "Bạn có thể dùng email mới hoặc tên đăng nhập cùng mật khẩu cũ."
+            : "Tài khoản chưa đặt mật khẩu. Hãy liên hệ Quản trị để nhận lại lời mời qua email mới.";
         const string help = "Nếu bạn không nhận ra thay đổi này, vui lòng liên hệ Quản trị hệ thống LuxMap.";
         var text = $"""
             Chào {fullName},
 
             {opening}
-            Tên đăng nhập: {username}
             Email mới: {email}
+            Tên đăng nhập: {username}
 
             {passwordNote}
             Truy cập LuxMap: {link}
@@ -113,14 +112,12 @@ public static class AccountMailTemplate
         string afterButton, string ignoreNote, string? email = null, string? faultDetails = null)
     {
         var e = Encoder;
-        var emailRow = email is null ? "" : $"""
-            <tr><td style="padding-top:12px;font-size:13px;line-height:20px;color:{Muted};">Email mới</td>
-            <td align="right" style="padding-top:12px;font-size:14px;line-height:20px;color:{Navy};word-break:break-word;">{e.Encode(email)}</td></tr>
-            """;
-        var detailsRows = faultDetails is null ? "" : $"""
-            <tr><td colspan="2" style="padding:12px 0;font-size:14px;line-height:21px;color:{Ink};">
-            {string.Join("<br>", faultDetails.Split('\n').Select(e.Encode))}
-            </td></tr>
+        var emailDetail = email is null ? "" : RenderDetail("Email mới", email, emphasis: true);
+        var identifier = RenderDetail(faultDetails is null ? "Tên đăng nhập" : "Mã sự cố", username, emphasis: false);
+        var details = faultDetails is null ? "" : $"""
+            <p style="margin:10px 0 0;font-size:14px;line-height:21px;color:{Ink};overflow-wrap:anywhere;word-break:break-word;">
+              {string.Join("<br>", faultDetails.Split('\n').Select(e.Encode))}
+            </p>
             """;
         var html = $"""
             <!DOCTYPE html>
@@ -128,56 +125,57 @@ public static class AccountMailTemplate
             <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
-            <meta name="color-scheme" content="light">
+            <meta name="color-scheme" content="light only">
             <title>{e.Encode(subject)}</title>
             </head>
             <body style="margin:0;padding:0;background-color:{Page};">
-            <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:{Page};">{e.Encode(preheader)}</div>
+            <div style="display:none;mso-hide:all;max-height:0;overflow:hidden;opacity:0;color:{Page};">{e.Encode(preheader)}</div>
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:{Page};">
-              <tr><td align="center" style="padding:36px 16px;">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;font-family:{Font};">
-                  <tr><td style="padding:0 4px 18px;">
-                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                      <tr>
-                        <td valign="middle" style="width:12px;"><div style="width:12px;height:12px;border-radius:6px;background-color:{Amber};font-size:0;line-height:0;">&nbsp;</div></td>
-                        <td style="padding-left:10px;font-size:20px;line-height:24px;font-weight:700;color:{Navy};letter-spacing:0.2px;">LuxMap</td>
-                      </tr>
-                    </table>
-                  </td></tr>
-                  <tr><td style="background-color:#ffffff;border:1px solid {Line};border-top:4px solid {Amber};border-radius:12px;padding:32px 32px 28px;color:{Ink};font-size:15px;line-height:24px;">
-                    <p style="margin:0 0 8px;font-size:12px;line-height:16px;font-weight:700;color:{AmberText};text-transform:uppercase;letter-spacing:1px;">{e.Encode(eyebrow)}</p>
-                    <h1 style="margin:0 0 20px;font-size:24px;line-height:30px;font-weight:700;color:{Navy};">{e.Encode(heading)}</h1>
-                    <p style="margin:0 0 8px;">Chào <strong>{e.Encode(fullName)}</strong>,</p>
-                    <p style="margin:0 0 24px;">{e.Encode(opening)}</p>
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
-                      <tr><td style="background-color:#f6f8fb;border:1px solid {Line};border-radius:8px;padding:14px 18px;">
-                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr><td align="center" style="padding:28px 12px;">
+                <!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;font-family:{Font};">
+                  <tr><td>
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#ffffff;border:1px solid {Line};border-radius:14px;table-layout:fixed;">
+                      <tr><td bgcolor="{Navy}" style="padding:17px 24px;border-top:4px solid {Amber};border-radius:13px 13px 0 0;">
+                        <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                           <tr>
-                            <td style="font-size:13px;line-height:20px;color:{Muted};">{(faultDetails is null ? "Tên đăng nhập" : "Mã sự cố")}</td>
-                            <td align="right" style="font-size:16px;line-height:20px;font-weight:700;color:{Navy};font-family:Consolas,Menlo,'Courier New',monospace;">{e.Encode(username)}</td>
+                            <td width="48" valign="middle"><img {LogoSourceAttribute} alt="" width="48" height="48" style="display:block;border:0;border-radius:10px;"></td>
+                            <td valign="middle" style="padding-left:12px;">
+                              <p style="margin:0;font-size:22px;line-height:26px;font-weight:700;color:#ffffff;">LuxMap</p>
+                              <p style="margin:2px 0 0;font-size:12px;line-height:18px;color:#dbe7f2;">Quản lý chiếu sáng đường nông thôn</p>
+                            </td>
                           </tr>
-                          {emailRow}
-                          {detailsRows}
                         </table>
                       </td></tr>
-                    </table>
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;">
-                      <tr><td align="center" bgcolor="{Navy}" style="border-radius:8px;mso-padding-alt:14px 24px;">
-                        <a href="{e.Encode(link.AbsoluteUri)}" target="_blank" style="display:block;padding:14px 24px;font-size:16px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:8px;">{e.Encode(action)}</a>
+                      <tr><td style="padding:24px;color:{Ink};font-size:15px;line-height:24px;">
+                        <p style="margin:0 0 6px;font-size:11px;line-height:17px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:{AmberText};">{e.Encode(eyebrow)}</p>
+                        <h1 style="margin:0 0 16px;font-size:28px;line-height:34px;color:{Navy};">{e.Encode(heading)}</h1>
+                        <p style="margin:0 0 8px;overflow-wrap:anywhere;word-break:break-word;">Chào <strong>{e.Encode(fullName)}</strong>,</p>
+                        <p style="margin:0 0 20px;">{e.Encode(opening)}</p>
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;">
+                          <tr><td bgcolor="#eff7f8" style="padding:12px 14px;border-left:3px solid {Teal};border-radius:6px;">
+                            {emailDetail}
+                            {identifier}
+                            {details}
+                          </td></tr>
+                        </table>
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                          <tr><td style="padding-top:20px;">
+                            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                              <tr><td align="center" bgcolor="{Teal}" style="border-radius:8px;mso-padding-alt:13px 20px;">
+                                <a href="{e.Encode(link.AbsoluteUri)}" target="_blank" style="display:inline-block;padding:13px 20px;font-size:15px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:8px;">{e.Encode(action)}</a>
+                              </td></tr>
+                            </table>
+                          </td></tr>
+                        </table>
+                        <p style="margin:12px 0 0;font-size:13px;line-height:20px;color:{Muted};">{e.Encode(afterButton)}</p>
                       </td></tr>
-                    </table>
-                    <p style="margin:0 0 24px;font-size:13px;line-height:20px;color:{Muted};text-align:center;">{e.Encode(afterButton)}</p>
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                      <tr><td style="border-top:1px solid {Line};padding-top:18px;">
-                        <p style="margin:0;font-size:13px;line-height:20px;color:{Muted};">{e.Encode(ignoreNote)}</p>
-                      </td></tr>
+                      <tr><td bgcolor="#f6f8fb" style="border-top:1px solid {Line};border-radius:0 0 13px 13px;padding:14px 24px;font-size:13px;line-height:20px;color:{Muted};">{e.Encode(ignoreNote)}</td></tr>
                     </table>
                   </td></tr>
-                  <tr><td align="center" style="padding:20px 8px 0;font-size:12px;line-height:18px;color:{Muted};">
-                    LuxMap · Quản lý chiếu sáng đường giao thông nông thôn<br>
-                    Email tự động — vui lòng không trả lời.
-                  </td></tr>
+                  <tr><td align="center" style="padding:16px 8px 0;font-size:12px;line-height:18px;color:{Muted};">Email tự động từ LuxMap. Vui lòng không trả lời.</td></tr>
                 </table>
+                <!--[if mso]></td></tr></table><![endif]-->
               </td></tr>
             </table>
             </body>
@@ -186,4 +184,9 @@ public static class AccountMailTemplate
 
         return html;
     }
+
+    private static string RenderDetail(string label, string value, bool emphasis) => $"""
+        <p style="margin:0;font-size:12px;line-height:18px;font-weight:600;color:{(emphasis ? Teal : Muted)};">{label}</p>
+        <p style="margin:0 0 {(emphasis ? 9 : 0)}px;font-size:{(emphasis ? 17 : 15)}px;line-height:23px;font-weight:700;color:{Navy};overflow-wrap:anywhere;word-break:break-word;">{Encoder.Encode(value)}</p>
+        """;
 }

@@ -48,6 +48,31 @@
     đều làm test tương ứng đỏ. OpenAPI lint hợp lệ. Khi triển khai, cập nhật backend trước web.</p>
     <p><strong>File:</strong> module <code>Admin/Communes</code>, <code>ErrorCodes.cs</code>, test quản trị xã và ranh giới,
     OpenAPI, drift và traps. Commit <code>fix(admin): report duplicate commune names and boundaries</code>.</p>
+  <div class="card" id="maintenance-evidence-target">
+    <strong>AM-B6a/b — ảnh bảo dưỡng theo tài sản · 12/12/2026</strong>
+    <p><span class="tag t-next">BE đã kiểm · chờ phát hành</span>
+    Upload <code>observation</code> cần <code>asset_kind</code> và <code>asset_id</code> thuộc phiếu. GET lọc theo
+    <code>asset_id</code> trước phân trang. Ảnh cũ giữ hai trường null. <code>complete</code> không yêu cầu ảnh.</p>
+    <p>Build 0 lỗi và 0 cảnh báo. 110 test liên quan xanh trên PostGIS, gồm upload, gửi lại, lọc, tương thích ảnh cũ và migration.
+    Ba phép thử bỏ chốt đều đỏ trước khi khôi phục. Hai bản OpenAPI đã sinh lại, lint giữ 11 cảnh báo có sẵn trên dev.</p>
+    <p>Files gồm WorkOrders evidence, migration <code>20261212074647_LinkMaintenanceEvidenceToAssetTarget</code>,
+    test API, ERD, OpenAPI và <a href="docs/asset-maintenance.md#evidence-theo-tài-sản-am-b6ab">hợp đồng sử dụng</a>.
+    Commit <code>feat(work-orders): link maintenance evidence to asset targets</code>.</p>
+    <p>Còn lại: áp migration và phát hành BE trước khi bật upload trên WP6. WP5 nhóm ảnh theo cặp tài sản.
+    WP5/WP6 xác nhận AM-B6a/b ở FW. Ảnh trong nhật ký sau nghiệm thu là lượt riêng.</p>
+  </div>
+
+  <div class="card" id="account-mail-branding">
+    <strong>ACCOUNT-MAIL — nhận diện LuxMap trong email · 12/12/2026</strong>
+    <p><span class="tag t-done">Đã kiểm · chờ triển khai</span>
+    Thư đổi email, thư mời, thư đặt lại mật khẩu và thông báo lỗi phần cứng IoT dùng chung bố cục có icon chính thức.
+    Icon PNG được gửi trong phần HTML, kèm bản văn bản thuần. Thông tin tài khoản xếp dọc để địa chỉ dài tự xuống dòng.
+    Build 0 cảnh báo, 457 test Shared và 72 test API liên quan xanh. Mailpit nhận đủ năm thư mẫu, gồm trường hợp tài khoản chưa có mật khẩu.
+    Bản tinh chỉnh dùng nền xanh navy cho đầu thư, đưa email mới lên trước và dùng nút xanh teal gọn hơn.
+    Kiểm tra lại bố cục ở 320–660 px và trường hợp ảnh bị chặn. Còn kiểm tra hiển thị trên Gmail và Outlook thật.</p>
+    <p><strong>File:</strong> <code>AccountMailTemplate.cs</code>, <code>EmailSender.cs</code>, <code>LuxMap.Modules.Identity.csproj</code>,
+    <code>.dockerignore</code>, <code>AccountMailTemplateTests.cs</code>, <code>docs/development.md</code>.
+    Commit <code>feat(mail): add LuxMap branding to account emails</code> và <code>style(mail): refine LuxMap email layout</code>.</p>
   </div>
 
   <div class="card" id="repair-fixture-pending">

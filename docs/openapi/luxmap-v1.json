@@ -20494,6 +20494,18 @@
                   },
                   "pole_id": {
                     "type": "string"
+                  },
+                  "asset_kind": {
+                    "enum": [
+                      "cabinet",
+                      "iot_node"
+                    ],
+                    "type": "string",
+                    "description": "Required on maintenance orders only. Other work-order kinds reject this field."
+                  },
+                  "asset_id": {
+                    "type": "string",
+                    "description": "Required on maintenance orders only. The exact ID paired with asset_kind in asset_targets."
                   }
                 }
               },
@@ -20517,6 +20529,12 @@
                   "style": "form"
                 },
                 "pole_id": {
+                  "style": "form"
+                },
+                "asset_kind": {
+                  "style": "form"
+                },
+                "asset_id": {
                   "style": "form"
                 }
               }
@@ -20697,6 +20715,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "asset_id",
+            "in": "query",
+            "description": "Exact cabinet or node ID. Applies before count and pagination. No matching photos returns an empty page.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -20716,6 +20742,46 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EvidenceItemPagedResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
                 }
               }
             }
@@ -25437,6 +25503,20 @@
             "nullable": true
           },
           "pole_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "asset_kind": {
+            "enum": [
+              "cabinet",
+              "iot_node",
+              null
+            ],
+            "type": "string",
+            "description": "Assigned maintenance asset kind, or null for older order-level photos and other evidence.",
+            "nullable": true
+          },
+          "asset_id": {
             "type": "string",
             "nullable": true
           },

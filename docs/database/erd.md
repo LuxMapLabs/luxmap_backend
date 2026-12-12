@@ -99,6 +99,10 @@ unique `(work_order_id,cabinet_id)` / `(work_order_id,node_id)` trên log có fi
 Return/recomplete giữ log đầu; verify/cancel mới release. Xoá node kiểm target chưa release ở cả hai đường dưới khoá node;
 identity sống lâu hơn active node. Migration mới `AddMaintenanceWorkOrders`, Down từ chối data/audit B trước mọi DROP, giữ C.
 
+AM-B6a/b thêm `repair_evidence.asset_target_position int NULL`. FK Restrict `(work_order_id, asset_target_position)`
+trỏ PK của `work_order_asset_target`; ảnh và mục tiêu cùng tham chiếu phiếu trong xã. CHECK chỉ nhận liên kết trên ảnh
+`observation` thuộc phiếu và không gắn cột. Migration giữ ảnh cũ ở NULL và từ chối Down khi còn liên kết.
+
 ## ERD
 
 Ký hiệu trong ngoặc của khoá: `HIỆN CÓ`, `SỬA` (bảng có, thêm/đổi cột), `MỚI`. Chỉ vẽ cột chính và quan hệ miền;
@@ -359,6 +363,7 @@ erDiagram
         text work_order_id FK "nullable, đúng một cha WO hoặc fault"
         text fault_id FK "nullable, ảnh sự cố"
         text pole_id FK "nullable, chỉ ảnh phiếu; cùng xã (EV-4)"
+        int asset_target_position FK "nullable, ghép work_order_id (AM-B6a/b)"
         text commune_id FK "theo cha, không theo GPS"
         text kind "before / after / observation (EV-1)"
         text object_key
@@ -430,6 +435,7 @@ erDiagram
     work_order |o--o{ repair_evidence : "một trong hai cha"
     fault |o--o{ repair_evidence : "một trong hai cha"
     pole |o--o{ repair_evidence : "EV-4 cùng xã, Restrict"
+    work_order_asset_target |o--o{ repair_evidence : "AM-B6a/b cùng phiếu, Restrict"
     pole ||--o{ citizen_report : ""
     fault ||--o{ citizen_report : ""
     pole ||--o{ field_verification : ""
