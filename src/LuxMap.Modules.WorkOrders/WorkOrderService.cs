@@ -129,6 +129,10 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         var assetTargets = await db.Set<WorkOrderAssetTarget>().AsNoTracking().Where(t => t.WorkOrderId == id).OrderBy(t => t.Position).ToListAsync(ct);
         var logs = await db.Set<AssetMaintenance>().AsNoTracking().Where(m => m.WorkOrderId == id).ToListAsync(ct);
         var people = await WorkOrderPeople.LoadAsync(db, [wo], ct);
+        var lastReturnedAt = await db.Set<AuditEvent>().AsNoTracking()
+            .Where(x => x.CommuneId == wo.CommuneId && x.EntityType == AuditEntityType.WorkOrder
+                && x.EntityId == id && x.Action == AuditAction.Returned)
+            .OrderByDescending(x => x.AuditId).Select(x => (DateTime?)x.OccurredAt).FirstOrDefaultAsync(ct);
         return new WorkOrderDetail
         {
             WorkOrderId = id, Title = wo.Title, CommuneId = wo.CommuneId, TaskKind = wo.TaskKind,
@@ -152,7 +156,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             Attachments = await WorkOrderAttachmentService.ItemsAsync(db, id, ct),
             FixtureChanges = await FixtureReportsAsync(id, ct),
             PriorityScore = members.Select(x => x.Fault.PriorityScore).DefaultIfEmpty().Max(),
-            Note = wo.Note, ReviewNote = wo.ReviewNote, ReportNote = wo.ReportNote,
+            Note = wo.Note, ReviewNote = wo.ReviewNote, LastReturnedAt = lastReturnedAt, ReportNote = wo.ReportNote,
             MaterialsNote = wo.MaterialsNote, MaterialsUsed = wo.MaterialsUsed,
             AssignedAt = wo.AssignedAt, StartedAt = wo.StartedAt, CompletedAt = wo.CompletedAt, ClosedAt = wo.ClosedAt,
             AssigneeEligible = wo.AssignedTo is null ? null : await EligibleUsers(wo.CommuneId).AnyAsync(x => x.UserId == wo.AssignedTo, ct),

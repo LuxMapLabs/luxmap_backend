@@ -361,6 +361,11 @@ trên `window.Today` / `window.LastExpiringDay`, không tự tính ngày, và `W
 đối chiếu từng dòng trả về với `Classify` trên cả năm mép. Lấy "hôm nay" qua `WarrantyCalendar` — múi giờ đọc từ chính
 `WorkOrders:Agenda:TimeZone`, đừng khai khoá múi giờ thứ hai.
 
+Trong RFW-4, báo cáo `/statistics/asset-warranty` chiếu cờ bộ đèn có `warranty_expiry = install_date` từ SQL và loại
+các dòng đó khỏi bốn nhóm ngày của `WarrantyWindow`. Dùng chung cờ cho danh sách, số đếm và filter, kể cả khi nhiều bộ có
+cùng ngày hết hạn. Tủ và node luôn đi qua `WarrantyWindow`. Giữ `AssetWarrantyStatus` riêng để enum kiểm kê và báo cáo BE-31
+vẫn có bốn trạng thái cũ.
+
 `ActiveFixture.WarrantyStatus` và `PoleMapFixture.WarrantyStatus` **mặc định `unknown`**, vì chúng được gán sau truy vấn: đường
 đọc mới nào quên gán thì ra `unknown` — sai nhưng an toàn — chứ không ra `active`. Đừng đổi mặc định.
 

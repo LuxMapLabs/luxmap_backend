@@ -254,6 +254,7 @@ def opid(method, path):
 SUMMARY = {
     ("get", "/api/v1/iot/nodes/export"): "Xuất node hiện có ra .xlsx, ReadNetwork theo xã; sheet Nodes tương thích cột import, Details gồm node chưa cấu hình, không gọi Bridge; tối đa 5000 node, lọc commune_id",
     ("get", "/api/v1/work-orders/{id}/assets"): "[AM-B] Mục tiêu bảo trì tủ/node theo thứ tự yêu cầu, phân trang; scope qua phiếu + người được giao; loại khác trả items=[]; giữ identity node đã xoá",
+    ("get", "/api/v1/work-orders/{id}"): "[RFW-2/3] Chi tiết phiếu kèm thông tin bộ cũ trong fixture_changes và last_returned_at để đối chiếu uploaded_at của ảnh",
     ("get", "/api/v1/assets/export/workbook"): "Xuất mọi loại tài sản theo sheet Excel, ReadNetwork, tối đa 5000 mỗi loại; mẫu nhập tiếng Việt, WKT, bộ đã tháo và sheet Không xuất (WB-19)",
     ("post", "/api/v1/assets/import/{kind}"): "Nạp MỘT loại file kiểm kê (segments|cabinets|feeders|poles|fixtures); 200 kèm kết quả theo dòng. Từ COMMUNE-BOUNDARY-GUARD: dòng pole/electrical_cabinet ngoài ranh giới xã là lỗi dòng geom_wkt, xã chưa có ranh giới là lỗi dòng commune_id (reason trong message); các dòng hợp lệ khác vẫn vào",
     ("post", "/api/v1/assets/import/workbook/preview"): "Đối chiếu workbook tài sản, trả phiên xem trước và các xung đột cần quyết định",
@@ -329,7 +330,7 @@ SUMMARY = {
     ("get", "/api/v1/map/cabinets"): "[TẠM — CABINET] Bản đồ trụ điện tổng theo bbox, kể cả trụ không có IoT; feeder_ids[], iot_node_ids[] tính lúc đọc; iot_node_id | null giữ tương thích (CAB-MN-2)",
     # BE-14 — endpoint bản đồ, đặc tả đầy đủ ở Contract mục 5.1–5.2.
     ("get", "/api/v1/map/poles"): "Bản đồ cột theo bbox; FeatureCollection, properties phẳng; quá 2000 cột → 413 BBOX_TOO_LARGE",
-    ("get", "/api/v1/map/poles/{pole_id}"): "[TẠM — BE-20] Chi tiết cột đủ trong MỘT request: bóng đang dùng, trạng thái, baseline theo chiều, 30 điểm lịch sử, sự cố mở, frame gần đây; ngoài phạm vi xã → 404",
+    ("get", "/api/v1/map/poles/{pole_id}"): "[TẠM — BE-20, RFW-1] Chi tiết cột gồm bóng đang dùng và thông tin tem, trạng thái, baseline theo chiều, 30 điểm lịch sử, sự cố mở và frame gần đây; ngoài phạm vi xã → 404",
     ("get", "/api/v1/map/segments"): "Bản đồ tuyến theo bbox; FeatureCollection của LineString; controller_node_ids[] tính lúc đọc (I-7b)",
     # BE-14b — thiết bị ở tủ điện tổng, drift "BE-14 / IoT".
     ("get", "/api/v1/map/iot-nodes"): "[TẠM — BE-14 / IoT] Thiết bị IoT theo bbox, toạ độ = toạ độ trụ nó gắn (CAB-3); không battery_pct, segment_ids/feeder_ids tính lúc đọc",
@@ -471,7 +472,8 @@ SUMMARY[("post", "/api/v1/citizen-reports/{reportId}/accept")] = (
 SUMMARY[("post", "/api/v1/citizen-reports/{reportId}/merge")] = "[TẠM — CITIZEN-QR] Gắn vào sự cố đang mở của cùng cột; sự cố không đổi"
 SUMMARY[("post", "/api/v1/citizen-reports/{reportId}/reject")] = "[TẠM — CITIZEN-QR] Bác bỏ, bắt buộc lý do"
 SUMMARY[("get", "/api/v1/statistics/asset-warranty")] = (
-    "Bảo hành gộp bộ đèn đang dùng, tủ điện và node IoT; counts tách nguồn (DEVICE-WARRANTY, SELF-SIGNED)")
+    "Bảo hành gộp bộ đèn đang dùng, tủ điện và node IoT; counts tách nguồn. "
+    "Bộ đèn có hạn bảo hành bằng ngày lắp dùng nhóm no_warranty trong counts, filter status và CSV (RFW-4)")
 SUMMARY[("get", "/api/v1/statistics/warranty")] = (
     "[TẠM — BE-31] Cột kèm bảo hành của bóng đang dùng, hết hạn sớm nhất trước, unknown cuối; lọc status/xã/tuyến/data_source, within_days; format=csv")
 

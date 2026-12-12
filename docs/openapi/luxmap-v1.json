@@ -22422,6 +22422,10 @@
             "type": "integer",
             "format": "int32"
           },
+          "no_warranty": {
+            "type": "integer",
+            "format": "int32"
+          },
           "total": {
             "type": "integer",
             "format": "int32"
@@ -22479,7 +22483,7 @@
             "nullable": true
           },
           "warranty_status": {
-            "$ref": "#/components/schemas/WarrantyStatus"
+            "$ref": "#/components/schemas/AssetWarrantyStatus"
           },
           "days_remaining": {
             "type": "integer",
@@ -22527,6 +22531,16 @@
           }
         },
         "additionalProperties": false
+      },
+      "AssetWarrantyStatus": {
+        "enum": [
+          "active",
+          "expiring",
+          "expired",
+          "unknown",
+          "no_warranty"
+        ],
+        "type": "string"
       },
       "AssignWorkOrderRequest": {
         "required": [
@@ -29047,6 +29061,18 @@
           "power_source": {
             "$ref": "#/components/schemas/PowerSource"
           },
+          "manufacturer": {
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_model": {
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_code": {
+            "type": "string",
+            "nullable": true
+          },
           "lamp_watt": {
             "type": "integer",
             "format": "int32"
@@ -33774,6 +33800,12 @@
             "type": "string",
             "nullable": true
           },
+          "last_returned_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
           "report_note": {
             "type": "string",
             "nullable": true
@@ -33961,6 +33993,40 @@
           },
           "fixture_missing": {
             "type": "boolean"
+          },
+          "old_manufacturer": {
+            "type": "string",
+            "nullable": true
+          },
+          "old_lamp_model": {
+            "type": "string",
+            "nullable": true
+          },
+          "old_lamp_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "old_lamp_watt": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "old_lamp_count": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "old_install_date": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "old_warranty_expiry": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
           }
         },
         "additionalProperties": false

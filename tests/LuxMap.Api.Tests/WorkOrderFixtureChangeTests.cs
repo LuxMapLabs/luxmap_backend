@@ -88,6 +88,7 @@ public partial class WorkOrderTests
         var completed = await CompleteFixtures(id, [report]);
         var item = Assert.Single(completed.GetProperty("fixture_changes").EnumerateArray());
         Assert.Equal(original?.FixtureId, item.GetProperty("old_fixture_id").GetString());
+        if (original is null) Assert.Equal(JsonValueKind.Null, item.GetProperty("old_lamp_watt").ValueKind);
         Assert.Equal(JsonValueKind.Null, item.GetProperty("new_fixture_id").ValueKind);
         Assert.Equal(action == "repaired_in_place" && !inService, item.GetProperty("fixture_missing").GetBoolean());
         Assert.Equal(inService ? 1 : 0, (await FixturesAt(pole)).Length);
@@ -181,6 +182,66 @@ public partial class WorkOrderTests
         var sync = await MaintenancePush([MaintenanceOp("work_order_complete", id, payload: new { work_order_id = id,
             report_note = "Checked the order on site", fixture_changes = Array.Empty<object>() })]);
         Assert.Equal("VALIDATION_FAILED", Assert.Single(sync.GetProperty("rejected").EnumerateArray()).GetProperty("error").GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task The_repair_detail_reads_the_removed_fixture_label_by_its_original_id()
+    {
+        var pole = await PlantPole(.2, lamp: true);
+        var code = "old-label-" + Guid.NewGuid().ToString("N");
+        var old = await Db(async db =>
+        {
+            using var system = db.EnterUnscopedSystemWriteBackdoor();
+            var fixture = await db.Set<Fixture>().IgnoreQueryFilters().SingleAsync(x => x.PoleId == pole);
+            fixture.Manufacturer = "Previous manufacturer";
+            fixture.LampModel = "Previous LED model";
+            fixture.LampCode = code;
+            fixture.WarrantyExpiry = fixture.InstallDate.AddYears(1);
+            await db.SaveChangesAsync();
+            return fixture;
+        });
+        var id = await FixtureRepair(pole);
+        var completed = await CompleteFixtures(id, [FixtureReportBody(pole, "replaced", 12)]);
+        Assert.Equal(code, completed.GetProperty("fixture_changes")[0].GetProperty("old_lamp_code").GetString());
+        await Send("manager", "POST", $"/{id}/verify", new { }, 200);
+
+        var detail = await Send("manager", "GET", $"/{id}", null, 200);
+        var item = Assert.Single(detail.GetProperty("fixture_changes").EnumerateArray());
+        Assert.Equal(old.FixtureId, item.GetProperty("old_fixture_id").GetString());
+        Assert.Equal(old.Manufacturer, item.GetProperty("old_manufacturer").GetString());
+        Assert.Equal(old.LampModel, item.GetProperty("old_lamp_model").GetString());
+        Assert.Equal(code, item.GetProperty("old_lamp_code").GetString());
+        Assert.Equal(old.LampWatt, item.GetProperty("old_lamp_watt").GetInt32());
+        Assert.Equal(old.LampCount, item.GetProperty("old_lamp_count").GetInt32());
+        Assert.Equal(old.InstallDate.ToString("yyyy-MM-dd"), item.GetProperty("old_install_date").GetString());
+        Assert.Equal(old.WarrantyExpiry!.Value.ToString("yyyy-MM-dd"), item.GetProperty("old_warranty_expiry").GetString());
+        Assert.Equal(FixtureToday, (await FixturesAt(pole)).Single(x => x.FixtureId == old.FixtureId).RemovedDate);
+    }
+
+    [Fact]
+    public async Task The_latest_return_time_separates_uploaded_photos_even_after_resubmission()
+    {
+        var pole = await PlantPole(.2);
+        var id = await StartedRepair(pole);
+        var reports = new[] { FixtureReportBody(pole, "repaired_in_place") };
+        Assert.Equal(JsonValueKind.Null, (await Send("manager", "GET", $"/{id}", null, 200)).GetProperty("last_returned_at").ValueKind);
+        var before = await Upload("a", id, "after", poleId: pole);
+        Assert.Equal(201, before.Status);
+        await CompleteFixtures(id, reports);
+        var firstReturn = await Send("manager", "POST", $"/{id}/return", new { note = "Check the first set of photos" }, 200);
+        var firstReturnedAt = firstReturn.GetProperty("last_returned_at").GetDateTime();
+        Assert.True(before.Body.GetProperty("uploaded_at").GetDateTime() < firstReturnedAt);
+
+        await CompleteFixtures(id, reports);
+        var secondReturn = await Send("manager", "POST", $"/{id}/return", new { note = "Check the revised report" }, 200);
+        var secondReturnedAt = secondReturn.GetProperty("last_returned_at").GetDateTime();
+        Assert.True(secondReturnedAt > firstReturnedAt);
+        var after = await Upload("a", id, "after", poleId: pole);
+        Assert.Equal(201, after.Status);
+        Assert.True(after.Body.GetProperty("uploaded_at").GetDateTime() > secondReturnedAt);
+        Assert.True(after.Body.GetProperty("captured_at").GetDateTime() < secondReturnedAt);
+        var resubmitted = await CompleteFixtures(id, reports);
+        Assert.Equal(secondReturnedAt, resubmitted.GetProperty("last_returned_at").GetDateTime());
     }
 
     [Theory]

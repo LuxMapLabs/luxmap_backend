@@ -39,6 +39,21 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="card" id="repair-fixture-web-readbacks">
+    <strong>REPAIR-FIXTURE-WEB — dữ liệu màn duyệt WP5 · 12/12/2026</strong>
+    <p><span class="tag t-done">Đã hiện thực và kiểm tra · chưa triển khai</span>
+    Chi tiết cột trên bản đồ trả tem bộ đang lắp. Chi tiết phiếu đọc bộ cũ theo <code>old_fixture_id</code> kể cả sau khi tháo,
+    và trả <code>last_returned_at</code> từ audit để đối chiếu <code>uploaded_at</code> của ảnh.
+    Báo cáo bảo hành tài sản có nhóm <code>no_warranty</code> trong số đếm, danh sách, bộ lọc và CSV.</p>
+    <p>Build thành công. 738 test API và 457 test Shared đạt, 2 ca API có cấu hình skip sẵn. Test PostGIS kiểm bộ đã tháo,
+    hai lần trả phiếu, tem bản đồ và bộ không bảo hành. OpenAPI lint đạt và trình sinh TypeScript của WP5 nhận đủ các trường.
+    Dùng lược đồ hiện tại.</p>
+    <p>Cờ <code>WorkOrders:RequireFixtureChanges</code> giữ mặc định tắt đến khi Thịnh xác nhận WP6 gắn <code>pole_id</code>
+    cho ảnh trước/sau và app đã phát hành. Các yêu cầu ở đợt RFC-13 theo lịch riêng.</p>
+    <p>Cập nhật Map Features, WorkOrders detail, Statistics AssetWarranty, test API, OpenAPI và drift RFW-1…RFW-4.
+    Commit <code>feat(api): expose repair fixture review data for web</code>.</p>
+  </div>
+
   <div class="card" id="commune-duplicate-details">
     <strong>COMMUNE-DUPLICATE — chi tiết lỗi trùng địa bàn cho Quản trị · 12/12/2026</strong>
     <p><span class="tag t-done">Đã hiện thực và kiểm tra · chưa triển khai</span>

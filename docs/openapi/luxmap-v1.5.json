@@ -16204,7 +16204,7 @@
           "system_admin"
         ],
         "x-luxmap-client": "shared",
-        "summary": "[TẠM — BE-20] Chi tiết cột đủ trong MỘT request: bóng đang dùng, trạng thái, baseline theo chiều, 30 điểm lịch sử, sự cố mở, frame gần đây; ngoài phạm vi xã → 404",
+        "summary": "[TẠM — BE-20, RFW-1] Chi tiết cột gồm bóng đang dùng và thông tin tem, trạng thái, baseline theo chiều, 30 điểm lịch sử, sự cố mở và frame gần đây; ngoài phạm vi xã → 404",
         "operationId": "getMapPolesPoleId",
         "x-luxmap-status": "implemented"
       }
@@ -20314,7 +20314,7 @@
           "system_admin"
         ],
         "x-luxmap-client": "shared",
-        "summary": "Bảo hành gộp bộ đèn đang dùng, tủ điện và node IoT; counts tách nguồn (DEVICE-WARRANTY, SELF-SIGNED)",
+        "summary": "Bảo hành gộp bộ đèn đang dùng, tủ điện và node IoT; counts tách nguồn. Bộ đèn có hạn bảo hành bằng ngày lắp dùng nhóm no_warranty trong counts, filter status và CSV (RFW-4)",
         "operationId": "getStatisticsAssetWarranty",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "drift BE-28 ST-1…ST-10 + BE-31 W-1…W-8 (SELF-SIGNED, nền tạm tới FW)"
@@ -26655,6 +26655,10 @@
             "type": "integer",
             "format": "int32"
           },
+          "no_warranty": {
+            "type": "integer",
+            "format": "int32"
+          },
           "total": {
             "type": "integer",
             "format": "int32"
@@ -26712,7 +26716,7 @@
             "nullable": true
           },
           "warranty_status": {
-            "$ref": "#/components/schemas/WarrantyStatus"
+            "$ref": "#/components/schemas/AssetWarrantyStatus"
           },
           "days_remaining": {
             "type": "integer",
@@ -26760,6 +26764,16 @@
           }
         },
         "additionalProperties": false
+      },
+      "AssetWarrantyStatus": {
+        "enum": [
+          "active",
+          "expiring",
+          "expired",
+          "unknown",
+          "no_warranty"
+        ],
+        "type": "string"
       },
       "AssignWorkOrderRequest": {
         "required": [
@@ -33486,6 +33500,18 @@
           "power_source": {
             "$ref": "#/components/schemas/PowerSource"
           },
+          "manufacturer": {
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_model": {
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_code": {
+            "type": "string",
+            "nullable": true
+          },
           "lamp_watt": {
             "type": "integer",
             "format": "int32"
@@ -38249,6 +38275,12 @@
             "type": "string",
             "nullable": true
           },
+          "last_returned_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
           "report_note": {
             "type": "string",
             "nullable": true
@@ -38437,6 +38469,40 @@
           },
           "fixture_missing": {
             "type": "boolean"
+          },
+          "old_manufacturer": {
+            "type": "string",
+            "nullable": true
+          },
+          "old_lamp_model": {
+            "type": "string",
+            "nullable": true
+          },
+          "old_lamp_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "old_lamp_watt": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "old_lamp_count": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "old_install_date": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
+          },
+          "old_warranty_expiry": {
+            "type": "string",
+            "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
+            "format": "date",
+            "nullable": true
           }
         },
         "additionalProperties": false
