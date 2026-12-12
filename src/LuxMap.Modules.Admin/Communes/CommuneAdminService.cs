@@ -8,6 +8,7 @@ using LuxMap.Shared.Contracts.Paging;
 using LuxMap.Shared.Http;
 using LuxMap.Shared.Serialization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
 using Npgsql;
@@ -46,13 +47,17 @@ public sealed class CommuneAdminService(LuxMapDbContext db, ICurrentActorAccesso
     {
         var name = ValidName(request.Name);
         var bbox = ValidBbox(request.Bbox);
-        await RequireFreeAsync(name, exceptCommuneId: null, ct);
+        var boundary = ValidBoundary(request.Boundary);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockCommuneWritesAsync(ct);
+        await RequireNameFreeAsync(name, exceptCommuneId: null, ct);
+        await RequireBoundaryFreeAsync(boundary, exceptCommuneId: null, ct);
 
         var now = UtcMicrosecondClock.UtcNow();
-        var unit = new AdministrativeUnit { Name = name, CreatedAt = now, UpdatedAt = now };
+        var unit = new AdministrativeUnit { Name = name, Boundary = boundary, CreatedAt = now, UpdatedAt = now };
         unit.SetBbox(bbox);
         db.Set<AdministrativeUnit>().Add(unit);
-        await SaveAsync(ct);
+        await SaveAsync(transaction, name, ct);
 
         logger.LogInformation("Commune {CommuneId} created by {AdminId}, bbox set: {HasBbox}.", unit.CommuneId, actor.UserId, bbox is not null);
         return Item(unit);
@@ -62,8 +67,15 @@ public sealed class CommuneAdminService(LuxMapDbContext db, ICurrentActorAccesso
     {
         var name = ValidName(request.Name);
         var bbox = ValidBbox(request.Bbox);
+        var boundary = ValidBoundary(request.Boundary);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockCommuneWritesAsync(ct);
         var unit = await FindAsync(communeId, tracked: true, ct);
-        await RequireFreeAsync(name, exceptCommuneId: unit.CommuneId, ct);
+        await RequireNameFreeAsync(name, exceptCommuneId: unit.CommuneId, ct);
+        if (request.Boundary.ValueKind != JsonValueKind.Undefined)
+        {
+            await SetBoundaryAsync(unit, boundary, ct);
+        }
 
         unit.Name = name;
         unit.SetBbox(bbox);
@@ -71,7 +83,7 @@ public sealed class CommuneAdminService(LuxMapDbContext db, ICurrentActorAccesso
         if (db.Entry(unit).State == EntityState.Modified)
         {
             unit.UpdatedAt = UtcMicrosecondClock.UtcNow();
-            await SaveAsync(ct);
+            await SaveAsync(transaction, name, ct);
             logger.LogInformation("Commune {CommuneId} updated by {AdminId}, bbox set: {HasBbox}.", unit.CommuneId, actor.UserId, bbox is not null);
         }
 
@@ -79,28 +91,20 @@ public sealed class CommuneAdminService(LuxMapDbContext db, ICurrentActorAccesso
     }
 
     /// <summary>
-    /// Sets or clears the outline (COMMUNE-BOUNDARY). Nothing is filtered or hidden for lying outside it, and the frame
-    /// (<c>bbox</c>) is left as it is; since COMMUNE-BOUNDARY-GUARD the outline IS the rule that refuses new or moved point
-    /// assets outside it. No explicit lock is needed for that: the <c>UPDATE</c> itself holds the row <c>FOR NO KEY UPDATE</c>
-    /// until commit, which conflicts with the <c>FOR SHARE</c> an import or relocation takes before checking, so the two
-    /// serialize on the commune row (COMMUNE-BOUNDARY-GUARD D-5).
+    /// Sets or clears the outline. The update holds the commune row until commit, which serializes it with
+    /// asset import and relocation (COMMUNE-BOUNDARY-GUARD D-5).
     /// </summary>
     public async Task<CommuneItem> UpdateBoundaryAsync(string communeId, UpdateCommuneBoundaryRequest request, CancellationToken ct)
     {
-        MultiPolygon? boundary = null;
-        if (request.Boundary.ValueKind != JsonValueKind.Null
-            && !CommuneBoundaryReader.TryRead(request.Boundary, out boundary, out var error))
-        {
-            throw Invalid("boundary", error!);
-        }
-
+        var boundary = ValidBoundary(request.Boundary);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockCommuneWritesAsync(ct);
         var unit = await FindAsync(communeId, tracked: true, ct);
-        unit.Boundary = boundary;
-        // The geometry comparer is exact, so sending the same outline again is not an edit either.
+        await SetBoundaryAsync(unit, boundary, ct);
         if (db.Entry(unit).State == EntityState.Modified)
         {
             unit.UpdatedAt = UtcMicrosecondClock.UtcNow();
-            await SaveAsync(ct);
+            await SaveAsync(transaction, unit.Name, ct);
             logger.LogInformation("Commune {CommuneId} boundary {Action} by {AdminId}.",
                 unit.CommuneId, boundary is null ? "cleared" : $"set ({boundary.NumPoints} vertices)", actor.UserId);
         }
@@ -128,11 +132,67 @@ public sealed class CommuneAdminService(LuxMapDbContext db, ICurrentActorAccesso
             : throw Invalid("bbox",
                 "bbox needs min_lng < max_lng within ±180 and min_lat < max_lat within ±90, all finite (EPSG:4326, longitude first).");
 
-    private async Task RequireFreeAsync(string name, string? exceptCommuneId, CancellationToken ct)
+    private static MultiPolygon? ValidBoundary(JsonElement input)
     {
-        if (await db.Set<AdministrativeUnit>().AnyAsync(unit => unit.CommuneId != exceptCommuneId && unit.Name == name, ct))
+        if (input.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
         {
-            throw NameTaken();
+            return null;
+        }
+
+        return CommuneBoundaryReader.TryRead(input, out var boundary, out var error)
+            ? boundary
+            : throw Invalid("boundary", error!);
+    }
+
+    // A transaction lock covers the search and write across communes, including two concurrent requests
+    // putting the same outline on different rows. It is independent of the locks on individual commune rows.
+    private Task LockCommuneWritesAsync(CancellationToken ct)
+        => db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"admin-commune-write"}, 0))", ct);
+
+    private async Task RequireNameFreeAsync(string name, string? exceptCommuneId, CancellationToken ct)
+    {
+        var existingId = await FindNameOwnerAsync(name, exceptCommuneId, ct);
+        if (existingId is not null)
+        {
+            throw NameTaken(name, existingId);
+        }
+    }
+
+    private Task<string?> FindNameOwnerAsync(string name, string? exceptCommuneId, CancellationToken ct)
+        => db.Set<AdministrativeUnit>().Where(unit => unit.CommuneId != exceptCommuneId && unit.Name == name)
+            .Select(unit => unit.CommuneId).SingleOrDefaultAsync(ct);
+
+    private async Task SetBoundaryAsync(AdministrativeUnit unit, MultiPolygon? boundary, CancellationToken ct)
+    {
+        if (boundary is not null && unit.Boundary is not null && boundary.EqualsTopologically(unit.Boundary))
+        {
+            return;
+        }
+
+        await RequireBoundaryFreeAsync(boundary, unit.CommuneId, ct);
+        unit.Boundary = boundary;
+    }
+
+    private async Task RequireBoundaryFreeAsync(MultiPolygon? boundary, string? exceptCommuneId, CancellationToken ct)
+    {
+        if (boundary is null)
+        {
+            return;
+        }
+
+        var existing = await db.Set<AdministrativeUnit>()
+            .Where(unit => unit.CommuneId != exceptCommuneId && unit.Boundary != null
+                && unit.Boundary.EqualsTopologically(boundary))
+            .OrderBy(unit => unit.CreatedAt).ThenBy(unit => unit.CommuneId.Length).ThenBy(unit => unit.CommuneId)
+            .Select(unit => new { unit.CommuneId, unit.Name }).FirstOrDefaultAsync(ct);
+        if (existing is not null)
+        {
+            throw new LuxMapException(ErrorCodes.CommuneBoundaryTaken, HttpStatusCode.Conflict,
+                $"Ranh giới này đã được lưu cho địa bàn «{existing.Name}» ({existing.CommuneId}).",
+                new Dictionary<string, object?>
+                {
+                    ["field"] = "boundary", ["commune_id"] = existing.CommuneId, ["commune_name"] = existing.Name,
+                });
         }
     }
 
@@ -143,22 +203,32 @@ public sealed class CommuneAdminService(LuxMapDbContext db, ICurrentActorAccesso
             ?? throw new LuxMapException(ErrorCodes.CommuneNotFound, HttpStatusCode.NotFound, "No commune has that id.");
     }
 
-    private async Task SaveAsync(CancellationToken ct)
+    private async Task SaveAsync(IDbContextTransaction transaction, string name, CancellationToken ct)
     {
         try
         {
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
         }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: "23505" })
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ix_administrative_unit_name" })
         {
-            // Lost a race against a concurrent create or rename; ix_administrative_unit_name caught it.
-            throw NameTaken();
+            await transaction.RollbackAsync(ct);
+            throw NameTaken(name, await FindNameOwnerAsync(name, exceptCommuneId: null, ct));
         }
     }
 
-    private static LuxMapException NameTaken()
-        => new(KnownErrors.IdentifierTaken.Code, KnownErrors.IdentifierTaken.StatusCode, "Another commune already has that name.",
-            new Dictionary<string, object?> { ["name"] = new[] { "Another commune already has that name." } });
+    private static LuxMapException NameTaken(string name, string? existingId)
+    {
+        var message = existingId is null
+            ? $"Tên địa bàn «{name}» đã được sử dụng."
+            : $"Tên địa bàn «{name}» đã được sử dụng bởi địa bàn {existingId}.";
+        return new(KnownErrors.IdentifierTaken.Code, KnownErrors.IdentifierTaken.StatusCode, message,
+            new Dictionary<string, object?>
+            {
+                ["field"] = "name", ["name"] = new[] { message }, ["commune_id"] = existingId, ["commune_name"] = name,
+            });
+    }
 
     private static LuxMapException Invalid(string field, string message)
         => new(ErrorCodes.ValidationFailed, HttpStatusCode.BadRequest, message, new Dictionary<string, object?> { ["field"] = field });

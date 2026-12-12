@@ -234,6 +234,9 @@ public static class ErrorCodes
     /// <summary>404 — no commune has that id (COMMUNE-BBOX, <c>/admin/communes/{id}</c>).</summary>
     public const string CommuneNotFound = "COMMUNE_NOT_FOUND";
 
+    /// <summary>409 — an existing commune already uses this outline.</summary>
+    public const string CommuneBoundaryTaken = "COMMUNE_BOUNDARY_TAKEN";
+
     /// <summary>404 — no system setting has that key (BE-33, <c>PUT /admin/settings/{key}</c>).</summary>
     public const string SettingNotFound = "SETTING_NOT_FOUND";
 

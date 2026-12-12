@@ -2623,6 +2623,19 @@ Ba xã trên `luxmap_dev` (`COM-070`, `COM-001`, `COM-002`) **chưa có khung** 
 | CBD-5 | `GET /api/v1/map/communes` (`ReadNetwork`) → `FeatureCollection`, mỗi feature một xã **trong phạm vi của người gọi** có ranh giới: `geometry` MultiPolygon, `properties {commune_id, name}`, không `feature.id`. Không có `bbox` (một người giữ vài xã). `?commune_id=` thu hẹp như các lớp khác, xã ngoài phạm vi → 403 `COMMUNE_FORBIDDEN`. Xã chưa có ranh giới bị bỏ qua |
 | CBD-6 | `bbox` / `map_bounds` (CB-1…CB-5) **giữ nguyên**: FE vẫn dùng `map_bounds.bbox` cho `maxBounds`, vẽ viền từ CBD-5 |
 
+#### COMMUNE-DUPLICATE — chi tiết xung đột địa bàn cho Quản trị (12/12/2026)
+
+Mỹ chốt xử lý cả trùng tên và trùng hình ranh giới (SELF-SIGNED, consumer WP5).
+
+| Mã | Quyết định |
+|---|---|
+| CD-1 | `POST /admin/communes` và `PUT /admin/communes/{id}` nhận thêm `boundary` tuỳ chọn (cùng kiểu với CBD-2), ghi nguyên tử với tên và khung. POST bỏ trống hoặc gửi null để tạo địa bàn chưa ranh giới. PUT bỏ trống để giữ ranh giới, null để xoá. Endpoint riêng ở CBD-2 vẫn nhận request cũ. |
+| CD-2 | Tên trùng (theo phép so sánh và quy tắc trim hiện có) → 409 `IDENTIFIER_TAKEN`. `details` giữ `name[]` và thêm `field: "name"`, `commune_id`, `commune_name`. |
+| CD-3 | Hình phủ cùng vùng với một địa bàn khác (`ST_Equals`) → 409 `COMMUNE_BOUNDARY_TAKEN`, `details { field: "boundary", commune_id, commune_name }`. Giáp biên hoặc giao nhau một phần vẫn hợp lệ. Gửi lại hình tương đương cho chính địa bàn đó không đổi ranh giới hoặc `updated_at`. Lỗi từ chối toàn bộ lần ghi. |
+
+Triển khai backend trước web để web có thể gửi ranh giới cùng lúc với tên và khung. Các địa bàn đã có ranh giới trùng
+giữ dữ liệu hiện có. Khi cần rollback, triển khai lại web dùng hai request trước rồi quay về backend cũ.
+
 **Lược đồ:** migration `CommuneBoundary` — cột `boundary` + CHECK. **Không index**: COMMUNE-BOUNDARY-GUARD đọc ranh giới theo khoá
 chính rồi chạy `Covers` trong bộ nhớ, không chạy `ST_Covers` quét không gian (D-9). `Down()` xoá cột (mất ranh giới đã nạp; nạp lại
 bằng script).

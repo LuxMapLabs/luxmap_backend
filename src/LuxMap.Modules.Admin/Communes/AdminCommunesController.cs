@@ -30,7 +30,7 @@ public sealed class AdminCommunesController(CommuneAdminService service) : Contr
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
     public Task<CommuneItem> Detail(string id, CancellationToken ct) => service.GetAsync(id, ct);
 
-    /// <summary>Creates a commune. <c>bbox</c> (EPSG:4326, <c>{min_lng, min_lat, max_lng, max_lat}</c>) is optional.</summary>
+    /// <summary>Creates a commune. The frame and GeoJSON boundary are optional and saved together.</summary>
     [HttpPost]
     [Authorize(Policy = LuxMapPolicies.ManageCommunes)]
     [ProducesResponseType<CommuneItem>(StatusCodes.Status201Created)]
@@ -40,8 +40,8 @@ public sealed class AdminCommunesController(CommuneAdminService service) : Contr
         => StatusCode(StatusCodes.Status201Created, await service.CreateAsync(request, ct));
 
     /// <summary>
-    /// Replaces the name and the frame. Both keys are required; <c>"bbox": null</c> clears the frame. Assets outside the frame
-    /// are neither hidden nor refused — the frame only holds and centres the map.
+    /// Replaces the name and the frame. Both keys are required; <c>"bbox": null</c> clears the frame.
+    /// An optional GeoJSON boundary can be changed in the same write.
     /// </summary>
     [HttpPut("{id}")]
     [Authorize(Policy = LuxMapPolicies.ManageCommunes)]
@@ -54,8 +54,7 @@ public sealed class AdminCommunesController(CommuneAdminService service) : Contr
 
     /// <summary>
     /// Sets the commune's outline (COMMUNE-BOUNDARY) from a GeoJSON <c>Polygon</c> or <c>MultiPolygon</c>, EPSG:4326,
-    /// <c>[lng, lat]</c>; <c>"boundary": null</c> clears it. A separate call from <c>PUT /{id}</c> so the name-and-frame form
-    /// never has to carry the polygon. The outline is the rule that refuses new or moved point assets outside it
+    /// <c>[lng, lat]</c>; <c>"boundary": null</c> clears it. The outline is the rule that refuses new or moved point assets outside it
     /// (COMMUNE-BOUNDARY-GUARD); it never hides an existing asset and never decides a commune.
     /// </summary>
     [HttpPut("{id}/boundary")]
@@ -63,6 +62,7 @@ public sealed class AdminCommunesController(CommuneAdminService service) : Contr
     [ProducesResponseType<CommuneItem>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
     public Task<CommuneItem> UpdateBoundary(string id, [FromBody] UpdateCommuneBoundaryRequest request, CancellationToken ct)
         => service.UpdateBoundaryAsync(id, request, ct);
 }

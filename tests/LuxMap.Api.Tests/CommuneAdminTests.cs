@@ -141,7 +141,7 @@ public class CommuneAdminTests(AccountTestFactory factory) : IClassFixture<Accou
     {
         var admin = await AdminAsync();
         var taken = NewName();
-        await admin.PostAsJsonAsync(Route, new { name = taken });
+        var owner = await Json(await admin.PostAsJsonAsync(Route, new { name = taken }));
         var other = (await Json(await admin.PostAsJsonAsync(Route, new { name = NewName() }))).GetProperty("commune_id").GetString()!;
 
         var create = await admin.PostAsJsonAsync(Route, new { name = taken });
@@ -150,7 +150,12 @@ public class CommuneAdminTests(AccountTestFactory factory) : IClassFixture<Accou
         foreach (var response in new[] { create, rename })
         {
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-            Assert.Contains(ErrorCodes.IdentifierTaken, await response.Content.ReadAsStringAsync());
+            var error = (await Json(response)).GetProperty("error");
+            Assert.Equal(ErrorCodes.IdentifierTaken, error.GetProperty("code").GetString());
+            var details = error.GetProperty("details");
+            Assert.Equal("name", details.GetProperty("field").GetString());
+            Assert.Equal(owner.GetProperty("commune_id").GetString(), details.GetProperty("commune_id").GetString());
+            Assert.Equal(taken, details.GetProperty("commune_name").GetString());
         }
     }
 

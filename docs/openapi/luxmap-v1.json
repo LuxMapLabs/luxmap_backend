@@ -653,6 +653,26 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
           }
         },
         "x-luxmap-capability": "cap:manage_communes",
@@ -24465,7 +24485,8 @@
           },
           "bbox": {
             "$ref": "#/components/schemas/CommuneBbox"
-          }
+          },
+          "boundary": { }
         },
         "additionalProperties": false
       },
@@ -32592,7 +32613,8 @@
           },
           "bbox": {
             "$ref": "#/components/schemas/CommuneBbox"
-          }
+          },
+          "boundary": { }
         },
         "additionalProperties": false
       },

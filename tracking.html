@@ -39,6 +39,17 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="card" id="commune-duplicate-details">
+    <strong>COMMUNE-DUPLICATE — chi tiết lỗi trùng địa bàn cho Quản trị · 12/12/2026</strong>
+    <p><span class="tag t-done">Đã hiện thực và kiểm tra · chưa triển khai</span>
+    Tạo và sửa địa bàn lưu tên, khung và ranh giới cùng một lần. Tên trùng hoặc hình phủ cùng vùng trả 409 kèm
+    tên và mã địa bàn đã có. Web hiện thông báo trong form và giữ dữ liệu đang nhập.
+    Build backend và web thành công, 107 test API và 1374 test web đạt. Phá thử so sánh hình và bỏ khóa đồng thời
+    đều làm test tương ứng đỏ. OpenAPI lint hợp lệ. Khi triển khai, cập nhật backend trước web.</p>
+    <p><strong>File:</strong> module <code>Admin/Communes</code>, <code>ErrorCodes.cs</code>, test quản trị xã và ranh giới,
+    OpenAPI, drift và traps. Commit <code>fix(admin): report duplicate commune names and boundaries</code>.</p>
+  </div>
+
   <div class="card" id="repair-fixture-pending">
     <strong>REPAIR-FIXTURE-PENDING — ảnh sau từng cột, không chấm đèn mờ khi chờ duyệt · 11/12/2026</strong>
     <p><span class="tag t-next">Đã hiện thực + kiểm · chờ PR</span> RFC-14, RFC-15 (<code>docs/contract-drift.md</code>); không migration.

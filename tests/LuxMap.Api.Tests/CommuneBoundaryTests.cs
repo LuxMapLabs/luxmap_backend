@@ -6,6 +6,7 @@ using LuxMap.Modules.Identity.Entities;
 using LuxMap.Persistence;
 using LuxMap.Shared.Contracts.Errors;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
@@ -81,10 +82,9 @@ public class CommuneBoundaryTests(AccountTestFactory factory) : IClassFixture<Ac
         var admin = await AdminAsync();
         var mine = await CreateAsync(admin);
         var theirs = await CreateAsync(admin);
-        foreach (var id in new[] { mine, theirs })
-        {
-            Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"{AdminRoute}/{id}/boundary", new { boundary = Polygon(Square) })).StatusCode);
-        }
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"{AdminRoute}/{mine}/boundary", new { boundary = Polygon(Square) })).StatusCode);
+        var otherOutline = Square.Select(ring => ring.Select(p => new[] { p[0] + 0.005, p[1] }).ToArray()).ToArray();
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"{AdminRoute}/{theirs}/boundary", new { boundary = Polygon(otherOutline) })).StatusCode);
 
         var manager = await ManagerAsync(admin, mine);
 
@@ -217,9 +217,110 @@ public class CommuneBoundaryTests(AccountTestFactory factory) : IClassFixture<Ac
         var id = await CreateAsync(admin);
         var first = await Json(await admin.PutAsJsonAsync($"{AdminRoute}/{id}/boundary", new { boundary = Polygon(Square) }));
 
-        var again = await Json(await admin.PutAsJsonAsync($"{AdminRoute}/{id}/boundary", new { boundary = Polygon(Square) }));
+        var reverse = Square.Select(ring => ring.Reverse().ToArray()).ToArray();
+        var again = await Json(await admin.PutAsJsonAsync($"{AdminRoute}/{id}/boundary", new { boundary = Polygon(reverse) }));
 
         Assert.Equal(first.GetProperty("updated_at").GetString(), again.GetProperty("updated_at").GetString());
+    }
+
+    [Fact]
+    public async Task A_duplicate_outline_reports_the_owner_and_rejects_the_whole_create_or_edit()
+    {
+        var admin = await AdminAsync();
+        var ownerName = NamePrefix + Guid.NewGuid().ToString("N");
+        var owner = await admin.PostAsJsonAsync(AdminRoute, new { name = ownerName, boundary = Polygon(Square) });
+        Assert.Equal(HttpStatusCode.Created, owner.StatusCode);
+        var ownerItem = await Json(owner);
+        Assert.True(ownerItem.GetProperty("has_boundary").GetBoolean());
+        var ownerId = ownerItem.GetProperty("commune_id").GetString();
+        var otherId = await CreateAsync(admin);
+        var original = await Json(await admin.GetAsync($"{AdminRoute}/{otherId}"));
+        var newName = NamePrefix + Guid.NewGuid().ToString("N");
+        var reverse = Square.Select(ring => ring.Reverse().ToArray()).ToArray();
+        var duplicate = new { type = "MultiPolygon", coordinates = new[] { reverse } };
+
+        var create = await admin.PostAsJsonAsync(AdminRoute, new { name = newName, boundary = duplicate });
+        var edit = await admin.PutAsJsonAsync($"{AdminRoute}/{otherId}", new { name = newName, bbox = (object?)null, boundary = duplicate });
+        var outlineOnly = await admin.PutAsJsonAsync($"{AdminRoute}/{otherId}/boundary", new { boundary = duplicate });
+
+        foreach (var response in new[] { create, edit, outlineOnly })
+        {
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var error = (await Json(response)).GetProperty("error");
+            Assert.Equal("COMMUNE_BOUNDARY_TAKEN", error.GetProperty("code").GetString());
+            var details = error.GetProperty("details");
+            Assert.Equal("boundary", details.GetProperty("field").GetString());
+            Assert.Equal(ownerId, details.GetProperty("commune_id").GetString());
+            Assert.Equal(ownerName, details.GetProperty("commune_name").GetString());
+        }
+
+        Assert.False(await factory.QueryAsync(db => db.Set<AdministrativeUnit>().AnyAsync(unit => unit.Name == newName)));
+        var after = await Json(await admin.GetAsync($"{AdminRoute}/{otherId}"));
+        Assert.Equal(original.GetProperty("name").GetString(), after.GetProperty("name").GetString());
+        Assert.Equal(UpdatedAt(original), UpdatedAt(after));
+        Assert.False(after.GetProperty("has_boundary").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Concurrent_creates_with_the_same_outline_leave_exactly_one_commune()
+    {
+        var admin = await AdminAsync();
+        var firstName = NamePrefix + Guid.NewGuid().ToString("N");
+        var secondName = NamePrefix + Guid.NewGuid().ToString("N");
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LuxMapDbContext>();
+        await using var holder = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('admin-commune-write', 0))");
+        var holderPid = await db.Database.SqlQueryRaw<int>("SELECT pg_backend_pid() AS \"Value\"").SingleAsync();
+        var first = admin.PostAsJsonAsync(AdminRoute, new { name = firstName, boundary = Polygon(Square) });
+        var second = admin.PostAsJsonAsync(AdminRoute, new { name = secondName, boundary = Polygon(Square) });
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            while (true)
+            {
+                var waiting = await factory.QueryAsync(monitor => monitor.Database.SqlQuery<int>($"""
+                    SELECT count(*)::int AS "Value" FROM pg_locks
+                    WHERE locktype = 'advisory' AND NOT granted AND {holderPid} = ANY(pg_blocking_pids(pid))
+                    """).SingleAsync(deadline.Token));
+                if (waiting >= 2) break;
+                Assert.False(first.IsCompleted || second.IsCompleted, "A commune write finished without acquiring the advisory lock.");
+                await Task.Delay(10, deadline.Token);
+            }
+        }
+        finally
+        {
+            await holder.RollbackAsync();
+        }
+        var responses = await Task.WhenAll(first, second);
+
+        var created = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
+        var conflict = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Conflict);
+        var conflictDetails = (await Json(conflict)).GetProperty("error").GetProperty("details");
+        Assert.Equal((await Json(created)).GetProperty("commune_id").GetString(), conflictDetails.GetProperty("commune_id").GetString());
+        Assert.Equal(1, await factory.QueryAsync(db => db.Set<AdministrativeUnit>()
+            .CountAsync(unit => unit.Name == firstName || unit.Name == secondName)));
+    }
+
+    [Fact]
+    public async Task The_combined_edit_sets_the_outline_keeps_it_when_omitted_and_clears_it_with_null()
+    {
+        var admin = await AdminAsync();
+        var id = await CreateAsync(admin);
+        var name = NamePrefix + Guid.NewGuid().ToString("N");
+        var route = $"{AdminRoute}/{id}";
+        var set = await admin.PutAsJsonAsync(route, new { name, bbox = (object?)null, boundary = Polygon(Square) });
+        Assert.Equal(HttpStatusCode.OK, set.StatusCode);
+        var stored = await Json(set);
+        Assert.Equal(name, stored.GetProperty("name").GetString());
+        Assert.True(stored.GetProperty("has_boundary").GetBoolean());
+
+        var keep = await Json(await admin.PutAsJsonAsync(route, new { name, bbox = (object?)null }));
+        Assert.True(keep.GetProperty("has_boundary").GetBoolean());
+        Assert.Equal(UpdatedAt(stored), UpdatedAt(keep));
+
+        var clear = await Json(await admin.PutAsJsonAsync(route, new { name, bbox = (object?)null, boundary = (object?)null }));
+        Assert.False(clear.GetProperty("has_boundary").GetBoolean());
     }
 
     /// <summary>A real change moves updated_at: a different outline, then clearing it; clearing twice does not.</summary>
