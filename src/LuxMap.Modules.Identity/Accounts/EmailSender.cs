@@ -1,6 +1,7 @@
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
+using MimeKit.Utils;
 
 namespace LuxMap.Modules.Identity.Accounts;
 
@@ -47,8 +48,7 @@ public sealed class SmtpEmailSender(EmailOptions options) : IEmailSender
     }
 
     /// <summary>
-    /// multipart/alternative with the plain text FIRST and the HTML last: clients show the last part they
-    /// can render, so an HTML client shows HTML and any other falls back to text.
+    /// The plain-text alternative comes first. HTML with a logo is grouped with its image in multipart/related.
     /// </summary>
     public static MimeMessage ToMime(EmailMessage message, EmailOptions options)
     {
@@ -60,6 +60,14 @@ public sealed class SmtpEmailSender(EmailOptions options) : IEmailSender
         mime.Subject = message.Subject;
         if (message.MessageId is { } messageId) mime.MessageId = messageId;
         var body = new BodyBuilder { TextBody = message.Body, HtmlBody = message.HtmlBody };
+        if (message.HtmlBody is { } html && html.Contains(AccountMailTemplate.LogoSourceAttribute, StringComparison.Ordinal))
+        {
+            using var logo = typeof(SmtpEmailSender).Assembly.GetManifestResourceStream("LuxMap.Branding.Icon.png")
+                ?? throw new InvalidOperationException("The LuxMap mail icon is missing from the assembly.");
+            var image = body.LinkedResources.Add("luxmap-icon.png", logo, new ContentType("image", "png"));
+            image.ContentId = MimeUtils.GenerateMessageId("luxmap.invalid");
+            body.HtmlBody = html.Replace(AccountMailTemplate.LogoSourceAttribute, $"src=\"cid:{image.ContentId}\"", StringComparison.Ordinal);
+        }
         foreach (var file in message.Attachments)
             body.Attachments.Add(file.FileName, file.Content, ContentType.Parse(file.ContentType));
         mime.Body = body.ToMessageBody();

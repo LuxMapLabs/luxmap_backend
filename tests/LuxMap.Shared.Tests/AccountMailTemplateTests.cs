@@ -5,9 +5,18 @@ using MimeKit;
 
 namespace LuxMap.Shared.Tests;
 
-/// <summary>The invitation and reset mails: HTML with a plain-text twin, and nothing from an account becomes markup.</summary>
+/// <summary>Account mail rendering and MIME structure.</summary>
 public class AccountMailTemplateTests
 {
+    private static readonly EmailOptions MailOptions = new()
+    {
+        Host = "localhost",
+        Port = 1025,
+        FromAddress = "no-reply@luxmap.local",
+        FromName = "LuxMap",
+        WebAppBaseUrl = new Uri("http://localhost:5173"),
+    };
+
     [Fact]
     public void Email_change_template_uses_the_same_layout_and_encodes_account_values()
     {
@@ -102,18 +111,39 @@ public class AccountMailTemplateTests
     [Fact]
     public void The_mime_message_is_multipart_alternative_with_text_before_html()
     {
-        var options = new EmailOptions
-        {
-            Host = "localhost",
-            Port = 1025,
-            FromAddress = "no-reply@luxmap.local",
-            FromName = "LuxMap",
-            WebAppBaseUrl = new Uri("http://localhost:5173"),
-        };
-        var mime = SmtpEmailSender.ToMime(new EmailMessage("an@example.invalid", "An", "Chủ đề", "văn bản", "<p>html</p>"), options);
+        var mime = SmtpEmailSender.ToMime(new EmailMessage("an@example.invalid", "An", "Chủ đề", "văn bản", "<p>html</p>"), MailOptions);
 
         var alternative = Assert.IsType<MultipartAlternative>(mime.Body);
         Assert.Equal(["text/plain", "text/html"], alternative.Select(part => part.ContentType.MimeType));
         Assert.Equal("LuxMap", mime.From.Mailboxes.Single().Name);
+    }
+
+    [Fact]
+    public void Email_change_mail_carries_its_logo_inline_and_preserves_the_plain_text_alternative()
+    {
+        var (subject, text, html) = AccountMailTemplate.RenderEmailChanged(
+            "Nguyễn Văn An", "an", "an@example.invalid", MailOptions.WebAppBaseUrl, true);
+        var mime = SmtpEmailSender.ToMime(new EmailMessage("an@example.invalid", "An", subject, text, html), MailOptions);
+        using var wire = new MemoryStream();
+        mime.WriteTo(wire);
+        wire.Position = 0;
+        var received = MimeMessage.Load(wire);
+
+        var alternative = Assert.IsType<MultipartAlternative>(received.Body);
+        Assert.Equal(["text/plain", "multipart/related"], alternative.Select(part => part.ContentType.MimeType));
+        Assert.Equal(text.ReplaceLineEndings(), received.TextBody!.ReplaceLineEndings());
+        var related = Assert.IsType<MultipartRelated>(alternative[1]);
+        var htmlPart = Assert.IsType<TextPart>(related.Root);
+        var image = Assert.IsType<MimePart>(related[1]);
+        Assert.Equal("image/png", image.ContentType.MimeType);
+        Assert.Contains($"<img src=\"cid:{image.ContentId}\" alt=\"\"", htmlPart.Text);
+        Assert.Contains("href=\"http://localhost:5173/\"", htmlPart.Text);
+        Assert.Contains(">LuxMap</p>", htmlPart.Text);
+        Assert.Empty(received.Attachments);
+
+        using var logo = new MemoryStream();
+        Assert.NotNull(image.Content);
+        image.Content.DecodeTo(logo);
+        Assert.Equal<byte>([137, 80, 78, 71, 13, 10, 26, 10], logo.ToArray().Take(8));
     }
 }
