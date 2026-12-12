@@ -10,6 +10,7 @@ public sealed record EmailMessage(string ToAddress, string ToName, string Subjec
 {
     public IReadOnlyList<EmailAttachment> Attachments { get; init; } = [];
     public string? ReplyToAddress { get; init; }
+    public string? MessageId { get; init; }
 }
 
 public sealed record EmailAttachment(string FileName, string ContentType, byte[] Content);
@@ -57,6 +58,7 @@ public sealed class SmtpEmailSender(EmailOptions options) : IEmailSender
         if (message.ReplyToAddress is { } address)
             mime.ReplyTo.Add(new MailboxAddress(string.Empty, address));
         mime.Subject = message.Subject;
+        if (message.MessageId is { } messageId) mime.MessageId = messageId;
         var body = new BodyBuilder { TextBody = message.Body, HtmlBody = message.HtmlBody };
         foreach (var file in message.Attachments)
             body.Attachments.Add(file.FileName, file.Content, ContentType.Parse(file.ContentType));

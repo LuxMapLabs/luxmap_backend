@@ -21,6 +21,8 @@ public sealed class FaultsModule : ILuxMapModule
         services.AddScoped<FaultQueryService>();
         services.AddScoped<FaultReviewService>();
         services.AddScoped<FaultReportService>();
+        services.AddScoped<FaultAdminReportService>();
+        services.AddSingleton<LuxMap.Persistence.Jobs.IScheduledJob, FaultAdminEmailJob>();
 
         // BE-34 — a CV fault names its model; a fault from a pole photo names "{model}+{rules}". A cluster names its clustering
         // model — nothing writes one yet (CV-15), registered so it counts the day something does.

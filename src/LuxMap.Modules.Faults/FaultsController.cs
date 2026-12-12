@@ -139,5 +139,16 @@ public sealed class FaultsController(FaultQueryService service, FaultReviewServi
     public Task<FaultItem> ReviewAsync(string id, PatchFaultRequest request, CancellationToken ct)
         => review.ReviewAsync(id, request, ct);
 
+    [HttpPost("{id}/report-to-admin")]
+    [Authorize(Policy = LuxMapPolicies.ReviewFaults)]
+    [ProducesResponseType<FaultAdminReportResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public Task<FaultAdminReportResult> ReportToAdminAsync(string id, FaultAdminReportRequest request,
+        [FromServices] FaultAdminReportService reports, CancellationToken ct)
+        => reports.ReportAsync(id, request, ct);
+
     private static string? Single(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

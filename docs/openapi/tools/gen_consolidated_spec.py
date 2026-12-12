@@ -165,6 +165,7 @@ iot_values = {
         "microsd_unavailable", "microsd_read_failed", "microsd_write_failed",
         "lora_tx_blocked", "lora_rx_frame_error",
     ],
+    ("FaultAdminReportResult", "email_status"): ["queued", "sent", "partial_failed", "failed"],
     ("IotAnomaly", "metric"): ["current_ma", "voltage", None],
     ("IotAnomaly", "unit"): ["mA", "V", None],
     ("IotSensorHealth", "status"): ["fresh", "stale", "unknown"],
@@ -338,6 +339,7 @@ SUMMARY = {
     ("post", "/api/v1/faults/{id}/photos"): "[TẠM — BE-41, EV-2] Người báo gắn ảnh observation khi sự cố còn mở; JPEG theo magic bytes; client_op_id cho lần gửi lại",
     ("get", "/api/v1/faults/{id}/photos"): "[TẠM — BE-41] Ảnh của sự cố theo thời điểm chụp, kèm đường dẫn ảnh qua API",
     ("get", "/api/v1/faults/{id}"): "[N-6] Một sự cố, đúng hình dạng item của GET /faults; ngoài phạm vi xã = không tồn tại = 404",
+    ("post", "/api/v1/faults/{id}/report-to-admin"): "Quản lý báo sự cố phần cứng IoT cho Quản trị qua thông báo và email",
     ("patch", "/api/v1/faults/{id}"): "[TẠM — BE-19] Quản lý duyệt: detected → confirmed|rejected, phân loại lại lamp_out↔lamp_dim, severity, review_note",
     # BE-13 topology — ⚠️ PROVISIONAL, ngoài Contract, drift 46.
     ("get", "/api/v1/assets/feeders/{feederId}/poles"): "[TẠM — drift 46] Cột trên một mạch điện; đầu vào CV-15. Mạch ngoài phạm vi xã → 404",

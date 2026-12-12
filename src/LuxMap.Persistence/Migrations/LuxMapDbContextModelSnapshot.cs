@@ -1843,6 +1843,57 @@ namespace LuxMap.Persistence.Migrations
                     b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
                 });
 
+            modelBuilder.Entity("LuxMap.Modules.Faults.Entities.FaultAdminDelivery", b =>
+                {
+                    b.Property<string>("FaultId")
+                        .HasColumnType("text")
+                        .HasColumnName("fault_id");
+
+                    b.Property<string>("RecipientUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("recipient_user_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<string>("CommuneId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("commune_id");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<DateTime>("ReportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reported_at");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.HasKey("FaultId", "RecipientUserId")
+                        .HasName("pk_fault_admin_delivery");
+
+                    b.HasIndex("CommuneId")
+                        .HasDatabaseName("ix_fault_admin_delivery_commune_id");
+
+                    b.HasIndex("NextAttemptAt")
+                        .HasDatabaseName("ix_fault_admin_delivery_next_attempt_at")
+                        .HasFilter("next_attempt_at IS NOT NULL");
+
+                    b.ToTable("fault_admin_delivery", (string)null);
+
+                    b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
+                });
+
             modelBuilder.Entity("LuxMap.Modules.Faults.Entities.FaultCluster", b =>
                 {
                     b.Property<string>("ClusterId")
@@ -7043,6 +7094,23 @@ namespace LuxMap.Persistence.Migrations
                         .HasPrincipalKey("PhotoId", "PoleId", "CommuneId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_fault_work_order_pole_photo_origin_pole_photo_id_pole_id_co");
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.Faults.Entities.FaultAdminDelivery", b =>
+                {
+                    b.HasOne("LuxMap.Persistence.AdministrativeUnit", null)
+                        .WithMany()
+                        .HasForeignKey("CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fault_admin_delivery_administrative_unit_commune_id");
+
+                    b.HasOne("LuxMap.Modules.Faults.Entities.Fault", null)
+                        .WithMany()
+                        .HasForeignKey("FaultId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fault_admin_delivery_fault_fault_id");
                 });
 
             modelBuilder.Entity("LuxMap.Modules.Faults.Entities.FaultCluster", b =>

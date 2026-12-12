@@ -310,3 +310,34 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v apply=true -f scripts/maintenance/rep
 Script chạy lại không mở Fault Manager đã từ chối và không tạo bản ghi mới.
 Sau xử lý kiểm tra GET /api/v1/faults?data_source=calibration_rig và thử tạo Inspection.
 API JSON không có confirmed_by; kiểm chứng ứng viên dùng DB/audit phía vận hành.
+
+## Manager báo lỗi phần cứng IoT cho Admin
+
+Từ chi tiết một Fault IoT kiểu `iot_hardware_fault`, Manager phụ trách xã có thể chủ động gửi thông báo và email cho System Admin. Lượt gửi đầu yêu cầu Fault còn mở, chưa phục hồi và có mã lỗi phần cứng. Lỗi điện và lỗi ngoài phạm vi lần lượt trả `409 FAULT_ADMIN_REPORT_NOT_ALLOWED` và `404 FAULT_NOT_FOUND`. Người không có quyền Manager nhận `403`.
+
+```http
+POST https://luxmap.com.vn/api/v1/faults/FAULT-0034/report-to-admin
+Authorization: Bearer <manager_access_token>
+Content-Type: application/json
+```
+
+```json
+{
+  "note": "Node vẫn online nhưng không đọc được INA226."
+}
+```
+
+Gửi `{}` nếu không có ghi chú. Tối đa 500 ký tự. Nếu chưa có System Admin đang hoạt động, API trả `409 FAULT_ADMIN_NO_RECIPIENT`.
+
+```json
+{
+  "fault_id": "FAULT-0034",
+  "reported_to_admin_at": "2026-12-12T12:00:00Z",
+  "notification_count": 2,
+  "email_status": "queued"
+}
+```
+
+Phản hồi HTTP `200`. Gọi lại cùng Fault trả báo cáo đã lưu và trạng thái email hiện tại, kể cả khi Fault đã đóng. Một lần báo tạo một thông báo `fault_reported` cho mỗi Admin đang hoạt động. Admin xem theo API `GET /api/v1/notifications` hiện có, với `entity_type: "fault"` và `entity_id` là mã Fault. Lượt gửi được ghi audit. Trạng thái Fault giữ nguyên.
+
+Job `fault_admin_email` gửi email bằng cấu hình SMTP hiện tại. Email có bản HTML và văn bản, kèm liên kết đến trang quản lý IoT của Admin `/admin/iot-bridge?fault=FAULT-0034`. Giao diện Admin hiện chưa mở chi tiết Fault từ tham số này. BE cung cấp dữ liệu chi tiết qua `GET /api/v1/faults/{id}`. Trạng thái `queued` còn thư đang chờ, `sent` khi SMTP chấp nhận tất cả, `partial_failed` khi chỉ một phần thành công và `failed` khi toàn bộ thất bại. Tối đa ba lần thử cho mỗi Admin, với hai lượt thử lại sau khoảng một và hai phút. Thông báo trong app được lưu độc lập với kết quả SMTP. Các lần thử của cùng một thư dùng cùng Message-ID. SMTP có thể nhận thư trước khi hệ thống ghi nhận thành công, nên không thể bảo đảm hộp thư không nhận lặp trong trường hợp kết nối bị ngắt đúng lúc đó.
