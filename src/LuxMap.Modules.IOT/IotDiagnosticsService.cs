@@ -71,6 +71,7 @@ public sealed record IotAnomaly(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? DeviationPercent = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? Limit = null)
 {
+    public string Type => Code == "telemetry_stale" || SensorHealthCode.GroupOf(Code) != 0 ? "hardware" : "electrical";
     public string? Metric { get; init; }
     public string? Unit { get; init; }
 }

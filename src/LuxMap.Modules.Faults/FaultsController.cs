@@ -150,5 +150,13 @@ public sealed class FaultsController(FaultQueryService service, FaultReviewServi
         [FromServices] FaultAdminReportService reports, CancellationToken ct)
         => reports.ReportAsync(id, request, ct);
 
+    [HttpPost("{id}/complete-admin-report")]
+    [Authorize(Policy = LuxMapPolicies.MonitorSystem)]
+    [ProducesResponseType<FaultAdminReportState>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public Task<FaultAdminReportState> CompleteAdminReportAsync(string id, FaultAdminReportRequest request,
+        [FromServices] FaultAdminReportService reports, CancellationToken ct)
+        => reports.CompleteAsync(id, request, ct);
+
     private static string? Single(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

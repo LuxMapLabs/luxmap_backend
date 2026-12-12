@@ -50,7 +50,8 @@ public sealed class IotDiagnosticRuleTests
             ConnectionStatus = "online", ElectricalStatus = "stale",
             LastSeenAt = now, LastCommandAckAt = now, MeasurementKey = "s/1",
         };
-        Assert.False(IotDiagnosticRules.IsActive(result, "telemetry_stale"));
+        Assert.True(IotDiagnosticRules.IsActive(result, "telemetry_stale"));
+        Assert.Equal(FaultType.IotHardwareFault, IotDiagnosticRules.TypeOf("telemetry_stale"));
         Assert.True(IotDiagnosticRules.TryObservation(result, "telemetry_stale", new(), now, out _));
         var offline = result with { ConnectionStatus = "offline", LastSeenAt = now.AddMinutes(-5) };
         Assert.True(IotDiagnosticRules.IsActive(offline, "telemetry_stale"));
@@ -60,15 +61,15 @@ public sealed class IotDiagnosticRuleTests
     }
 
     [Fact]
-    public void Repeated_report_cannot_satisfy_hardware_debounce()
+    public void Hardware_is_ready_on_first_observation_and_retries_are_ignored()
     {
         var state = new DiagnosticCodeEvidence();
         var now = new DateTime(2026, 11, 18, 0, 0, 0, DateTimeKind.Utc);
         Assert.True(state.Observe("session/1", true, null, now, "ina226_unavailable"));
         Assert.False(state.Observe("session/1", true, null, now.AddMinutes(6), "ina226_unavailable"));
-        Assert.False(state.Ready("ina226_unavailable", now.AddMinutes(4)));
+        Assert.True(state.Ready("ina226_unavailable", now.AddMinutes(4)));
         Assert.True(state.Observe("session/2", true, null, now.AddMinutes(6), "ina226_unavailable"));
-        Assert.False(state.Ready("ina226_unavailable", now.AddMinutes(6)));
+        Assert.True(state.Ready("ina226_unavailable", now.AddMinutes(6)));
     }
 
     [Theory]

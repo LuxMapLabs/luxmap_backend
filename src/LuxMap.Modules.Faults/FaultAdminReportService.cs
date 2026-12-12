@@ -23,7 +23,17 @@ public sealed class FaultAdminReportRequest
 }
 public sealed record FaultAdminReportResult(string FaultId, DateTime ReportedToAdminAt, int NotificationCount, string EmailStatus);
 
-public sealed class FaultAdminReportService(LuxMapDbContext db, ICurrentActorAccessor actor, IAuditTrail audit)
+public sealed record FaultAdminReportState(string Status, DateTime? ReportedAt, DateTime? CompletedAt,
+    string? CompletedBy, string? CompletionNote)
+{
+    public static FaultAdminReportState? From(Fault fault) =>
+        fault.SourceChannel != SourceChannel.Iot ||
+        (fault.FaultType != FaultType.IotHardwareFault && fault.IotAnomalyCode != "telemetry_stale") ? null :
+        new(fault.AdminCompletedAt != null ? "completed" : fault.AdminReportedAt != null ? "reported" : "not_reported",
+            fault.AdminReportedAt, fault.AdminCompletedAt, fault.AdminCompletedBy, fault.AdminCompletionNote);
+}
+
+public sealed class FaultAdminReportService(LuxMapDbContext db, ICurrentActorAccessor actor, IAuditTrail audit, IActiveWorkOrderLookup workOrders)
 {
     private const string Title = "Manager báo lỗi phần cứng IoT";
 
@@ -34,14 +44,14 @@ public sealed class FaultAdminReportService(LuxMapDbContext db, ICurrentActorAcc
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await FaultLocks.LockAsync(db, [id], ct);
-        var fault = await db.Set<Fault>().AsNoTracking().SingleOrDefaultAsync(x => x.FaultId == id, ct)
+        var fault = await db.Set<Fault>().SingleOrDefaultAsync(x => x.FaultId == id, ct)
             ?? throw new LuxMapException("FAULT_NOT_FOUND", HttpStatusCode.NotFound,
                 "Không tìm thấy sự cố trong phạm vi được giao.");
 
         var deliveries = await db.Set<FaultAdminDelivery>().AsNoTracking().Where(x => x.FaultId == id).ToListAsync(ct);
         if (deliveries.Count > 0) return Result(id, deliveries);
 
-        if (fault.SourceChannel != SourceChannel.Iot || fault.FaultType != FaultType.IotHardwareFault ||
+        if (fault.SourceChannel != SourceChannel.Iot || (fault.FaultType != FaultType.IotHardwareFault && fault.IotAnomalyCode != "telemetry_stale") ||
             string.IsNullOrWhiteSpace(fault.IotAnomalyCode) || !FaultStatusSets.IsOpen(fault.FaultStatus) ||
             fault.RecoveredAt is not null)
             throw new LuxMapException("FAULT_ADMIN_REPORT_NOT_ALLOWED", HttpStatusCode.Conflict,
@@ -74,6 +84,9 @@ public sealed class FaultAdminReportService(LuxMapDbContext db, ICurrentActorAcc
             FaultId = id, RecipientUserId = recipient, CommuneId = fault.CommuneId,
             Body = body, ReportedAt = now, NextAttemptAt = now,
         }).ToList();
+        fault.AdminReportedAt = now;
+        fault.AdminReportedBy = actorId;
+        fault.UpdatedAt = now;
         db.AddRange(deliveries);
         Notifier.Stage(db, new(NotificationType.FaultReported, fault.CommuneId, NotificationEntityType.Fault, id,
             Title, body), recipients, actorId, now);
@@ -85,8 +98,43 @@ public sealed class FaultAdminReportService(LuxMapDbContext db, ICurrentActorAcc
         return Result(id, deliveries);
     }
 
+    public async Task<FaultAdminReportState> CompleteAsync(string id, FaultAdminReportRequest request, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await FaultLocks.LockAsync(db, [id], ct);
+        var fault = await db.Set<Fault>().SingleOrDefaultAsync(x => x.FaultId == id, ct)
+            ?? throw new LuxMapException("FAULT_NOT_FOUND", HttpStatusCode.NotFound, "Không tìm thấy sự cố.");
+        if (fault.AdminCompletedAt != null) return FaultAdminReportState.From(fault)!;
+        if (fault.AdminReportedAt == null || FaultAdminReportState.From(fault) == null ||
+            !FaultStatusSets.IsOpen(fault.FaultStatus))
+            throw new LuxMapException("FAULT_ADMIN_REPORT_NOT_ALLOWED", HttpStatusCode.Conflict, "Sự cố chưa được báo Admin hoặc đã đóng.");
+        if ((await workOrders.ActiveRepairsAsync([id], ct)).ContainsKey(id))
+            throw new LuxMapException("FAULT_IN_ACTIVE_REPAIR", HttpStatusCode.Conflict, "Sự cố đang thuộc phiếu sửa chữa.");
+        var now = UtcMicrosecondClock.UtcNow();
+        var before = new { fault.FaultStatus, fault.AdminCompletedAt };
+        fault.AdminCompletedAt = now;
+        fault.AdminCompletedBy = actor.UserId;
+        fault.AdminCompletionNote = request.Note?.Trim();
+        fault.FaultStatus = FaultStatus.Resolved;
+        fault.ResolvedAt = now;
+        fault.ResolvedBy = actor.UserId;
+        fault.UpdatedAt = now;
+        var recipients = await Notifier.ManagersCoveringAsync(db, [fault.CommuneId], ct);
+        if (fault.AdminReportedBy is { } reporter && recipients.Contains(reporter))
+            recipients = [reporter];
+        Notifier.Stage(db, new(NotificationType.FaultReported, fault.CommuneId, NotificationEntityType.Fault,
+            id, "Admin đã hoàn thành sự cố IoT", $"{id}: {fault.AdminCompletionNote}"),
+            recipients, actor.UserId, now);
+        audit.Record(new(now, AuditActorKind.User, actor.UserId, actor.Role, fault.CommuneId,
+            AuditEntityType.Fault, id, AuditAction.Completed, before, FaultAdminReportState.From(fault), request.Note));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return FaultAdminReportState.From(fault)!;
+    }
+
     private static string HardwareIssueName(string code) => code switch
     {
+        "telemetry_stale" => "Dữ liệu điện quá hạn",
         "ds3231_unavailable" => "Không nhận đồng hồ DS3231",
         "ds3231_read_failed" => "Không đọc được đồng hồ DS3231",
         "ds3231_time_invalid" => "Giờ đồng hồ DS3231 không hợp lệ",

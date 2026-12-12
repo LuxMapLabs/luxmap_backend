@@ -1590,6 +1590,26 @@ namespace LuxMap.Persistence.Migrations
                         .HasDefaultValueSql("luxmap_format_id('FAULT', nextval('fault_id_seq'), 4)")
                         .HasAnnotation("LuxMap:PrefixedIdSequence", "fault_id_seq");
 
+                    b.Property<DateTime?>("AdminCompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("admin_completed_at");
+
+                    b.Property<string>("AdminCompletedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("admin_completed_by");
+
+                    b.Property<string>("AdminCompletionNote")
+                        .HasColumnType("text")
+                        .HasColumnName("admin_completion_note");
+
+                    b.Property<DateTime?>("AdminReportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("admin_reported_at");
+
+                    b.Property<string>("AdminReportedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("admin_reported_by");
+
                     b.Property<string>("CabinetId")
                         .HasColumnType("text")
                         .HasColumnName("cabinet_id");

@@ -135,7 +135,10 @@ public sealed class IotDiagnosticJob(
                 if (!evidence.Codes.TryGetValue(code, out var tracked))
                     evidence.Codes[code] = tracked = new();
                 if (!tracked.Observe(key, active, result.MeasurementSequence, now, code)) continue;
-                var fault = faults.FirstOrDefault(f => f.IotAnomalyCode == code);
+                var fault = faults.FirstOrDefault(f => f.IotAnomalyCode == code &&
+                    f.FaultType == IotDiagnosticRules.TypeOf(code) && f.AdminCompletedAt == null)
+                    ?? faults.LastOrDefault(f => f.IotAnomalyCode == code &&
+                        f.FaultType == IotDiagnosticRules.TypeOf(code) && f.AdminCompletedAt != null && f.RecoveredAt == null);
                 if (active && tracked.Ready(code, now) && fault is null && !tracked.Raised)
                 {
                     var cabinet = await db.Set<ElectricalCabinet>().AsNoTracking()
@@ -255,14 +258,12 @@ public sealed class DiagnosticCodeEvidence
         return true;
     }
 
-    public bool Ready(string code, DateTime now) => FirstSeen is { } first &&
-        now - first >= TimeSpan.FromMinutes(
-            code is "telemetry_stale" or "current_drop" or "current_when_off" || code.StartsWith("voltage_", StringComparison.Ordinal) ? 0 : 5);
+    public bool Ready(string code, DateTime now) => FirstSeen is { } first && now >= first;
 }
 
 public static class IotDiagnosticRules
 {
-    public const string Version = "iot-faults-v6-off-single-sample";
+    public const string Version = "iot-faults-v7-hardware-immediate";
     public static readonly string[] Codes = [
         "telemetry_stale", "voltage_loss", "voltage_deviation", "current_drop", "current_when_off",
         "ds3231_unavailable", "ds3231_read_failed", "ds3231_time_invalid",
@@ -273,12 +274,10 @@ public static class IotDiagnosticRules
     ];
 
     public static bool IsActive(IotDiagnosticResult result, string code) =>
-        code == "telemetry_stale" ? result.ConnectionStatus == "offline"
-            : result.Anomalies.Any(anomaly => anomaly.Code == code);
+        result.Anomalies.Any(anomaly => anomaly.Code == code);
 
     public static FaultType TypeOf(string code) => code switch
     {
-        "telemetry_stale" => FaultType.NodeOffline,
         "voltage_loss" => FaultType.SegmentOutage,
         "voltage_deviation" => FaultType.VoltageAnomaly,
         "current_drop" or "current_when_off" => FaultType.CurrentAnomaly,
@@ -291,13 +290,10 @@ public static class IotDiagnosticRules
         key = "";
         if (code == "telemetry_stale")
         {
-            // Missing telemetry alone is not proof that the node is disconnected.
-            // A fresh validated ACK/health report can prove connectivity independently.
-            if (result.LastSeenAt is not { } seen || seen > now ||
-                result.ConnectionStatus is not ("online" or "offline")) return false;
-            var silent = now - seen > TimeSpan.FromSeconds(profile.MaxSilenceSeconds);
-            if (silent != (result.ConnectionStatus == "offline")) return false;
-            key = silent ? $"contact/{seen.Ticks}/{now.Ticks}" : $"contact/{seen.Ticks}";
+            if (result.LastSeenAt > now) return false;
+            var stale = IsActive(result, code);
+            if (!stale && result.ElectricalStatus != "fresh") return false;
+            key = $"{(stale ? "stale" : "fresh")}/{result.MeasurementKey}/{now.Ticks}";
             return true;
         }
         if (code.Contains('_') && !code.StartsWith("voltage_") && code is not ("current_drop" or "current_when_off"))
