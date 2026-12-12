@@ -85,4 +85,68 @@ public partial class WorkOrderTests
         Assert.Null(await db.Database.SqlQuery<string>($"SELECT pole_id AS \"Value\" FROM repair_evidence WHERE evidence_id = {evidence}").SingleAsync());
         output.WriteLine("AddEvidencePole: Up / Down / reapply preserved the old row and indexes; Down refused a non-null pole link without losing it.");
     }
+
+    [Fact]
+    public async Task Maintenance_evidence_migration_keeps_legacy_rows_and_guards_target_links()
+    {
+        const string previous = "20261212050221_AddFaultAdminEmailDeliveries";
+        const string current = "20261212074647_LinkMaintenanceEvidenceToAssetTarget";
+        await using var container = new PostgreSqlBuilder(TestDatabase.Image)
+            .WithDatabase("maintenance_evidence_migration_test").WithUsername("migration_test")
+            .WithPassword(System.Security.Cryptography.RandomNumberGenerator.GetHexString(32)).Build();
+        await container.StartAsync();
+        await using var source = PersistenceServiceCollectionExtensions.BuildDataSource(container.GetConnectionString());
+        var options = new DbContextOptionsBuilder<LuxMapDbContext>();
+        PersistenceServiceCollectionExtensions.Configure(options, source);
+        await using var db = new LuxMapDbContext(options.Options, factory.Services.GetRequiredService<ModuleAssemblyCatalog>(),
+            factory.Services.GetRequiredService<ICommuneScopeAccessor>());
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(previous);
+        var commune = await OldSchemaCommune.InsertAsync(db, "Maintenance evidence rollback");
+        var user = new AppUser
+        {
+            Username = "mem" + Guid.NewGuid().ToString("N"), FullName = "Migration actor", Email = "mem@example.invalid",
+            Role = UserRole.FieldEngineer, PasswordHash = "unused", PasswordAlgorithm = "pbkdf2-aspnetcore-v3",
+            PasswordSetAt = DateTime.UtcNow,
+        };
+        await OldSchemaUser.InsertAsync(db, user);
+        var cabinet = await OldSchemaDevice.CabinetAsync(db, commune, "Maintenance evidence cabinet", DataSource.Field);
+        var order = Assert.Single(await db.Database.SqlQuery<string>($"""
+            INSERT INTO work_order (commune_id,title,created_by,task_kind,wo_status,assigned_to,assigned_at,started_at)
+            VALUES ({commune},'Maintenance evidence',{user.UserId},'maintenance','in_progress',{user.UserId},now(),now())
+            RETURNING work_order_id AS "Value"
+            """).ToListAsync());
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO work_order_asset_target (work_order_id,position,commune_id,asset_kind,cabinet_id)
+            VALUES ({order},0,{commune},'cabinet',{cabinet.CabinetId})
+            """);
+        var evidence = Assert.Single(await db.Database.SqlQuery<string>($"""
+            INSERT INTO repair_evidence (work_order_id,commune_id,kind,captured_at,lat,lng,object_key,thumbnail_key,byte_count,thumbnail_bytes,uploaded_by)
+            VALUES ({order},{commune},'observation',now(),0,0,'original','thumbnail',1,1,{user.UserId})
+            RETURNING evidence_id AS "Value"
+            """).ToListAsync());
+
+        await migrator.MigrateAsync(current);
+        Assert.False(db.Database.HasPendingModelChanges());
+        Task<int?> Position() => db.Database.SqlQuery<int?>($"""
+            SELECT asset_target_position AS "Value" FROM repair_evidence WHERE evidence_id = {evidence}
+            """).SingleAsync();
+        Assert.Null(await Position());
+
+        var wrongTarget = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.ExecuteSqlAsync($"UPDATE repair_evidence SET asset_target_position = 1 WHERE evidence_id = {evidence}"));
+        Assert.Equal("fk_repair_evidence_work_order_asset_target", wrongTarget.ConstraintName);
+        var wrongKind = await Assert.ThrowsAsync<PostgresException>(() =>
+            db.Database.ExecuteSqlAsync($"UPDATE repair_evidence SET asset_target_position = 0, kind = 'after' WHERE evidence_id = {evidence}"));
+        Assert.Equal("ck_repair_evidence_asset_target", wrongKind.ConstraintName);
+        await db.Database.ExecuteSqlAsync($"UPDATE repair_evidence SET asset_target_position = 0 WHERE evidence_id = {evidence}");
+        var rollback = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(previous));
+        Assert.Contains("maintenance photo links exist", rollback.MessageText);
+        Assert.Equal(0, await Position());
+
+        await db.Database.ExecuteSqlAsync($"UPDATE repair_evidence SET asset_target_position = NULL WHERE evidence_id = {evidence}");
+        await migrator.MigrateAsync(previous);
+        await migrator.MigrateAsync(current);
+        Assert.Null(await Position());
+    }
 }

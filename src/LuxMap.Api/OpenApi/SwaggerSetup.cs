@@ -80,6 +80,7 @@ public static class SwaggerSetup
 
             options.SchemaFilter<JsonElementFieldSchemaFilter>();
             options.SchemaFilter<WorkOrderSchemaFilter>();
+            options.OperationFilter<WorkOrderSchemaFilter>();
             options.SchemaFilter<NullableReferenceSchemaFilter>();
             options.DocumentFilter<ContractEnumDocumentFilter>();
             options.SupportNonNullableReferenceTypes();

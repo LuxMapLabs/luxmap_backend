@@ -366,6 +366,28 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
     }
 
     [Fact]
+    public void Maintenance_evidence_schema_publishes_the_conditional_form_nullable_result_and_asset_filter()
+    {
+        var path = Spec.GetProperty("paths").GetProperty("/api/v1/work-orders/{id}/evidence");
+        var form = path.GetProperty("post").GetProperty("requestBody").GetProperty("content")
+            .GetProperty("multipart/form-data").GetProperty("schema").GetProperty("properties");
+        Assert.Equal(new[] { "cabinet", "iot_node" }, form.GetProperty("asset_kind").GetProperty("enum")
+            .EnumerateArray().Select(value => value.GetString()));
+        Assert.Equal("string", form.GetProperty("asset_id").GetProperty("type").GetString());
+
+        var fields = Schema("EvidenceItem").GetProperty("properties");
+        Assert.Equal(new string?[] { "cabinet", "iot_node", null }, fields.GetProperty("asset_kind").GetProperty("enum")
+            .EnumerateArray().Select(value => value.GetString()));
+        Assert.True(fields.GetProperty("asset_kind").GetProperty("nullable").GetBoolean());
+        Assert.True(fields.GetProperty("asset_id").GetProperty("nullable").GetBoolean());
+
+        var get = path.GetProperty("get");
+        Assert.True(get.GetProperty("responses").TryGetProperty("200", out _));
+        var filter = Assert.Single(get.GetProperty("parameters").EnumerateArray(), p => p.GetProperty("name").GetString() == "asset_id");
+        Assert.Equal("query", filter.GetProperty("in").GetString());
+    }
+
+    [Fact]
     public void Asset_photo_contract_has_exactly_ten_operations_and_separate_parent_shapes()
     {
         var paths = Spec.GetProperty("paths");

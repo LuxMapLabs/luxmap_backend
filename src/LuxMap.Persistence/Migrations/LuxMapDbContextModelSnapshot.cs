@@ -4930,6 +4930,10 @@ namespace LuxMap.Persistence.Migrations
                         .HasDefaultValueSql("luxmap_format_id('EVD', nextval('evidence_id_seq'), 4)")
                         .HasAnnotation("LuxMap:PrefixedIdSequence", "evidence_id_seq");
 
+                    b.Property<int?>("AssetTargetPosition")
+                        .HasColumnType("integer")
+                        .HasColumnName("asset_target_position");
+
                     b.Property<long>("ByteCount")
                         .HasColumnType("bigint")
                         .HasColumnName("byte_count");
@@ -5017,11 +5021,16 @@ namespace LuxMap.Persistence.Migrations
                         .HasDatabaseName("ux_repair_evidence_uploaded_by_client_op_id")
                         .HasFilter("client_op_id IS NOT NULL");
 
+                    b.HasIndex("WorkOrderId", "AssetTargetPosition")
+                        .HasDatabaseName("ix_repair_evidence_work_order_id_asset_target_position");
+
                     b.HasIndex("WorkOrderId", "CommuneId")
                         .HasDatabaseName("ix_repair_evidence_work_order_id_commune_id");
 
                     b.ToTable("repair_evidence", null, t =>
                         {
+                            t.HasCheckConstraint("ck_repair_evidence_asset_target", "asset_target_position IS NULL OR (work_order_id IS NOT NULL AND pole_id IS NULL AND kind = 'observation')");
+
                             t.HasCheckConstraint("ck_repair_evidence_bytes", "byte_count > 0 AND thumbnail_bytes > 0");
 
                             t.HasCheckConstraint("ck_repair_evidence_fault_no_pole", "fault_id IS NULL OR pole_id IS NULL");
@@ -7998,12 +8007,20 @@ namespace LuxMap.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_repair_evidence_fault_fault_id_commune_id");
 
+                    b.HasOne("LuxMap.Modules.WorkOrders.Entities.WorkOrderAssetTarget", "AssetTarget")
+                        .WithMany()
+                        .HasForeignKey("WorkOrderId", "AssetTargetPosition")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_repair_evidence_work_order_asset_target");
+
                     b.HasOne("LuxMap.Modules.WorkOrders.Entities.WorkOrder", null)
                         .WithMany()
                         .HasForeignKey("WorkOrderId", "CommuneId")
                         .HasPrincipalKey("WorkOrderId", "CommuneId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_repair_evidence_work_order_work_order_id_commune_id");
+
+                    b.Navigation("AssetTarget");
                 });
 
             modelBuilder.Entity("LuxMap.Modules.WorkOrders.Entities.SurveyRecurringOccurrence", b =>
