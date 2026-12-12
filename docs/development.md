@@ -488,6 +488,9 @@ ACCT-2 (SELF-SIGNED 08/11/2026): bỏ field `username` khi tạo, kể cả `nul
 `smtp.gmail.com:587` với mật khẩu ứng dụng): điền cả `SMTP_USERNAME` và `SMTP_PASSWORD`, kết nối luôn qua
 TLS. **Không commit mật khẩu thật.**
 
+Mở thư đổi email trong Mailpit để xem mẫu HTML LuxMap và bản văn bản thuần. Icon lấy từ
+`assets/branding/icon/png/icon-192.png`, được nhúng vào bản build và gửi kèm trong phần HTML của thư.
+
 **Gửi qua Gmail** (môi trường thật):
 
 1. Tài khoản Gmail gửi thư bật **xác minh 2 bước**, rồi tạo **mật khẩu ứng dụng** ở
