@@ -86,6 +86,26 @@ public sealed class FaultAdminReportTests(AssetImportFixture fixture)
         Assert.Equal("sent", (await sent.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("email_status").GetString());
         await CheckNoticeAsync();
 
+        var completionPath = $"/api/v1/faults/{hardware}/complete-admin-report";
+        using var forbidden = await manager.PostAsJsonAsync(completionPath, new { });
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        var completion = new { note = "Đã thay INA226." };
+        foreach (var attempt in Enumerable.Range(0, 2))
+        {
+            using var response = await admin.PostAsJsonAsync(completionPath, completion);
+            response.EnsureSuccessStatusCode();
+            var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("completed", json.GetProperty("status").GetString());
+        }
+        var detail = await manager.GetFromJsonAsync<JsonElement>($"/api/v1/faults/{hardware}");
+        Assert.Equal("resolved", detail.GetProperty("fault_status").GetString());
+        var report = detail.GetProperty("admin_report");
+        Assert.Equal("completed", report.GetProperty("status").GetString());
+        Assert.Equal("Đã thay INA226.", report.GetProperty("completion_note").GetString());
+        var managerNotices = await manager.GetFromJsonAsync<JsonElement>("/api/v1/notifications?page_size=50");
+        Assert.Single(managerNotices.GetProperty("items").EnumerateArray(),
+            x => x.GetProperty("entity_id").GetString() == hardware);
+
         async Task CheckNoticeAsync()
         {
             var notices = await admin.GetFromJsonAsync<JsonElement>("/api/v1/notifications?page_size=50");

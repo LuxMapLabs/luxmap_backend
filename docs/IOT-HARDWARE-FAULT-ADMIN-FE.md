@@ -2,7 +2,7 @@
 
 ## Luồng thao tác
 
-1. IoT báo lỗi phần cứng. BE tạo bản ghi sự cố (`Fault`) theo quy tắc chẩn đoán hiện tại.
+1. IoT báo lỗi phần cứng. BE tạo bản ghi sự cố (`Fault`) ở lượt đánh giá kế tiếp. `telemetry_stale` thuộc nhóm phần cứng, kể cả khi node online.
 2. Manager mở chi tiết sự cố, bấm **Báo Admin**, nhập ghi chú nếu cần và xác nhận gửi.
 3. Khi API trả `200`, thông báo trong app đã được lưu cho từng Admin đang hoạt động. Email được xử lý nền.
 4. Admin mở danh sách thông báo. Khi chọn thông báo của sự cố, FE dùng mã trong `entity_id` để tải chi tiết Fault.
@@ -16,10 +16,10 @@ Hiện nút **Báo Admin** khi thỏa các điều kiện sau.
 | Kiểm tra | Điều kiện |
 | --- | --- |
 | Người dùng | Role `manager` và thuộc phạm vi xã của Fault |
-| Loại sự cố | `source_channel === "iot"`, `fault_type === "iot_hardware_fault"` và có `iot_anomaly_code` |
+| Loại sự cố | `source_channel === "iot"`, có `iot_anomaly_code` và `admin_report.status === "not_reported"` |
 | Trạng thái | `fault_status` là `detected`, `confirmed` hoặc `in_progress`, đồng thời `recovered_at` là `null` |
 
-Dùng dữ liệu Fault để quyết định hiển thị nút. Một mã lỗi trong chẩn đoán tức thời có thể chưa có `fault_id`. API chi tiết Fault hiện chưa trả trạng thái đã báo Admin và `allowed_actions` chưa có hành động này. BE luôn kiểm lại quyền và trạng thái khi nhận request.
+Dùng dữ liệu Fault để quyết định hiển thị nút. Một mã lỗi trong chẩn đoán tức thời có thể chưa có `fault_id`. Danh sách và chi tiết Fault đều trả `admin_report`. Dùng `not_reported` để hiện nút, `reported` để hiện **Đã báo Admin**, và `completed` để hiện **Admin đã hoàn thành**. Lỗi ngoài luồng này có `admin_report: null`. BE luôn kiểm lại quyền và trạng thái khi nhận request.
 
 Hộp xác nhận hiển thị mã sự cố, mã lỗi, node, mạch và ghi chú tùy chọn tối đa 500 ký tự. Khóa nút gửi trong lúc chờ phản hồi.
 
@@ -99,6 +99,26 @@ Dùng `items[]` trong danh sách thông báo. Mỗi item báo lỗi phần cứn
 `fault_reported` là loại thông báo dùng chung. Khi `entity_type === "fault"`, dùng `entity_id` để mở đúng sự cố và đánh dấu đã đọc bằng `notification_id`. Hiển thị `body` dưới dạng văn bản, giữ xuống dòng khi có. Đánh dấu đã đọc chỉ tác động lên thông báo.
 
 **Điểm tích hợp FE**. Trong bản FE đã kiểm tra, luồng điều hướng thông báo Fault đang dùng `/dashboard?fault=...` của Manager/Superior. Admin cần đích trong phần Admin. Có thể dùng `/admin/iot-bridge?fault=FAULT-0034`, đọc tham số `fault` và tải chi tiết bằng API ở trên. Email đã trỏ đến đường dẫn này. Trang hiện tại có thể mở cho Admin, còn tự bật chi tiết từ tham số là phần FE cần bổ sung.
+
+## 4. Admin hoàn thành sự cố
+
+Khi `admin_report.status === "reported"` và Fault còn mở, hiện nút **Hoàn thành sự cố** cho `system_admin`.
+
+```http
+POST /api/v1/faults/{id}/complete-admin-report
+Authorization: Bearer <admin_access_token>
+Content-Type: application/json
+```
+
+```json
+{
+  "note": "Đã thay INA226 và kiểm tra node gửi dữ liệu trở lại."
+}
+```
+
+API trả HTTP 200 với đối tượng `admin_report` gồm `status`, `reported_at`, `completed_at`, `completed_by` và `completion_note`. Khi thành công, tải lại chi tiết Fault để hiển thị `fault_status: "resolved"`. Manager nhận thông báo trong app và thấy trạng thái hoàn thành trên lần đọc tiếp theo.
+
+HTTP 409 `FAULT_IN_ACTIVE_REPAIR` nghĩa là sự cố đang thuộc phiếu sửa chữa. HTTP 409 `FAULT_ADMIN_REPORT_NOT_ALLOWED` nghĩa là sự cố chưa được báo Admin hoặc đã đóng. Nếu người dùng gửi lại sau khi Admin đã hoàn thành, BE trả kết quả cũ.
 
 ## Kiểm tra khi tích hợp
 

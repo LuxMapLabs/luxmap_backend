@@ -32,6 +32,11 @@ public class Fault : ICommuneScoped, IAudited
     /// would be satisfied by that anyway in PostgreSQL, but the filter says the intent out loud.
     /// </remarks>
     public string? ClientOpId { get; set; }
+    public DateTime? AdminReportedAt { get; set; }
+    public string? AdminReportedBy { get; set; }
+    public DateTime? AdminCompletedAt { get; set; }
+    public string? AdminCompletedBy { get; set; }
+    public string? AdminCompletionNote { get; set; }
     public string? IotAnomalyCode { get; set; }
     public string? FeederId { get; set; }
     public string? CabinetId { get; set; }

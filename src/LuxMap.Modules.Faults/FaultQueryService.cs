@@ -152,6 +152,7 @@ public sealed class FaultQueryService(LuxMapDbContext db, IActiveWorkOrderLookup
             CabinetId = row.Fault.CabinetId,
             IotAnomalyCode = row.Fault.IotAnomalyCode,
             RecoveredAt = row.Fault.RecoveredAt,
+            AdminReport = FaultAdminReportState.From(row.Fault),
             SegmentId = row.Fault.SegmentId,
             Location = new FaultLocation(row.Lat, row.Lng),
             FaultType = row.Fault.EffectiveType,

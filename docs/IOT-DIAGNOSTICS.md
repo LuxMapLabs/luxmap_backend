@@ -97,7 +97,7 @@ metric/unit mới là tùy chọn trên DTO chung; lỗi cũ có thể không c�
 ```
 
 Nếu dòng >10 mA: metric=current_ma, unit=mA, observed=dòng trung bình, limit=10. Không tính phần trăm so với 0.
-Feeder được phân loại incident; Fault dùng current_anomaly, severity=high, không có debounce 5 phút của lỗi phần cứng.
+Feeder được phân loại incident; Fault dùng current_anomaly, severity=high, được ghi ở lượt đánh giá kế tiếp.
 Job vẫn chạy theo lịch khoảng 5 giây; API hiện tại không chờ job. Lịch sử gộp theo code, cập nhật mỗi 5 giây.
 Chỉ mẫu OFF hợp lệ dưới cả hai ngưỡng chứng minh hết lỗi; ON, replay, stale hoặc sensor lỗi không tự chứng minh phục hồi.
 Vòng đời Fault/recovery/review hiện có giữ nguyên. Đo áp phía nguồn trước relay có thể vẫn >1 V khi OFF;
@@ -126,8 +126,8 @@ Vòng đời Fault/recovery/review hiện có giữ nguyên. Đo áp phía ngu�
 | lora_tx_blocked | LoRa bị bận lâu |
 | lora_rx_frame_error | LoRa sai CRC/khung nhận |
 
-Mọi anomalies[] dùng chung {code, observed, reference, deviation_percent, limit}, thêm metric/unit tùy chọn để phân biệt đại lượng.
-Lỗi hardware không có trị số: bốn trường số là null.
+Mọi anomalies[] dùng chung {code, type, observed, reference, deviation_percent, limit}. type là hardware cho lỗi linh kiện và telemetry_stale, hoặc electrical cho các lỗi điện còn lại. Các trường metric và unit là tùy chọn.
+Lỗi linh kiện không có trị số đo, nên bốn trường số là null. telemetry_stale có thể kèm ngưỡng quá hạn.
 Bỏ current_deviation/power_deviation/lamp_count_shortfall. current_when_off được thêm lại theo quyết định 30/11/2026.
 
 status chẩn đoán: normal | anomaly | stale | no_data | insufficient_samples.
@@ -188,8 +188,8 @@ total là số đợt sau lọc, không phải số mẫu hay số phút.
 ## 5. Fault và audit
 
 current_drop/current_when_off -> current_anomaly; voltage_loss -> segment_outage; voltage_deviation -> voltage_anomaly;
-hardware -> iot_hardware_fault. telemetry_stale chỉ tạo node_offline khi node thực sự offline (không chỉ replay/điện cũ).
-Lỗi đủ bằng chứng có thể tạo Fault ở lần đánh giá kế tiếp. current_drop dùng 4 mẫu, lỗi áp dùng 5 mẫu, current_when_off dùng 4 mẫu. Lỗi phần cứng giữ debounce 5 phút và chống trùng Fault chưa đóng.
+Lỗi phần cứng và telemetry_stale tạo iot_hardware_fault. Việc phát hiện node_offline chạy riêng theo trạng thái kết nối.
+Lỗi đủ bằng chứng có thể tạo Fault ở lần đánh giá kế tiếp. current_drop dùng 4 mẫu, lỗi áp dùng 5 mẫu, current_when_off dùng 4 mẫu. Lỗi phần cứng được ghi khi có bằng chứng hợp lệ đầu tiên. Các bản tin trong cùng đợt lỗi dùng chung Fault.
 Phục hồi đủ chứng cứ mới 90 giây: giữ nguyên fault_status (kể cả detected), ghi recovered_at + audit Reported;
 tái phát xóa recovered_at, cập nhật bằng chứng và ghi audit một lần trên cùng Fault đang mở. Lịch sử lỗi khác với vòng đời Fault/WorkOrder.
 Fault cũ không bị xóa khi bỏ đếm bóng.
@@ -281,7 +281,7 @@ Gỡ/thay node không xóa liên kết lịch sử. FK ghép bảo đảm Fault 
 
 Fault tái phát cùng node/feeder/code dùng lại bản ghi đang mở; không đổi quyết định
 Manager hoặc WorkOrder. Notification/audit phục hồi và tái phát chỉ ghi khi đổi đợt,
-không spam mỗi lượt job. Debounce phần cứng là 5 phút. Cửa sổ điện dùng 4 mẫu cho dòng khi ON, 5 mẫu cho áp và 1 mẫu cho lỗi khi OFF.
+không spam mỗi lượt job. Lỗi phần cứng được ghi ở lượt đánh giá kế tiếp. Cửa sổ điện dùng 4 mẫu cho dòng khi ON, 5 mẫu cho áp và 4 mẫu cho lỗi khi OFF.
 
 Mã lỗi mới vẫn tạo Fault riêng. Chỉ tự gom vào đúng một Inspection cùng xã, node và
 feeder, còn open/assigned và đang giữ Fault của node đó. Có nhiều phiếu phù hợp,

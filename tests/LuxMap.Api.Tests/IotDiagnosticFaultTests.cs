@@ -143,7 +143,7 @@ public sealed class IotDiagnosticFaultTests(AssetImportFixture fixture)
     }
 
     [Fact]
-    public async Task Fresh_acks_do_not_raise_offline_fault_and_recover_an_existing_detected_fault_with_audit()
+    public async Task Stale_electricity_with_fresh_ack_raises_hardware_fault_and_fresh_electricity_recovers_it()
     {
         var rig = await new LightingTestRig(fixture).RigAsync(issueSecret: false);
         var contexts = fixture.Services.GetRequiredService<JobContextFactory>();
@@ -153,32 +153,29 @@ public sealed class IotDiagnosticFaultTests(AssetImportFixture fixture)
             NominalVoltage = 5, NominalCurrentMa = 100, NominalPowerMw = 500,
         };
         var origin = DateTime.UtcNow.AddMinutes(-10);
-        async Task Pass(int step, bool connected)
+        async Task Pass(int step, bool stale)
         {
             var now = origin.AddSeconds(step * 30);
             await using var db = contexts.Open(fixture.CommuneId);
-            var result = new IotDiagnosticResult(rig.Node, profile.FeederId, "stale",
-                new(origin.AddMinutes(-5), "ON", 5, 100, 500), [new("telemetry_stale")])
+            var result = new IotDiagnosticResult(rig.Node, profile.FeederId, stale ? "stale" : "normal",
+                new(stale ? origin.AddMinutes(-5) : now, "ON", 5, 100, 500), stale ? [new("telemetry_stale")] : [])
             {
-                ConnectionStatus = connected ? "online" : "offline", ElectricalStatus = "stale",
-                LastSeenAt = connected ? now : origin.AddMinutes(-5),
-                LastCommandAckAt = connected ? now : null, MeasurementKey = "old/1",
+                ConnectionStatus = "online", ElectricalStatus = stale ? "stale" : "fresh",
+                LastSeenAt = now, LastCommandAckAt = now, MeasurementKey = $"session/{step}",
             };
             await IotDiagnosticJob.SaveAsync(db, new Assignments(false), rig.Node, profile,
                 result, result.Status, now, "job:iot-contact-test", default);
         }
         await Pass(0, true);
-        await using (var db = contexts.Open(fixture.CommuneId))
-            Assert.False(await db.Set<Fault>().AnyAsync(f => f.OriginNodeId == rig.Node));
-        await Pass(1, false);
+        await Pass(1, true);
         string faultId;
         await using (var db = contexts.Open(fixture.CommuneId))
         {
             var fault = Assert.Single(await db.Set<Fault>().Where(f => f.OriginNodeId == rig.Node).ToListAsync());
             faultId = fault.FaultId;
-            Assert.Equal(FaultType.NodeOffline, fault.FaultType);
+            Assert.Equal(FaultType.IotHardwareFault, fault.FaultType);
         }
-        for (var step = 2; step <= 5; step++) await Pass(step, true);
+        for (var step = 2; step <= 5; step++) await Pass(step, false);
         await using (var db = contexts.Open(fixture.CommuneId))
         {
             var fault = await db.Set<Fault>().SingleAsync(f => f.FaultId == faultId);

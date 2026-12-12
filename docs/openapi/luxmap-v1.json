@@ -9026,6 +9026,89 @@
         "x-luxmap-client": "shared"
       }
     },
+    "/api/v1/faults/{id}/complete-admin-report": {
+      "post": {
+        "tags": [
+          "Faults"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaultAdminReportRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaultAdminReportRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaultAdminReportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaultAdminReportState"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaultAdminReportState"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaultAdminReportState"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:monitor_system",
+        "x-luxmap-roles": [
+          "system_admin"
+        ],
+        "x-luxmap-client": "shared"
+      }
+    },
     "/api/v1/iot/servers": {
       "post": {
         "tags": [
@@ -25618,6 +25701,35 @@
         },
         "additionalProperties": false
       },
+      "FaultAdminReportState": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "reported_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "completed_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "completed_by": {
+            "type": "string",
+            "nullable": true
+          },
+          "completion_note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "FaultItem": {
         "required": [
           "allowed_actions",
@@ -25720,6 +25832,9 @@
           "cabinet_id": {
             "type": "string",
             "nullable": true
+          },
+          "admin_report": {
+            "$ref": "#/components/schemas/FaultAdminReportState"
           },
           "iot_anomaly_code": {
             "type": "string",
@@ -26344,6 +26459,10 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "type": {
+            "type": "string",
+            "readOnly": true
           },
           "metric": {
             "type": "string",
@@ -30476,6 +30595,9 @@
           "cabinet_id": {
             "type": "string",
             "nullable": true
+          },
+          "admin_report": {
+            "$ref": "#/components/schemas/FaultAdminReportState"
           },
           "iot_anomaly_code": {
             "type": "string",
