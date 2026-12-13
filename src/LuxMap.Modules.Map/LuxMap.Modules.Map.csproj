@@ -8,12 +8,13 @@
          depends on Assets, so that edge would close a cycle — and this module exists so the
          composition has somewhere to live that points only downhill.
 
-         BE-20 (pole detail) adds Survey for luminance history, and /map/iot-nodes adds IOT. Those
-         references belong HERE when they arrive, not on Assets. -->
+         Pole detail adds Survey for luminance history and WorkOrders to project the visible repair ID
+         alongside current status through the WorkOrder query filter. /map/iot-nodes adds IOT. -->
     <ProjectReference Include="..\LuxMap.Modules.Assets\LuxMap.Modules.Assets.csproj" />
     <ProjectReference Include="..\LuxMap.Modules.Faults\LuxMap.Modules.Faults.csproj" />
     <ProjectReference Include="..\LuxMap.Modules.Survey\LuxMap.Modules.Survey.csproj" />
     <ProjectReference Include="..\LuxMap.Modules.IOT\LuxMap.Modules.IOT.csproj" />
+    <ProjectReference Include="..\LuxMap.Modules.WorkOrders\LuxMap.Modules.WorkOrders.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
