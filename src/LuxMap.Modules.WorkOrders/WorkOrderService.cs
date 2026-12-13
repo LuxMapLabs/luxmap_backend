@@ -742,7 +742,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
                 poles.Sort(StringComparer.Ordinal);
                 foreach (var poleId in poles)
                     await db.Database.ExecuteSqlAsync($"SELECT 1 FROM pole WHERE pole_id = {poleId} FOR UPDATE", ct);
-                statusOutcomes = await repairStatus.StageAsync(poles, verified, wo.CompletedAt!.Value, now, ct);
+                statusOutcomes = await repairStatus.StageAsync(id, poles, verified, wo.CompletedAt!.Value, now, ct);
             }
         }
         // Drift FR-2a (C): verifying an inspection IS the Manager confirming what the engineer saw.

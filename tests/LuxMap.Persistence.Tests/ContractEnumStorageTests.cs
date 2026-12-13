@@ -18,7 +18,7 @@ public class ContractEnumStorageTests
     [
         [typeof(FixtureStatus)], [typeof(PowerSource)], [typeof(FixtureType)],
         [typeof(FaultType)], [typeof(FaultStatus)], [typeof(Severity)],
-        [typeof(SourceChannel)], [typeof(DataSource)], [typeof(WorkOrderStatus)],
+        [typeof(SourceChannel)], [typeof(PoleStatusSourceChannel)], [typeof(DataSource)], [typeof(WorkOrderStatus)],
         [typeof(NodeRole)], [typeof(NodeStatus)], [typeof(RoadClass)],
     ];
 
@@ -54,6 +54,7 @@ public class ContractEnumStorageTests
     {
         Assert.Equal("lamp_out", ContractEnum.ToDbValue(FaultType.LampOut));
         Assert.Equal("field_report", ContractEnum.ToDbValue(SourceChannel.FieldReport));
+        Assert.Equal("repair", ContractEnum.ToDbValue(PoleStatusSourceChannel.Repair));
         Assert.Equal("calibration_rig", ContractEnum.ToDbValue(DataSource.CalibrationRig));
         Assert.Equal("never_reported", ContractEnum.ToDbValue(NodeStatus.NeverReported));
     }

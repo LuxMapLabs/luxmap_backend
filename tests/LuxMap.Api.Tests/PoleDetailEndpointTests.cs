@@ -38,6 +38,7 @@ public sealed class PoleDetailEndpointTests(AssetImportFixture fixture)
         Assert.Equal(JsonValueKind.Null, status.GetProperty("status_confidence").ValueKind);
         Assert.Equal(JsonValueKind.Null, status.GetProperty("determined_at").ValueKind);
         Assert.Equal(JsonValueKind.Null, status.GetProperty("source_channel").ValueKind);
+        Assert.Equal(JsonValueKind.Null, status.GetProperty("work_order_id").ValueKind);
 
         Assert.Equal(JsonValueKind.Null, body.GetProperty("fixture").ValueKind);
         Assert.Equal(JsonValueKind.Null, body.GetProperty("luminance_baseline").ValueKind);
@@ -112,7 +113,7 @@ public sealed class PoleDetailEndpointTests(AssetImportFixture fixture)
                 {
                     PoleId = poleId, CommuneId = fixture.CommuneId, FixtureStatus = FixtureStatus.Dim,
                     StatusConfidence = 0.81, LastSeenAt = evaluated, LastEvaluatedAt = evaluated,
-                    UpdatedAt = evaluated,
+                    UpdatedAt = evaluated, StatusSourceChannel = PoleStatusSourceChannel.Cv, StatusSourceRecordedAt = evaluated,
                 });
                 await db.SaveChangesAsync();
             }

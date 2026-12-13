@@ -9,7 +9,7 @@ namespace LuxMap.Modules.Survey.Review;
 
 public sealed class RepairStatusPublisher(LuxMapDbContext db) : IRepairStatusPublication
 {
-    public async Task<IReadOnlyList<RepairStatusOutcome>> StageAsync(IReadOnlyCollection<string> poleIds,
+    public async Task<IReadOnlyList<RepairStatusOutcome>> StageAsync(string workOrderId, IReadOnlyCollection<string> poleIds,
         IReadOnlyCollection<string> verifiedFaultIds, DateTime observedAt, DateTime now, CancellationToken ct)
     {
         var outcomes = new List<RepairStatusOutcome>();
@@ -29,7 +29,8 @@ public sealed class RepairStatusPublisher(LuxMapDbContext db) : IRepairStatusPub
                 continue;
             }
             var applied = await PoleStatusPublication.StageAsync(db, poleId, pole.CommuneId,
-                FixtureStatus.Normal, null, observedAt, now, null, null, ct);
+                FixtureStatus.Normal, null, observedAt, now, null, null, PoleStatusSourceChannel.Repair, ct,
+                workOrderId: workOrderId);
             outcomes.Add(new(poleId, applied, applied ? "applied" : "not_newer"));
         }
         return outcomes;

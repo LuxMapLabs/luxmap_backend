@@ -649,8 +649,66 @@ public partial class WorkOrderTests
             var current = await RepairPoleStatus(pole);
             Assert.Equal(FixtureStatus.Normal, current.FixtureStatus);
             Assert.Equal(completedAt, current.LastSeenAt); // RS-3 kept: dated at completion, not at verify.
+            var detail = await clients["manager"].GetFromJsonAsync<JsonElement>($"/api/v1/map/poles/{pole}");
+            var classification = detail.GetProperty("current_status");
+            Assert.Equal("repair", classification.GetProperty("source_channel").GetString());
+            Assert.Equal(id, classification.GetProperty("work_order_id").GetString());
+            Assert.Equal(completedAt, classification.GetProperty("determined_at").GetDateTime());
         }
         Assert.Equal(FixtureStatus.Dim, (await RepairPoleStatus(untouched)).FixtureStatus);
+    }
+
+    [Fact]
+    public async Task A_later_photo_preserves_repair_provenance_only_while_it_keeps_the_classification()
+    {
+        var pole = await PlantPole(.2, lamp: true, status: FixtureStatus.Out);
+        var repair = await FixtureRepair(pole);
+        var completed = await CompleteFixtures(repair, [FixtureReportBody(pole, "repaired_in_place")]);
+        var completedAt = completed.GetProperty("completed_at").GetDateTime();
+        await Send("manager", "POST", $"/{repair}/verify", new { }, 200);
+        var photoOrder = await Plant(WorkOrderStatus.InProgress);
+
+        poleHints.Result = new("on", .91, "model-v1", "artifact-v1");
+        var onTime = completedAt.AddSeconds(1);
+        var on = await NewPolePhoto(photoOrder, pole, onTime.ToString("O"));
+        Assert.Equal("classification_preserved", (await PoleDecision(photoOrder, on)).GetProperty("status_reason").GetString());
+
+        async Task<JsonElement> Status(string who)
+        {
+            var detail = await clients[who].GetFromJsonAsync<JsonElement>($"/api/v1/map/poles/{pole}");
+            return detail.GetProperty("current_status");
+        }
+
+        var kept = await Status("a");
+        Assert.Equal("repair", kept.GetProperty("source_channel").GetString());
+        Assert.Equal(repair, kept.GetProperty("work_order_id").GetString());
+        Assert.Equal(onTime, kept.GetProperty("determined_at").GetDateTime());
+        var visibleToOtherEngineer = await Status("b");
+        Assert.Equal("repair", visibleToOtherEngineer.GetProperty("source_channel").GetString());
+        Assert.Equal(JsonValueKind.Null, visibleToOtherEngineer.GetProperty("work_order_id").ValueKind);
+
+        // An old API can publish after migration, before the new API is serving. It updates the status
+        // and its clock without writing the provenance columns added by the migration.
+        var legacyTime = onTime.AddSeconds(1);
+        await Db(db => db.Database.ExecuteSqlAsync($"""
+            UPDATE pole_current_status
+            SET last_evaluated_at = {legacyTime}, last_seen_at = {legacyTime}, updated_at = updated_at + interval '1 millisecond'
+            WHERE pole_id = {pole}
+            """));
+        var legacy = await Status("manager");
+        Assert.Equal(JsonValueKind.Null, legacy.GetProperty("source_channel").ValueKind);
+        Assert.Equal(JsonValueKind.Null, legacy.GetProperty("work_order_id").ValueKind);
+        var laterOn = await NewPolePhoto(photoOrder, pole, legacyTime.AddSeconds(1).ToString("O"));
+        Assert.Equal("classification_preserved", (await PoleDecision(photoOrder, laterOn)).GetProperty("status_reason").GetString());
+        Assert.Equal(JsonValueKind.Null, (await Status("manager")).GetProperty("source_channel").ValueKind);
+
+        poleHints.Result = new("off", .91, "model-v1", "artifact-v1");
+        var off = await NewPolePhoto(photoOrder, pole, legacyTime.AddSeconds(2).ToString("O"));
+        Assert.True((await PoleDecision(photoOrder, off)).GetProperty("status_applied").GetBoolean());
+        var replaced = await Status("manager");
+        Assert.Equal("out", replaced.GetProperty("fixture_status").GetString());
+        Assert.Equal("cv", replaced.GetProperty("source_channel").GetString());
+        Assert.Equal(JsonValueKind.Null, replaced.GetProperty("work_order_id").ValueKind);
     }
 
     [Fact]

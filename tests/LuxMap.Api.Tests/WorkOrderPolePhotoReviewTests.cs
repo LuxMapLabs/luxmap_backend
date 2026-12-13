@@ -157,6 +157,8 @@ public partial class WorkOrderTests
         Assert.True((await PoleDecision(id, photo)).GetProperty("status_applied").GetBoolean());
         var current = await Db(db => db.Set<PoleCurrentStatus>().IgnoreQueryFilters().SingleAsync(p => p.PoleId == pole));
         Assert.Equal(final == "off" ? FixtureStatus.Out : FixtureStatus.Normal, current.FixtureStatus);
+        var detail = await clients["manager"].GetFromJsonAsync<JsonElement>($"/api/v1/map/poles/{pole}");
+        Assert.Equal("field_report", detail.GetProperty("current_status").GetProperty("source_channel").GetString());
         Assert.Null(current.StatusConfidence); Assert.Null(current.LastSweepId); Assert.Null(current.LastRunId);
         var faults = await Db(db => db.Set<Fault>().IgnoreQueryFilters().Where(f => f.PoleId == pole).ToArrayAsync());
         if (final == "off")

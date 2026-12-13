@@ -4,13 +4,13 @@ using LuxMap.Shared.Contracts.Enums;
 namespace LuxMap.Modules.Assets.Entities;
 
 /// <summary>
-/// The latest published observation (accepted sweep or Manager-confirmed pole photo) — one row per pole, keyed by <c>pole_id</c>.
+/// The current published classification, one row per pole, keyed by <c>pole_id</c>.
 /// Backs four of the fifteen properties of Contract section 2.1: <c>fixture_status</c>,
 /// <c>status_confidence</c>, <c>last_seen_at</c>, <c>last_sweep_id</c>.
 /// <para>
 /// Those four are ONE event, not four fields. The shared publication writer (BE-15 → BE-17 / PP-9)
-/// writes them together at a single moment. PHOTO-REVIEW also permits a human classification without
-/// an AI score; an ON photo preserving a prior classification keeps that classification's score.
+/// writes them together at a single moment. A newer ON observation can advance the clock while
+/// retaining the classification, confidence and source of the previous result.
 /// </para>
 /// </summary>
 /// <remarks>
@@ -35,6 +35,15 @@ public class PoleCurrentStatus : ICommuneScoped
     /// Unknown must carry null; known statuses may have no score (PHOTO-REVIEW PP-14).
     /// </summary>
     public double? StatusConfidence { get; set; }
+
+    /// <summary>Null for an imported initial status or a legacy row without established provenance.</summary>
+    public PoleStatusSourceChannel? StatusSourceChannel { get; set; }
+
+    /// <summary>The verified repair that published this classification, recorded as a provenance snapshot.</summary>
+    public string? StatusWorkOrderId { get; set; }
+
+    /// <summary>When the provenance was recorded. Older application builds advance UpdatedAt without changing this value.</summary>
+    public DateTime? StatusSourceRecordedAt { get; set; }
 
     public DateTime? LastSeenAt { get; set; }
 

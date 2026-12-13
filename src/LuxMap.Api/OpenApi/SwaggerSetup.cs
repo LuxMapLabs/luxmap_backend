@@ -1,7 +1,10 @@
+using System.Text.Json.Nodes;
 using LuxMap.Modules.Identity.Auth.Web;
 using LuxMap.Persistence.Conventions;
 using LuxMap.Shared.Authorization;
 using LuxMap.Shared.Contracts;
+using LuxMap.Shared.Contracts.Enums;
+using LuxMap.Shared.Http;
 using Microsoft.OpenApi;
 
 namespace LuxMap.Api.OpenApi;
@@ -76,6 +79,13 @@ public static class SwaggerSetup
             {
                 Type = JsonSchemaType.String | JsonSchemaType.Null,
                 Format = "date",
+            });
+            // Swagger unwraps Nullable<T> for enum mappings. This enum is specific to current_status.
+            options.MapType<PoleStatusSourceChannel>(() => new OpenApiSchema
+            {
+                Type = JsonSchemaType.String | JsonSchemaType.Null,
+                Enum = [.. Enum.GetValues<PoleStatusSourceChannel>().Select(value => (JsonNode)JsonValue.Create(WireEnum.Name(value))!), null!],
+                Description = "Source of the current classification. Null for an imported initial status or unknown provenance.",
             });
 
             options.SchemaFilter<JsonElementFieldSchemaFilter>();

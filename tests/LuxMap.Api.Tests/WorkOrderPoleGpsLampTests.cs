@@ -280,6 +280,7 @@ public partial class WorkOrderTests
             var status = (await StatusOf(pole))!;
             Assert.Equal(expected, status.FixtureStatus);
             Assert.Null(status.StatusConfidence);
+            Assert.Equal(PoleStatusSourceChannel.FieldReport, status.StatusSourceChannel);
             Assert.Equal(seenAt, status.LastSeenAt);
             Assert.Equal(seenAt, status.LastEvaluatedAt);
             Assert.Null(status.LastSweepId);

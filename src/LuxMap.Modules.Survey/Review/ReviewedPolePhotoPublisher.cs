@@ -56,9 +56,9 @@ public sealed class ReviewedPolePhotoPublisher(LuxMapDbContext db, IAuditTrail a
         var before = current is null ? null : new { current.FixtureStatus, current.StatusConfidence, current.LastEvaluatedAt, current.LastSeenAt, current.LastSweepId, current.LastRunId };
         var status = luxDecides ? lux!.ClassifiedAs : SurveyPublicationRules.PhotoStatus(input.EffectiveCvState, current?.FixtureStatus);
         var preserve = !luxDecides && input.EffectiveCvState == "on" && current?.FixtureStatus == status;
-        var confidence = preserve ? current!.StatusConfidence : labelConfidence;
-        await PoleStatusPublication.StageAsync(db, pole.PoleId, pole.CommuneId, status, confidence,
-            input.CapturedAt, input.Now, null, null, ct);
+        await PoleStatusPublication.StageAsync(db, pole.PoleId, pole.CommuneId, status, labelConfidence,
+            input.CapturedAt, input.Now, null, null, human ? PoleStatusSourceChannel.FieldReport : PoleStatusSourceChannel.Cv,
+            ct, preserveClassification: preserve);
         audit.Record(new(input.Now, AuditActorKind.User, actor.UserId, actor.Role, pole.CommuneId,
             AuditEntityType.WorkOrder, input.WorkOrderId, AuditAction.Applied, before,
             new { input.PhotoId, input.PoleId, fixture_status = status, input.CapturedAt, input.DataSource, provenance = input.LabelSnapshot,

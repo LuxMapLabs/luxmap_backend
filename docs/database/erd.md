@@ -161,6 +161,9 @@ erDiagram
     pole_current_status {
         text pole_id PK "SỬA: FK last_sweep_id"
         text last_sweep_id FK
+        text status_source_channel "nullable — PSS-1"
+        text status_work_order_id "mã phiếu nghiệm thu được lưu cùng nguồn repair — PSS-2"
+        timestamptz status_source_recorded_at "khớp updated_at khi nguồn còn hiệu lực — PSS-4"
     }
     iot_node {
         date warranty_expiry "nullable — DEVICE-WARRANTY"

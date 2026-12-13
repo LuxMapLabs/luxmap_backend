@@ -27,6 +27,7 @@ public sealed class AssetImportInitialStatusTests(AssetImportFixture fixture) : 
         Assert.NotNull(status);
         Assert.Equal("normal", Name(status!.FixtureStatus));
         Assert.Null(status.StatusConfidence);
+        Assert.Null(status.StatusSourceChannel);
         Assert.Null(status.LastSweepId);
         Assert.Null(status.LastRunId);
         Assert.NotNull(status.LastSeenAt);
