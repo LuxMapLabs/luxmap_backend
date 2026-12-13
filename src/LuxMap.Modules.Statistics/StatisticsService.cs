@@ -2,6 +2,7 @@ using System.Net;
 using LuxMap.Modules.Assets.Entities;
 using LuxMap.Modules.Assets.Warranty;
 using LuxMap.Modules.Citizen.Entities;
+using LuxMap.Modules.Faults.Entities;
 using LuxMap.Modules.WorkOrders;
 using LuxMap.Modules.WorkOrders.Entities;
 using LuxMap.Persistence;
@@ -216,7 +217,8 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
                     photos.Count(ph => ph.ReportId == r.ReportId),
                     photos.Count(ph => ph.ReportId == r.ReportId && ph.AiHint != null),
                     photos.Count(ph => ph.ReportId == r.ReportId && ph.AiHint == CitizenPhotoHint.LampOn),
-                    photos.Count(ph => ph.ReportId == r.ReportId && ph.AiHint == CitizenPhotoHint.LampOff)))
+                    photos.Count(ph => ph.ReportId == r.ReportId && ph.AiHint == CitizenPhotoHint.LampOff),
+                    db.Set<Fault>().Where(f => f.FaultId == r.FaultId).Select(f => (FaultStatus?)f.FaultStatus).FirstOrDefault()))
             .ToListAsync(ct);
         var versions = await (
                 from x in screened
@@ -245,6 +247,7 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
                     Merged = g.Count(r => r.Status == CitizenReportStatus.Merged),
                     Rejected = g.Count(r => r.Status == CitizenReportStatus.Rejected),
                 },
+                Outcome = Outcome(g),
                 ByVerdict = Verdicts(g),
                 Pending = new CitizenScreeningPending
                 {
@@ -281,6 +284,19 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
                     .Select(v => new CitizenScreeningVersion { ArtifactVersion = v.ArtifactVersion, Photos = v.Photos })
                     .ToArray(),
             }).ToArray(),
+        };
+    }
+
+    private static CitizenScreeningOutcome Outcome(IEnumerable<ScreenedReport> reports)
+    {
+        // Only an accepted or merged report has a fault (ck_citizen_report_decision_columns).
+        var statuses = reports.Where(r => r.FaultStatus is not null).Select(r => r.FaultStatus!.Value).ToList();
+        return new CitizenScreeningOutcome
+        {
+            Waiting = statuses.Count(s => s is FaultStatus.Detected or FaultStatus.Confirmed),
+            InProgress = statuses.Count(s => s is FaultStatus.InProgress),
+            Resolved = statuses.Count(s => s is FaultStatus.Resolved or FaultStatus.Verified),
+            FaultRejected = statuses.Count(s => s is FaultStatus.Rejected),
         };
     }
 
@@ -324,7 +340,7 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
     private sealed record ScreenedReport(
         DataSource DataSource, string PoleId, string? SegmentId, DateOnly NightOf, CitizenReportStatus Status,
         int Submissions, bool SaidOut, bool SaidDim, bool FarFromPole,
-        int Photos, int Hinted, int LampOn, int LampOff)
+        int Photos, int Hinted, int LampOn, int LampOff, FaultStatus? FaultStatus)
     {
         public CitizenClaim Claim => SaidOut ? CitizenClaim.LampOut : SaidDim ? CitizenClaim.LampDim : CitizenClaim.Other;
 

@@ -238,6 +238,9 @@ public sealed record CitizenScreeningSource
 
     public required CitizenScreeningStatusCounts ByStatus { get; init; }
 
+    /// <summary>Where the fault behind each accepted or merged report stands now (ST-15).</summary>
+    public required CitizenScreeningOutcome Outcome { get; init; }
+
     public required CitizenScreeningVerdictCounts ByVerdict { get; init; }
 
     /// <summary>The same verdict figures over reports still <c>pending</c> only: the work waiting for a Manager now (CCA-7).</summary>
@@ -280,6 +283,26 @@ public sealed record CitizenScreeningStatusCounts
     public required int Accepted { get; init; }
     public required int Merged { get; init; }
     public required int Rejected { get; init; }
+}
+
+/// <summary>
+/// The current status of the fault each accepted or merged report points to; the four add up to
+/// <c>by_status.accepted + by_status.merged</c>. Counts are of reports, not faults: two reports merged into one fault are two.
+/// Read at request time — the <c>night_of</c> bounds select the reports, not when the fault moved.
+/// </summary>
+public sealed record CitizenScreeningOutcome
+{
+    /// <summary>Fault <c>detected</c> or <c>confirmed</c>: no work started.</summary>
+    public required int Waiting { get; init; }
+
+    /// <summary>Fault <c>in_progress</c>.</summary>
+    public required int InProgress { get; init; }
+
+    /// <summary>Fault <c>resolved</c> or <c>verified</c>.</summary>
+    public required int Resolved { get; init; }
+
+    /// <summary>The report was taken, then its fault was <c>rejected</c>: nothing to repair.</summary>
+    public required int FaultRejected { get; init; }
 }
 
 /// <summary>
