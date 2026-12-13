@@ -19781,7 +19781,7 @@
           "system_admin"
         ],
         "x-luxmap-client": "shared",
-        "summary": "[TẠM — STAT-CITIZEN-CV ST-14] CV ON/OFF sàng lọc báo cáo QR: kết luận CV từng báo cáo, nghi báo nhầm, mức khớp với Quản lý, theo đêm, cột bị báo nhiều; mỗi data_source một khối; chỉ JSON",
+        "summary": "[TẠM — STAT-CITIZEN-CV ST-14] CV ON/OFF sàng lọc báo cáo QR: kết luận CV từng báo cáo, nghi báo nhầm, mức khớp với Quản lý, theo đêm, cột bị báo nhiều, kết quả sự cố của báo cáo đã nhận (ST-15); mỗi data_source một khối; chỉ JSON",
         "operationId": "getStatisticsCitizenScreening",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "drift STAT-CITIZEN-CV ST-14 (SELF-SIGNED, nền tạm tới FW)"
@@ -28248,6 +28248,34 @@
         },
         "additionalProperties": false
       },
+      "CitizenScreeningOutcome": {
+        "required": [
+          "fault_rejected",
+          "in_progress",
+          "resolved",
+          "waiting"
+        ],
+        "type": "object",
+        "properties": {
+          "waiting": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "in_progress": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resolved": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fault_rejected": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "CitizenScreeningPending": {
         "required": [
           "by_verdict",
@@ -28314,6 +28342,7 @@
           "contradicted",
           "data_source",
           "far_from_pole",
+          "outcome",
           "pending",
           "reports",
           "submissions",
@@ -28338,6 +28367,9 @@
           },
           "by_status": {
             "$ref": "#/components/schemas/CitizenScreeningStatusCounts"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/CitizenScreeningOutcome"
           },
           "by_verdict": {
             "$ref": "#/components/schemas/CitizenScreeningVerdictCounts"

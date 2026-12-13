@@ -39,6 +39,17 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="card" id="stat-citizen-outcome">
+    <strong>STAT-CITIZEN outcome — báo cáo QR đã nhận thì sửa tới đâu · 13/12/2026</strong>
+    <p><span class="tag t-next">Đã hiện thực và kiểm · chưa push / PR / deploy</span>
+    <code>GET /statistics/citizen-screening</code> mỗi khối <code>data_source</code> thêm
+    <code>outcome{waiting, in_progress, resolved, fault_rejected}</code> theo trạng thái hiện tại của sự cố (ST-15, SELF-SIGNED, cộng thêm).
+    Files: <code>StatisticsContracts.cs</code>, <code>StatisticsService.cs</code>, <code>StatisticsTests.cs</code>,
+    <code>gen_consolidated_spec.py</code>, hai OpenAPI, <code>docs/contract-drift.md</code>, <code>tracking.html</code>.
+    Commit <code>feat(statistics): report repair outcome of taken citizen reports</code>.</p>
+    <p class="muted">✅ Statistics + Capability + OpenApi + Anonymous: 261 đạt; hai phá thử (bỏ <code>verified</code>, xếp <code>confirmed</code> vào đang sửa)
+    đều làm đúng test mới đỏ. Chưa chạy toàn bộ suite. Còn: FE hiện khối này (WP5).</p>
+  </div>
   <div class="card" id="pole-status-source">
     <strong>POLE-STATUS-SOURCE — nguồn trạng thái chi tiết cột · 12/12/2026</strong>
     <p><span class="tag t-next">Đã kiểm hồi quy · chờ triển khai</span>
