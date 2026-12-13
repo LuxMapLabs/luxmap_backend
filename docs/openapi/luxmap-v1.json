@@ -23539,6 +23539,17 @@
         },
         "additionalProperties": false
       },
+      "CitizenPoleState": {
+        "enum": [
+          "awaiting_review",
+          "no_work_order",
+          "has_work_order",
+          "in_repair",
+          "repaired",
+          "no_fault"
+        ],
+        "type": "string"
+      },
       "CitizenReportDetail": {
         "required": [
           "acceptable_fault_types",
@@ -24041,6 +24052,7 @@
           "pole_id",
           "reports",
           "segment_id",
+          "state",
           "submissions"
         ],
         "type": "object",
@@ -24068,6 +24080,9 @@
             "type": "string",
             "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
             "format": "date"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CitizenPoleState"
           }
         },
         "additionalProperties": false

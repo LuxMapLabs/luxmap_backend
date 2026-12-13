@@ -19781,7 +19781,7 @@
           "system_admin"
         ],
         "x-luxmap-client": "shared",
-        "summary": "[TẠM — STAT-CITIZEN-CV ST-14] CV ON/OFF sàng lọc báo cáo QR: kết luận CV từng báo cáo, nghi báo nhầm, mức khớp với Quản lý, theo đêm, cột bị báo nhiều, kết quả sự cố của báo cáo đã nhận (ST-15); mỗi data_source một khối; chỉ JSON",
+        "summary": "[TẠM — STAT-CITIZEN-CV ST-14] CV ON/OFF sàng lọc báo cáo QR: kết luận CV từng báo cáo, nghi báo nhầm, mức khớp với Quản lý, theo đêm, cột bị báo nhiều, kết quả sự cố của báo cáo đã nhận (ST-15), trạng thái từng cột (ST-16); mỗi data_source một khối; chỉ JSON",
         "operationId": "getStatisticsCitizenScreening",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "drift STAT-CITIZEN-CV ST-14 (SELF-SIGNED, nền tạm tới FW)"
@@ -27798,6 +27798,17 @@
         },
         "additionalProperties": false
       },
+      "CitizenPoleState": {
+        "enum": [
+          "awaiting_review",
+          "no_work_order",
+          "has_work_order",
+          "in_repair",
+          "repaired",
+          "no_fault"
+        ],
+        "type": "string"
+      },
       "CitizenReportDetail": {
         "required": [
           "acceptable_fault_types",
@@ -28300,6 +28311,7 @@
           "pole_id",
           "reports",
           "segment_id",
+          "state",
           "submissions"
         ],
         "type": "object",
@@ -28327,6 +28339,9 @@
             "type": "string",
             "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
             "format": "date"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CitizenPoleState"
           }
         },
         "additionalProperties": false

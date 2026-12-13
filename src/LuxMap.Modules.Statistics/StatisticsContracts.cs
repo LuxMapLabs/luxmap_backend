@@ -381,6 +381,34 @@ public sealed record CitizenScreeningPole
     public required int Submissions { get; init; }
     public required int Contradicted { get; init; }
     public required DateOnly LastNightOf { get; init; }
+
+    /// <summary>The most pressing thing still to do about this pole's reports in the window (ST-16).</summary>
+    public required CitizenPoleState State { get; init; }
+}
+
+/// <summary>
+/// Where one pole stands, read now over the reports the filters select. Listed by precedence: the first that applies wins, so a
+/// pole with one report still waiting is <c>awaiting_review</c> whatever happened to the others (ST-16).
+/// </summary>
+public enum CitizenPoleState
+{
+    /// <summary>At least one report is <c>pending</c>.</summary>
+    AwaitingReview,
+
+    /// <summary>A taken report's fault is <c>detected</c> or <c>confirmed</c> and on no active work order.</summary>
+    NoWorkOrder,
+
+    /// <summary>Such faults are all on an active work order; repair not started.</summary>
+    HasWorkOrder,
+
+    /// <summary>A fault is <c>in_progress</c>.</summary>
+    InRepair,
+
+    /// <summary>Every fault still standing is <c>resolved</c> or <c>verified</c>.</summary>
+    Repaired,
+
+    /// <summary>Every report was rejected, or every fault behind them was.</summary>
+    NoFault,
 }
 
 public sealed record CitizenScreeningVersion
