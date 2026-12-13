@@ -793,6 +793,42 @@ public sealed class StatisticsTests(AssetImportFixture factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Screening_outcome_follows_the_current_status_of_each_taken_reports_fault()
+    {
+        var night = new DateOnly(2026, 9, 10);
+        // Every bucket holds a different number, so two swapped statuses cannot cancel out.
+        foreach (var (report, fault) in new[]
+                 {
+                     (CitizenReportStatus.Accepted, FaultStatus.Detected), (CitizenReportStatus.Merged, FaultStatus.Confirmed),
+                     (CitizenReportStatus.Accepted, FaultStatus.InProgress),
+                     (CitizenReportStatus.Accepted, FaultStatus.Resolved), (CitizenReportStatus.Accepted, FaultStatus.Verified),
+                     (CitizenReportStatus.Merged, FaultStatus.Verified),
+                     (CitizenReportStatus.Accepted, FaultStatus.Rejected), (CitizenReportStatus.Accepted, FaultStatus.Rejected),
+                     (CitizenReportStatus.Merged, FaultStatus.Rejected), (CitizenReportStatus.Merged, FaultStatus.Rejected),
+                 })
+        {
+            var pole = await PlantScreened(road, night, report, Send(CitizenReportKind.LampOut));
+            await Db(async db =>
+            {
+                using var system = db.EnterUnscopedSystemWriteBackdoor();
+                (await db.Set<Fault>().IgnoreQueryFilters().SingleAsync(f => f.PoleId == pole)).FaultStatus = fault;
+                return await db.SaveChangesAsync();
+            });
+        }
+        // Neither has a fault, so neither is in any bucket.
+        await PlantScreened(road, night, CitizenReportStatus.Pending, Send(CitizenReportKind.LampOut));
+        await PlantScreened(road, night, CitizenReportStatus.Rejected, Send(CitizenReportKind.LampOut));
+
+        var source = Assert.Single((await Get("manager", "citizen-screening")).GetProperty("sources").EnumerateArray());
+        var outcome = source.GetProperty("outcome");
+
+        Assert.Equal((2, 1, 3, 4),
+            (Int(outcome, "waiting"), Int(outcome, "in_progress"), Int(outcome, "resolved"), Int(outcome, "fault_rejected")));
+        var byStatus = source.GetProperty("by_status");
+        Assert.Equal((6, 4), (Int(byStatus, "accepted"), Int(byStatus, "merged")));
+    }
+
+    [Fact]
     public async Task Screening_agreement_counts_decided_lamp_out_reports_with_a_verdict_per_class()
     {
         var night = new DateOnly(2026, 9, 10);

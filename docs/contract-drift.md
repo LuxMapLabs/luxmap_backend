@@ -1,5 +1,15 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## STAT-CITIZEN outcome — kết quả sự cố của báo cáo QR đã nhận (13/12/2026)
+
+**Mỹ duyệt 13/12/2026 · cộng thêm / SELF-SIGNED, nền tạm tới FW kế tiếp.** Contract giữ version hiện hành. Không migration, không enum, không capability mới.
+
+| Mã | Quyết định |
+|---|---|
+| ST-15 | `GET /api/v1/statistics/citizen-screening`: mỗi khối `data_source` thêm **`outcome{waiting, in_progress, resolved, fault_rejected}`** — trạng thái **hiện tại** của sự cố mà báo cáo `accepted` / `merged` trỏ tới: `waiting` = `detected` \| `confirmed`; `in_progress`; `resolved` = `resolved` \| `verified`; `fault_rejected` = `rejected` (đã nhận rồi sự cố bị bác). Bốn số cộng = `by_status.accepted + by_status.merged`. Đếm **báo cáo**, không đếm sự cố (hai báo cáo gộp vào một sự cố là hai). `from`/`to` vẫn lọc theo `night_of` của báo cáo, không theo lúc sự cố đổi trạng thái. |
+
+**Phải báo WP5:** chạy `npm run gen`; `outcome` là phần "đã nhận rồi thì sửa chưa", khác `by_status` (quyết định của Quản lý).
+
 ## Ảnh bảo dưỡng theo tài sản (12/12/2026)
 
 **Mỹ duyệt 12/12/2026 · SELF-SIGNED, chờ WP5/WP6 xác nhận ở FW.** Quyết định này thay phần gắn ảnh cấp phiếu của AM-B6 cho upload mới. Contract giữ version hiện hành.

@@ -23989,6 +23989,34 @@
         },
         "additionalProperties": false
       },
+      "CitizenScreeningOutcome": {
+        "required": [
+          "fault_rejected",
+          "in_progress",
+          "resolved",
+          "waiting"
+        ],
+        "type": "object",
+        "properties": {
+          "waiting": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "in_progress": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resolved": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fault_rejected": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "CitizenScreeningPending": {
         "required": [
           "by_verdict",
@@ -24055,6 +24083,7 @@
           "contradicted",
           "data_source",
           "far_from_pole",
+          "outcome",
           "pending",
           "reports",
           "submissions",
@@ -24079,6 +24108,9 @@
           },
           "by_status": {
             "$ref": "#/components/schemas/CitizenScreeningStatusCounts"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/CitizenScreeningOutcome"
           },
           "by_verdict": {
             "$ref": "#/components/schemas/CitizenScreeningVerdictCounts"
