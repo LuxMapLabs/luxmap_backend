@@ -83,7 +83,7 @@ public sealed class StatisticsTests(AssetImportFixture factory) : IAsyncLifetime
             await db.Database.ExecuteSqlRawAsync(
                 "DELETE FROM citizen_photo WHERE submission_id IN (SELECT submission_id FROM citizen_submission WHERE commune_id = {0} OR commune_id = {1})",
                 home, foreign);
-            foreach (var table in new[] { "citizen_submission", "citizen_report", "qr_code", "work_order_segment", "work_order", "fault", "pole", "road_segment" })
+            foreach (var table in new[] { "citizen_submission", "citizen_report", "qr_code", "work_order_segment", "work_order_fault", "work_order", "fault", "pole", "road_segment" })
             {
                 var sql = $"DELETE FROM {table} WHERE commune_id = {{0}} OR commune_id = {{1}}";
                 await db.Database.ExecuteSqlRawAsync(sql, home, foreign);
@@ -827,6 +827,79 @@ public sealed class StatisticsTests(AssetImportFixture factory) : IAsyncLifetime
         var byStatus = source.GetProperty("by_status");
         Assert.Equal((6, 4), (Int(byStatus, "accepted"), Int(byStatus, "merged")));
     }
+
+    [Fact]
+    public async Task Screening_top_pole_state_is_the_most_pressing_thing_left_to_do()
+    {
+        var first = new DateOnly(2026, 9, 10);
+        var second = first.AddDays(1);
+
+        // One report on the pole (a new pole when none is given), then its fault moved where the case needs it.
+        async Task<string> Report(string? pole, CitizenReportStatus status, FaultStatus? fault = null, bool? orderOpen = null)
+        {
+            var night = pole is null ? first : second;
+            var id = pole is null
+                ? await PlantScreened(road, night, status, Send(CitizenReportKind.LampOut))
+                : await PlantScreened(road, night, status, pole, Send(CitizenReportKind.LampOut));
+            if (fault is { } moved) await MoveReportFault(id, night, moved, orderOpen);
+            return id;
+        }
+
+        var expected = new Dictionary<string, string>();
+        var waiting = await Report(null, CitizenReportStatus.Accepted, FaultStatus.Resolved);
+        await Report(waiting, CitizenReportStatus.Pending);
+        expected[waiting] = "awaiting_review";
+        expected[await Report(null, CitizenReportStatus.Accepted, FaultStatus.Detected)] = "no_work_order";
+        expected[await Report(null, CitizenReportStatus.Accepted, FaultStatus.Detected, orderOpen: true)] = "has_work_order";
+        // A released link is a closed order: the fault is back to having none.
+        expected[await Report(null, CitizenReportStatus.Accepted, FaultStatus.Confirmed, orderOpen: false)] = "no_work_order";
+        var started = await Report(null, CitizenReportStatus.Accepted, FaultStatus.Resolved);
+        await Report(started, CitizenReportStatus.Merged, FaultStatus.InProgress, orderOpen: true);
+        expected[started] = "in_repair";
+        var fixedPole = await Report(null, CitizenReportStatus.Accepted, FaultStatus.Resolved);
+        await Report(fixedPole, CitizenReportStatus.Merged, FaultStatus.Verified);
+        expected[fixedPole] = "repaired";
+        expected[await Report(null, CitizenReportStatus.Rejected)] = "no_fault";
+        expected[await Report(null, CitizenReportStatus.Accepted, FaultStatus.Rejected)] = "no_fault";
+        var unordered = await Report(null, CitizenReportStatus.Accepted, FaultStatus.InProgress, orderOpen: true);
+        await Report(unordered, CitizenReportStatus.Accepted, FaultStatus.Detected);
+        expected[unordered] = "no_work_order";
+        var ordered = await Report(null, CitizenReportStatus.Accepted, FaultStatus.InProgress, orderOpen: true);
+        await Report(ordered, CitizenReportStatus.Accepted, FaultStatus.Detected, orderOpen: true);
+        expected[ordered] = "has_work_order";
+
+        var source = Assert.Single((await Get("manager", "citizen-screening")).GetProperty("sources").EnumerateArray());
+
+        Assert.Equal(expected, source.GetProperty("top_poles").EnumerateArray()
+            .ToDictionary(p => p.GetProperty("pole_id").GetString()!, p => p.GetProperty("state").GetString()!));
+    }
+
+    /// <summary>Sets the fault of the pole's report of that night, and optionally links it to an order (open, or already released).</summary>
+    private Task MoveReportFault(string poleId, DateOnly night, FaultStatus status, bool? orderOpen)
+        => Db(async db =>
+        {
+            using var system = db.EnterUnscopedSystemWriteBackdoor();
+            var faultId = await db.Set<CitizenReport>().IgnoreQueryFilters()
+                .Where(r => r.PoleId == poleId && r.NightOf == night).Select(r => r.FaultId).SingleAsync();
+            (await db.Set<Fault>().IgnoreQueryFilters().SingleAsync(f => f.FaultId == faultId)).FaultStatus = status;
+            if (orderOpen is { } open)
+            {
+                var now = DateTime.UtcNow;
+                var order = new WorkOrder
+                {
+                    CommuneId = home, TaskKind = TaskKind.Repair, Title = "Stats order", WoStatus = WorkOrderStatus.Open,
+                    SegmentId = road, CreatedBy = users["manager"].UserId, CreatedAt = now, UpdatedAt = now,
+                };
+                db.Add(order);
+                await db.SaveChangesAsync();
+                db.Add(new WorkOrderFault
+                {
+                    WorkOrderId = order.WorkOrderId, FaultId = faultId!, CommuneId = home,
+                    LinkedAt = now.AddMinutes(-1), ReleasedAt = open ? null : now,
+                });
+            }
+            return await db.SaveChangesAsync();
+        });
 
     [Fact]
     public async Task Screening_agreement_counts_decided_lamp_out_reports_with_a_verdict_per_class()

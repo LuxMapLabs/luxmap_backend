@@ -218,7 +218,9 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
                     photos.Count(ph => ph.ReportId == r.ReportId && ph.AiHint != null),
                     photos.Count(ph => ph.ReportId == r.ReportId && ph.AiHint == CitizenPhotoHint.LampOn),
                     photos.Count(ph => ph.ReportId == r.ReportId && ph.AiHint == CitizenPhotoHint.LampOff),
-                    db.Set<Fault>().Where(f => f.FaultId == r.FaultId).Select(f => (FaultStatus?)f.FaultStatus).FirstOrDefault()))
+                    db.Set<Fault>().Where(f => f.FaultId == r.FaultId).Select(f => (FaultStatus?)f.FaultStatus).FirstOrDefault(),
+                    // Closing an order releases its links, so an unreleased one is an order still open.
+                    db.Set<WorkOrderFault>().Any(l => l.FaultId == r.FaultId && l.ReleasedAt == null)))
             .ToListAsync(ct);
         var versions = await (
                 from x in screened
@@ -273,7 +275,7 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
                     {
                         PoleId = p.Key, SegmentId = p.First().SegmentId, Reports = p.Count(),
                         Submissions = p.Sum(r => r.Submissions), Contradicted = p.Count(r => r.Contradicted),
-                        LastNightOf = p.Max(r => r.NightOf),
+                        LastNightOf = p.Max(r => r.NightOf), State = PoleState(p),
                     })
                     // Never the bare ID (POLE-10000 < POLE-9999): length first, then the string.
                     .OrderByDescending(p => p.Reports).ThenByDescending(p => p.Submissions)
@@ -285,6 +287,19 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
                     .ToArray(),
             }).ToArray(),
         };
+    }
+
+    private static CitizenPoleState PoleState(IEnumerable<ScreenedReport> reports)
+    {
+        var list = reports.ToList();
+        if (list.Any(r => r.Status == CitizenReportStatus.Pending)) return CitizenPoleState.AwaitingReview;
+        var unstarted = list.Where(r => r.FaultStatus is FaultStatus.Detected or FaultStatus.Confirmed).ToList();
+        if (unstarted.Any(r => !r.OnWorkOrder)) return CitizenPoleState.NoWorkOrder;
+        if (unstarted.Count > 0) return CitizenPoleState.HasWorkOrder;
+        if (list.Any(r => r.FaultStatus is FaultStatus.InProgress)) return CitizenPoleState.InRepair;
+        return list.Any(r => r.FaultStatus is FaultStatus.Resolved or FaultStatus.Verified)
+            ? CitizenPoleState.Repaired
+            : CitizenPoleState.NoFault;
     }
 
     private static CitizenScreeningOutcome Outcome(IEnumerable<ScreenedReport> reports)
@@ -340,7 +355,7 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
     private sealed record ScreenedReport(
         DataSource DataSource, string PoleId, string? SegmentId, DateOnly NightOf, CitizenReportStatus Status,
         int Submissions, bool SaidOut, bool SaidDim, bool FarFromPole,
-        int Photos, int Hinted, int LampOn, int LampOff, FaultStatus? FaultStatus)
+        int Photos, int Hinted, int LampOn, int LampOff, FaultStatus? FaultStatus, bool OnWorkOrder)
     {
         public CitizenClaim Claim => SaidOut ? CitizenClaim.LampOut : SaidDim ? CitizenClaim.LampDim : CitizenClaim.Other;
 

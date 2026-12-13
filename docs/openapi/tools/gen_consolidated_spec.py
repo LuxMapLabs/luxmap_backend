@@ -448,7 +448,7 @@ SUMMARY[("get", "/api/v1/statistics/citizen-feedback")] = (
 SUMMARY[("post", "/api/v1/statistics/report-email")] = (
     "[DASHBOARD-REPORT-PDF] Quản lý gửi PDF dashboard cho cấp trên cùng xã hoặc cho chính mình")
 SUMMARY[("get", "/api/v1/statistics/citizen-screening")] = (
-    "[TẠM — STAT-CITIZEN-CV ST-14] CV ON/OFF sàng lọc báo cáo QR: kết luận CV từng báo cáo, nghi báo nhầm, mức khớp với Quản lý, theo đêm, cột bị báo nhiều, kết quả sự cố của báo cáo đã nhận (ST-15); mỗi data_source một khối; chỉ JSON")
+    "[TẠM — STAT-CITIZEN-CV ST-14] CV ON/OFF sàng lọc báo cáo QR: kết luận CV từng báo cáo, nghi báo nhầm, mức khớp với Quản lý, theo đêm, cột bị báo nhiều, kết quả sự cố của báo cáo đã nhận (ST-15), trạng thái từng cột (ST-16); mỗi data_source một khối; chỉ JSON")
 SUMMARY[("get", "/api/v1/statistics/fixture-status")] = (
     "[TẠM — BE-28] Số cột theo fixture_status, mỗi nhóm một dòng; data_source luôn là một chiều nhóm, never_surveyed là tập con của unknown")
 SUMMARY[("get", "/api/v1/statistics/work-orders")] = (

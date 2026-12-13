@@ -1,5 +1,15 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## STAT-CITIZEN trạng thái theo cột — ST-16 (13/12/2026)
+
+**Mỹ duyệt 13/12/2026 · cộng thêm / SELF-SIGNED, nền tạm tới FW kế tiếp.** Contract giữ version hiện hành. Không migration, không capability mới; một enum **của riêng response này**, không đụng enum Contract.
+
+| Mã | Quyết định |
+|---|---|
+| ST-16 | `GET /api/v1/statistics/citizen-screening`: mỗi phần tử `top_poles[]` thêm **`state`** = `awaiting_review` \| `no_work_order` \| `has_work_order` \| `in_repair` \| `repaired` \| `no_fault`, **xếp theo độ ưu tiên đó, giá trị đầu tiên khớp thắng**: còn báo cáo `pending`; có sự cố `detected`/`confirmed` không gắn phiếu đang mở; sự cố `detected`/`confirmed` đều đã gắn phiếu; có sự cố `in_progress`; có sự cố `resolved`/`verified`; còn lại (báo cáo bị từ chối hết hoặc sự cố bị bác). "Gắn phiếu đang mở" = `work_order_fault.released_at IS NULL` (đóng phiếu là nhả). Tính trên **đúng các báo cáo mà bộ lọc chọn** (đêm, nguồn, tuyến), trạng thái đọc tại thời điểm gọi. |
+
+**Phải báo WP5:** chạy `npm run gen`; nhãn do FE đặt.
+
 ## STAT-CITIZEN outcome — kết quả sự cố của báo cáo QR đã nhận (13/12/2026)
 
 **Mỹ duyệt 13/12/2026 · cộng thêm / SELF-SIGNED, nền tạm tới FW kế tiếp.** Contract giữ version hiện hành. Không migration, không enum, không capability mới.
