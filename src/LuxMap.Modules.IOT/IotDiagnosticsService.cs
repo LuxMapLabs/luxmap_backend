@@ -167,16 +167,17 @@ public sealed partial class IotDiagnosticsService(
             throw Unavailable("Chưa cấu hình nguồn đo hoặc ngưỡng hợp lệ cho thiết bị IoT.");
         var repair = await LatestFeederRepairAsync(profile.FeederId, ct);
         if (repair is { EndedAt: null }) return RepairingDiagnosis(nodeId, profile.FeederId);
-        if (!profile.IsValid() || !TryServer(settings, profile, out _, out var baseUri))
+        if (!profile.IsValid() || !TryServer(settings, profile, out var serverId, out var baseUri))
             throw Unavailable("Chưa cấu hình nguồn đo hoặc ngưỡng hợp lệ cho thiết bị IoT.");
 
         if (!await CompatibleFeederAsync(nodeId, profile.FeederId, false, ct))
             throw Unavailable("Feeder phải thuộc cùng tủ điện và xã với node IoT.");
-        var device = await ReadDeviceAsync(baseUri, profile.DeviceId, ct);
-        return Diagnose(nodeId, profile, AfterFeederRepair(device, repair?.EndedAt), clock.GetUtcNow());
+        var (device, gatewayOffline) = await ReadNodeConnectionAsync(baseUri, serverId, profile.DeviceId, ct);
+        return Diagnose(nodeId, profile, AfterFeederRepair(device, repair?.EndedAt), clock.GetUtcNow(), gatewayOffline);
     }
 
-    private static IotDiagnosticResult Diagnose(string nodeId, NodeProfile profile, PrototypeDevice? device, DateTimeOffset now)
+    private static IotDiagnosticResult Diagnose(string nodeId, NodeProfile profile, PrototypeDevice? device,
+        DateTimeOffset now, bool gatewayOffline = false)
     {
         var report = device?.SensorHealth;
         var sensorHealth = report is null || report.ReceivedAt == default || report.Data?.IsValidFor(profile.DeviceId) != true
@@ -224,7 +225,7 @@ public sealed partial class IotDiagnosticsService(
             }
         }
 
-        var contact = ContactOf(device, measurement, profile, now);
+        var contact = ContactOf(device, measurement, profile, now, gatewayOffline);
         if (measurement is not null && contact.ElectricalStatus == "stale" && diagnosis.Status != "stale")
             diagnosis = diagnosis with
             {
@@ -751,10 +752,10 @@ public sealed partial class IotDiagnosticsService(
         if (!settings.Nodes.TryGetValue(nodeId, out var profile) || !TryServer(settings, profile, out var id, out var uri))
             throw Unavailable("Chưa cấu hình nguồn đo cho thiết bị IoT.");
 
-        var device = await ReadDeviceAsync(uri, profile.DeviceId, ct);
+        var (device, gatewayOffline) = await ReadNodeConnectionAsync(uri, id, profile.DeviceId, ct);
         var measurement = ReadMeasurement(device);
         var now = clock.GetUtcNow();
-        var contact = ContactOf(device, measurement, profile, now);
+        var contact = ContactOf(device, measurement, profile, now, gatewayOffline);
         return new(nodeId, id, contact.Status, measurement,
             PowerStateOf(device, profile.MaxSilenceSeconds, now))
         {
@@ -792,13 +793,14 @@ public sealed partial class IotDiagnosticsService(
 
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(TimeSpan.FromSeconds(5));
+        var gatewayStatus = GatewayStatusProbe();
         try
         {
             await Parallel.ForEachAsync(Enumerable.Range(0, ids.Count), new ParallelOptions
             {
                 MaxDegreeOfParallelism = 12,
                 CancellationToken = budget.Token,
-            }, async (index, token) => result[index] = await NodeStatusAsync(settings, ids[index], token));
+            }, async (index, token) => result[index] = await NodeStatusAsync(settings, ids[index], gatewayStatus, token));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested && budget.IsCancellationRequested)
         {
@@ -886,16 +888,17 @@ public sealed partial class IotDiagnosticsService(
         catch (Exception ex) when (IsSourceFailure(ex, ct)) { return new("unreachable"); }
     }
 
-    private async Task<IotNodeStatus> NodeStatusAsync(IotOptions settings, string nodeId, CancellationToken ct)
+    private async Task<IotNodeStatus> NodeStatusAsync(IotOptions settings, string nodeId,
+        Func<Uri, string, CancellationToken, Task<string>> gatewayStatus, CancellationToken ct)
     {
         if (!settings.Nodes.TryGetValue(nodeId, out var profile) || !TryServer(settings, profile, out var id, out var uri))
             return new(nodeId, profile?.ServerId, "unconfigured", null) { ElectricalStatus = "unconfigured" };
 
         try
         {
-            var device = await ReadDeviceAsync(uri, profile.DeviceId, ct);
+            var (device, gatewayOffline) = await ReadNodeConnectionAsync(uri, id, profile.DeviceId, ct, gatewayStatus);
             var measurement = ReadMeasurement(device);
-            var contact = ContactOf(device, measurement, profile, clock.GetUtcNow());
+            var contact = ContactOf(device, measurement, profile, clock.GetUtcNow(), gatewayOffline);
             return new(nodeId, id, contact.Status, measurement?.ReceivedAt)
             {
                 ElectricalStatus = contact.ElectricalStatus, LastSeenAt = contact.LastSeenAt,
