@@ -98,11 +98,12 @@ public sealed partial class IotDiagnosticsService
             matches[id].FeederId, "source_unavailable", null, "source_unavailable")).ToArray();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(TimeSpan.FromSeconds(5));
+        var gatewayStatus = GatewayStatusProbe();
         try {
             await Parallel.ForEachAsync(Enumerable.Range(0, selected.Length), new ParallelOptions {
                 MaxDegreeOfParallelism = 12, CancellationToken = budget.Token,
             }, async (index, token) => {
-                var state = await NodeStatusAsync(settings, selected[index], token);
+                var state = await NodeStatusAsync(settings, selected[index], gatewayStatus, token);
                 result[index] = result[index] with { Status = state.Status,
                     LastSeenAt = state.LastSeenAt, ElectricalStatus = state.ElectricalStatus };
             });

@@ -1446,6 +1446,19 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
             Assert.Equal("stale", diagnosis.GetProperty("electrical_status").GetString());
             Assert.Contains(diagnosis.GetProperty("anomalies").EnumerateArray(), item => item.GetProperty("code").GetString() == "telemetry_stale");
 
+            bridge.GatewayStatus = "offline";
+            var disconnected = await Node();
+            Assert.Equal("offline", disconnected.GetProperty("status").GetString());
+            Assert.Equal(now.UtcDateTime, disconnected.GetProperty("last_seen_at").GetDateTime());
+            electrical = await client.GetFromJsonAsync<JsonElement>($"{url}/electrical");
+            Assert.Equal("offline", electrical.GetProperty("status").GetString());
+            Assert.Equal("stale", electrical.GetProperty("electrical_status").GetString());
+            diagnosis = await client.GetFromJsonAsync<JsonElement>($"{url}/diagnostics");
+            Assert.Equal("offline", diagnosis.GetProperty("connection_status").GetString());
+            bridge.GatewayStatus = "broker_down";
+            Assert.Equal("online", (await Node()).GetProperty("status").GetString());
+            bridge.GatewayStatus = "online";
+
             time.Advance(TimeSpan.FromSeconds(60));
             Assert.Equal("online", (await Node()).GetProperty("status").GetString());
             time.Advance(TimeSpan.FromSeconds(1));
@@ -1637,6 +1650,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
     {
         public int Requests { get; private set; }
         public bool RejectCommand { get; set; }
+        public string GatewayStatus { get; set; } = "online";
         public object? DiagnosticDevice { get; set; }
         public object[] AutoTransitions { get; set; } = [];
         public Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? FeederHistory { get; set; }
@@ -1692,7 +1706,7 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
                 if (pieces[^1] == "route" && request.Method == HttpMethod.Get)
                     return Json(new { gatewayId = serverId, deviceIds = new[] { "probe", "probe-2" }, credentialIssued = true });
                 if (pieces[^1] == "route" || pieces[^1] == "binding") return new(HttpStatusCode.NoContent);
-                if (pieces[^1] == "status") return Json(new { status = "online", credentialIssued = true });
+                if (pieces[^1] == "status") return Json(new { status = GatewayStatus, credentialIssued = true });
                 if (pieces[^1] == "credential" && request.Method == HttpMethod.Delete) return new(HttpStatusCode.NoContent);
                 if (pieces[^1] == "authorization")
                     return new(pieces[^2] is "probe" or "probe-2" ? HttpStatusCode.NoContent : HttpStatusCode.NotFound);

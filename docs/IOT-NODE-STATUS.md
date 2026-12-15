@@ -123,3 +123,5 @@ xem kết nối thiết bị ở danh sách node hoặc electrical theo node. L�
 ## Danh sách node theo quyền
 
 `GET /api/v1/iot/nodes` phân trang theo quyền của người gọi. Manager thấy node đang gắn mạch thuộc tủ trong xã được giao. Nguồn đo đang gắn hoặc liên kết relay còn hiệu lực đều được tính. Admin thấy toàn bộ node hiện có, gồm node chưa gắn tủ, chưa gắn mạch và chưa cấu hình nguồn. Các trường vị trí hoặc liên kết có thể là `null`. API tính `total` sau khi áp dụng quyền và điều kiện liên kết, trước khi lấy trang.
+
+Nếu Bridge báo gateway của node có trạng thái `offline`, API danh sách node, danh sách theo server, dữ liệu điện và chẩn đoán theo node báo kết nối `offline` ngay ở lần đọc tiếp theo. Các mốc liên lạc và độ mới của mẫu điện vẫn phản ánh dữ liệu đã nhận. Nếu Bridge báo `broker_down`, `unconfigured` hoặc không trả được trạng thái gateway, API xét tín hiệu riêng của node theo quy tắc hiện hành.
