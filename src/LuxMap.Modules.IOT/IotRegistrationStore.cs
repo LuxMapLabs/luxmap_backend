@@ -123,6 +123,33 @@ public sealed class IotRegistrationStore(
         return new() { BaseUrl = configured.BaseUrl, Servers = servers, Nodes = nodes, AllowedOrigins = configured.AllowedOrigins };
     }
 
+    internal IQueryable<NodeFeederLink> NodeFeederLinks()
+    {
+        var configured = options.Value.Nodes.ToArray();
+        var nodeIds = configured.Select(pair => pair.Key).ToArray();
+        var feederIds = configured.Select(pair => pair.Value.FeederId).ToArray();
+        return db.Database.SqlQuery<NodeFeederLink>($"""
+            SELECT node_id, profile ->> 'feeder_id' AS feeder_id, 0 AS priority
+            FROM iot_source_registration
+            WHERE detached_at IS NULL AND profile ->> 'feeder_id' IS NOT NULL
+            UNION ALL
+            SELECT configured.node_id, configured.feeder_id, 0 AS priority
+            FROM unnest({nodeIds}, {feederIds}) AS configured(node_id, feeder_id)
+            WHERE NOT EXISTS (
+                SELECT 1 FROM iot_source_registration source WHERE source.node_id = configured.node_id
+            )
+            UNION ALL
+            SELECT node_id, feeder_id, 1 AS priority FROM feeder_control
+            """);
+    }
+
+    internal sealed class NodeFeederLink
+    {
+        [Column("node_id")] public required string NodeId { get; init; }
+        [Column("feeder_id")] public required string FeederId { get; init; }
+        [Column("priority")] public int Priority { get; init; }
+    }
+
     internal async Task RegisterServerAsync(string id, Uri uri, string? communeId, IotLocation? location, double radiusKm, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);

@@ -119,3 +119,7 @@ Không migration PostgreSQL, không đổi MQTT topic/firmware, không mất d�
 
 API feeder electrical giữ trạng thái số đo theo lần gắn nguồn để tra cứu lịch sử mạch;
 xem kết nối thiết bị ở danh sách node hoặc electrical theo node. Lịch sử điện 30 giây không đổi.
+
+## Danh sách node theo quyền
+
+`GET /api/v1/iot/nodes` phân trang theo quyền của người gọi. Manager thấy node đang gắn mạch thuộc tủ trong xã được giao. Nguồn đo đang gắn hoặc liên kết relay còn hiệu lực đều được tính. Admin thấy toàn bộ node hiện có, gồm node chưa gắn tủ, chưa gắn mạch và chưa cấu hình nguồn. Các trường vị trí hoặc liên kết có thể là `null`. API tính `total` sau khi áp dụng quyền và điều kiện liên kết, trước khi lấy trang.

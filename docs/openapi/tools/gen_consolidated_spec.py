@@ -545,7 +545,7 @@ SUMMARY.update({
     ("post", "/api/v1/iot/servers"): "Admin đăng ký IoT server và vị trí, tự dùng Bridge cấu hình sẵn (không nhận base_url)",
     ("get", "/api/v1/iot/servers"): "Xem trạng thái các server IoT trong phạm vi truy cập",
     ("get", "/api/v1/iot/nodes/{nodeId}"): "Đọc cấu hình nguồn node, cabinet_id và ba chỉ số danh định đã lưu, không gọi Bridge",
-    ("get", "/api/v1/iot/nodes"): "Xem trạng thái node và feeder_id đang gán, phân trang theo phạm vi truy cập",
+    ("get", "/api/v1/iot/nodes"): "Manager xem node đã gắn mạch thuộc tủ trong xã được giao. Admin xem toàn bộ node. Có phân trang.",
     ("post", "/api/v1/iot/nodes/{nodeId}/command"): "Gửi lệnh ON, OFF hoặc AUTO đến node IoT",
     ("get", "/api/v1/iot/nodes/{nodeId}/command"): "Đọc lệnh thành công gần nhất; no_data nếu chưa có ACK hợp lệ",
     ("get", "/api/v1/iot/feeders/{feederId}/command/history"): "Lịch sử ON/OFF/AUTO theo feeder qua các lần thay node, phân trang, giữ lịch sử khi xóa node",

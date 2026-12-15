@@ -763,9 +763,21 @@ public sealed partial class IotDiagnosticsService(
         };
     }
 
-    public async Task<PagedResult<IotNodeStatus>> NodesAsync(PageRequest page, CancellationToken ct)
+    public async Task<PagedResult<IotNodeStatus>> NodesAsync(PageRequest page, UserRole? role, CancellationToken ct)
     {
-        var nodes = db.Set<IotNode>().AsNoTracking().Where(node => node.CabinetId != null);
+        var nodes = db.Set<IotNode>().AsNoTracking();
+        var links =
+            from link in registry.NodeFeederLinks()
+            join node in db.Set<IotNode>().AsNoTracking() on link.NodeId equals node.NodeId
+            join feeder in db.Set<Feeder>().AsNoTracking() on link.FeederId equals feeder.FeederId
+            join cabinet in db.Set<ElectricalCabinet>().AsNoTracking() on feeder.CabinetId equals cabinet.CabinetId
+            where feeder.CommuneId == cabinet.CommuneId && node.CommuneId == cabinet.CommuneId
+                && node.CabinetId == cabinet.CabinetId
+            select link;
+        if (role == UserRole.Manager)
+            nodes = nodes.Where(node => links.Any(link => link.NodeId == node.NodeId));
+        else if (role != UserRole.SystemAdmin)
+            nodes = nodes.Where(node => node.CabinetId != null);
         var total = await nodes.CountAsync(ct);
         if (((long)page.Page - 1) * page.PageSize >= total)
             return PagedResult<IotNodeStatus>.From(page, total, []);
@@ -792,19 +804,31 @@ public sealed partial class IotDiagnosticsService(
         {
             // Unprobed rows retain source_unavailable rather than extending the request by another batch.
         }
+        var visibleLinks = role is UserRole.Manager or UserRole.SystemAdmin
+            ? await links.Where(link => ids.Contains(link.NodeId)).OrderBy(link => link.Priority)
+                .ThenBy(link => link.FeederId).ToListAsync(ct)
+            : [];
+        var feederByNode = visibleLinks.GroupBy(link => link.NodeId)
+            .ToDictionary(group => group.Key, group => group.First().FeederId);
         var positions = await (
-            from node in nodes
-            join cabinet in db.Set<ElectricalCabinet>().AsNoTracking() on node.CabinetId equals cabinet.CabinetId
+            from node in db.Set<IotNode>().AsNoTracking()
+            join cabinet in db.Set<ElectricalCabinet>().AsNoTracking() on node.CabinetId equals cabinet.CabinetId into cabinets
+            from cabinet in cabinets.DefaultIfEmpty()
             where ids.Contains(node.NodeId)
-            select new { node.NodeId, node.CabinetId, node.CommuneId, node.RadiusKm, Lat = cabinet.Geom.Y, Lng = cabinet.Geom.X })
+            select new { node.NodeId, node.CabinetId, node.CommuneId, node.RadiusKm,
+                Lat = cabinet == null ? (double?)null : cabinet.Geom.Y,
+                Lng = cabinet == null ? (double?)null : cabinet.Geom.X })
             .ToDictionaryAsync(row => row.NodeId, ct);
         for (var index = 0; index < result.Length; index++)
             if (positions.TryGetValue(ids[index], out var position))
                 result[index] = result[index] with
                 {
                     CabinetId = position.CabinetId, CommuneId = position.CommuneId,
-                    FeederId = settings.Nodes.GetValueOrDefault(ids[index])?.FeederId,
-                    Location = new(position.Lat, position.Lng), RadiusKm = position.RadiusKm,
+                    FeederId = role is UserRole.Manager or UserRole.SystemAdmin
+                        ? feederByNode.GetValueOrDefault(ids[index])
+                        : settings.Nodes.GetValueOrDefault(ids[index])?.FeederId,
+                    Location = position.Lat is { } lat && position.Lng is { } lng ? new(lat, lng) : null,
+                    RadiusKm = position.RadiusKm,
                 };
         return PagedResult<IotNodeStatus>.From(page, total, result);
     }

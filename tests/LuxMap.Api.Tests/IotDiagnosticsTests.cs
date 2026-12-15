@@ -240,7 +240,9 @@ public sealed partial class IotDiagnosticsTests(AssetImportFixture fixture)
         var options = host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<IotOptions>>().Value;
         options.Nodes[node!] = legacySettings.Nodes[node!];
         var nodeList = await manager.GetFromJsonAsync<JsonElement>("/api/v1/iot/nodes?page=1&page_size=200");
-        var unbound = nodeList.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("node_id").GetString() == node);
+        Assert.DoesNotContain(nodeList.GetProperty("items").EnumerateArray(), item => item.GetProperty("node_id").GetString() == node);
+        var adminList = await admin.GetFromJsonAsync<JsonElement>("/api/v1/iot/nodes?page=1&page_size=200");
+        var unbound = adminList.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("node_id").GetString() == node);
         Assert.Equal("unconfigured", unbound.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, unbound.GetProperty("feeder_id").ValueKind);
         Assert.Equal(0.4, unbound.GetProperty("radius_km").GetDouble());
