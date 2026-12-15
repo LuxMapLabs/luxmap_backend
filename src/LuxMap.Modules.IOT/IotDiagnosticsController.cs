@@ -580,12 +580,13 @@ public sealed partial class IotDiagnosticsController(IotDiagnosticsService diagn
         [FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null)
         => diagnostics.FeederRawHistoryAsync(feederId, PageRequest.Create(page, pageSize ?? 20), sortBy, from, to, ct);
 
+    /// <summary>Manager xem node đã gắn mạch thuộc tủ trong xã được giao. Admin xem toàn bộ node.</summary>
     [HttpGet("nodes")]
     [ProducesResponseType<PagedResult<IotNodeStatus>>(StatusCodes.Status200OK)]
     [Authorize(Policy = LuxMapPolicies.ReadNetwork)]
-    public Task<PagedResult<IotNodeStatus>> NodesAsync(CancellationToken ct,
+    public Task<PagedResult<IotNodeStatus>> NodesAsync([FromServices] ICurrentActorAccessor actor, CancellationToken ct,
         [FromQuery(Name = "page")] int? page = null, [FromQuery(Name = "page_size")] int? pageSize = null)
-        => diagnostics.NodesAsync(PageRequest.Create(page, pageSize), ct);
+        => diagnostics.NodesAsync(PageRequest.Create(page, pageSize), actor.Role, ct);
 
     [HttpGet("servers")]
     [ProducesResponseType<IReadOnlyList<IotServerStatus>>(StatusCodes.Status200OK)]
