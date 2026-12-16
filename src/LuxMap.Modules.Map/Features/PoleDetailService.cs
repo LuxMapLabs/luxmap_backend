@@ -137,6 +137,7 @@ public sealed class PoleDetailService(
             RuntimeHistory = [],
             OpenFaults = await OpenFaultsAsync(poleId, ct),
             RecentFrames = await RecentFramesAsync(poleId, ct),
+            RepairPhotos = await RepairPhotosAsync(poleId, ct),
             Note = pole.Note,
         };
     }
@@ -247,6 +248,37 @@ public sealed class PoleDetailService(
             FaultStatus = f.FaultStatus,
             PriorityScore = f.PriorityScore,
         })];
+    }
+
+    private async Task<IReadOnlyList<PoleMapRepairPhoto>> RepairPhotosAsync(string poleId, CancellationToken ct)
+    {
+        var links = db.Set<WorkOrderFault>().AsNoTracking();
+        var faults = db.Set<Fault>().AsNoTracking();
+        var evidence = db.Set<RepairEvidence>().AsNoTracking();
+
+        // Resolution time identifies the order that actually fixed the fault, even if an older
+        // order was verified with this pole marked not_fixed.
+        var matches =
+            from fault in faults
+            join link in links on fault.FaultId equals link.FaultId
+            join order in db.Set<WorkOrder>().AsNoTracking() on link.WorkOrderId equals order.WorkOrderId
+            where fault.PoleId == poleId && fault.FaultStatus == FaultStatus.Verified
+                && fault.ResolvedAt != null && fault.ResolvedAt == order.CompletedAt
+                && order.TaskKind == TaskKind.Repair && order.WoStatus == WorkOrderStatus.Verified
+            let singlePole = !links.Any(other => other.WorkOrderId == order.WorkOrderId
+                && !faults.Any(target => target.FaultId == other.FaultId && target.PoleId == poleId))
+            from photo in evidence.Where(photo => photo.WorkOrderId == order.WorkOrderId
+                    && photo.Kind == EvidenceKind.After
+                    && (photo.PoleId == poleId || (photo.PoleId == null && singlePole)))
+                .OrderByDescending(photo => photo.CapturedAt).ThenByDescending(photo => photo.UploadedAt)
+                .ThenByDescending(photo => photo.EvidenceId.Length).ThenByDescending(photo => photo.EvidenceId)
+                .Take(1)
+            orderby photo.CapturedAt descending, photo.EvidenceId.Length descending, photo.EvidenceId descending
+            select new { fault.FaultId, order.WorkOrderId, photo.EvidenceId, photo.CapturedAt };
+
+        var rows = await matches.Take(OpenFaultCap).ToListAsync(ct);
+        return [.. rows.Select(row => new PoleMapRepairPhoto(row.FaultId, row.WorkOrderId, row.EvidenceId,
+            row.CapturedAt, $"/api/v1/evidence/{row.EvidenceId}/thumbnail", $"/api/v1/evidence/{row.EvidenceId}/original"))];
     }
 
     /// <summary>

@@ -42,7 +42,7 @@ public sealed class PoleDetailEndpointTests(AssetImportFixture fixture)
 
         Assert.Equal(JsonValueKind.Null, body.GetProperty("fixture").ValueKind);
         Assert.Equal(JsonValueKind.Null, body.GetProperty("luminance_baseline").ValueKind);
-        foreach (var list in new[] { "luminance_baselines", "luminance_history", "runtime_history", "open_faults", "recent_frames", "asset_photos" })
+        foreach (var list in new[] { "luminance_baselines", "luminance_history", "runtime_history", "open_faults", "recent_frames", "asset_photos", "repair_photos" })
             Assert.Equal(0, body.GetProperty(list).GetArrayLength());
 
         // IoT hangs off the feeder cabinet, never a pole (drift I-1/I-8): the key stays, the value is null.
@@ -64,7 +64,7 @@ public sealed class PoleDetailEndpointTests(AssetImportFixture fixture)
             "is_owned", "material", "height_m", "cross_section_size_mm", "cross_section_shape",
             "pole_id", "segment_id", "segment_name", "commune_id", "location", "fixture", "fixtures", "current_status",
             "iot_node", "luminance_baseline", "luminance_baselines", "luminance_history", "runtime_history",
-            "open_faults", "recent_frames", "note", "asset_photos", "power_state",
+            "open_faults", "recent_frames", "repair_photos", "note", "asset_photos", "power_state",
             "stationary_luminance_baseline", "stationary_luminance_history",
             "last_maintained_at", "last_maintenance_work_order_id", "last_maintenance_source",
         }.ToHashSet(StringComparer.Ordinal), keys);

@@ -86,6 +86,8 @@ public sealed record PoleMapDetail
     /// <summary>Open faults (<c>FaultStatusSets.Open</c>), most severe first.</summary>
     public required IReadOnlyList<PoleMapOpenFault> OpenFaults { get; init; }
 
+    public IReadOnlyList<PoleMapRepairPhoto> RepairPhotos { get; init; } = [];
+
     /// <summary>Representative frames of published passes the caller may open, newest first, at most 10.</summary>
     public required IReadOnlyList<PoleMapFrame> RecentFrames { get; init; }
 
@@ -201,6 +203,9 @@ public sealed record PoleMapOpenFault
     public FaultStatus FaultStatus { get; init; }
     public double? PriorityScore { get; init; }
 }
+
+public sealed record PoleMapRepairPhoto(string FaultId, string WorkOrderId, string EvidenceId,
+    DateTime CapturedAt, string ThumbnailUrl, string OriginalUrl);
 
 public sealed record PoleMapFrame
 {

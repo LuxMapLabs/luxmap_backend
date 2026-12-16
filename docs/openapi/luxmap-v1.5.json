@@ -33856,6 +33856,12 @@
               "$ref": "#/components/schemas/PoleMapOpenFault"
             }
           },
+          "repair_photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PoleMapRepairPhoto"
+            }
+          },
           "recent_frames": {
             "type": "array",
             "items": {
@@ -34097,6 +34103,32 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PoleMapRepairPhoto": {
+        "type": "object",
+        "properties": {
+          "fault_id": {
+            "type": "string"
+          },
+          "work_order_id": {
+            "type": "string"
+          },
+          "evidence_id": {
+            "type": "string"
+          },
+          "captured_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time"
+          },
+          "thumbnail_url": {
+            "type": "string"
+          },
+          "original_url": {
+            "type": "string"
           }
         },
         "additionalProperties": false

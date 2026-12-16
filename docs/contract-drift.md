@@ -1,5 +1,11 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## Ảnh sau nghiệm thu trên GIS (16/12/2026)
+
+Bản thử local thêm `repair_photos` vào `GET /api/v1/map/poles/{pole_id}`. Danh sách tối đa 50 ảnh, mới nhất theo giờ chụp, lấy ảnh sau sửa mới nhất cho từng sự cố đã nghiệm thu trong phạm vi đọc của phiếu. Mỗi phần tử gồm `fault_id`, `work_order_id`, `evidence_id`, `captured_at`, `thumbnail_url`, `original_url`.
+
+Ảnh cần trùng mã cột. Ảnh cũ chưa gắn cột chỉ hiện khi mọi sự cố của phiếu cùng thuộc một cột. Ảnh tiếp tục dùng endpoint minh chứng và quyền đọc phiếu. Quy tắc thử nghiệm không yêu cầu migration mới.
+
 ## STAT-CITIZEN trạng thái theo cột — ST-16 (13/12/2026)
 
 **Mỹ duyệt 13/12/2026 · cộng thêm / SELF-SIGNED, nền tạm tới FW kế tiếp.** Contract giữ version hiện hành. Không migration, không capability mới; một enum **của riêng response này**, không đụng enum Contract.
