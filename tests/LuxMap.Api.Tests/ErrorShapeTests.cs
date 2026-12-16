@@ -119,8 +119,8 @@ public class ErrorShapeTests(LuxMapApiFactory factory) : IClassFixture<LuxMapApi
     {
         // 6 codes specified by the Contract + 3 /auth codes from BE-07 + 1 authentication code from
         // BE-08 + 1 registration code from the BE-07 open-registration supplement + 1 web-auth origin
-        // code from Contract v1.2 section 2.10.
-        Assert.Equal(12, KnownErrors.All.Count);
+        // code from Contract v1.2 section 2.10 + 1 from COMMUNE-INACTIVE.
+        Assert.Equal(13, KnownErrors.All.Count);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, KnownErrors.Find(ErrorCodes.BboxTooLarge)!.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, KnownErrors.Find(ErrorCodes.PoleNotFound)!.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, KnownErrors.Find(ErrorCodes.LocationRequired)!.StatusCode);
@@ -133,6 +133,7 @@ public class ErrorShapeTests(LuxMapApiFactory factory) : IClassFixture<LuxMapApi
         // BE-07 — wrong username and wrong password deliberately SHARE one code.
         Assert.Equal(HttpStatusCode.Unauthorized, KnownErrors.Find(ErrorCodes.InvalidCredentials)!.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, KnownErrors.Find(ErrorCodes.AccountLocked)!.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, KnownErrors.Find(ErrorCodes.CommuneInactive)!.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, KnownErrors.Find(ErrorCodes.InvalidRefreshToken)!.StatusCode);
 
         // BE-08 — one code for EVERY authentication failure.

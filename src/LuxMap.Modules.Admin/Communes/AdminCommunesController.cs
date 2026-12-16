@@ -52,6 +52,15 @@ public sealed class AdminCommunesController(CommuneAdminService service) : Contr
     public Task<CommuneItem> Update(string id, [FromBody] UpdateCommuneRequest request, CancellationToken ct)
         => service.UpdateAsync(id, request, ct);
 
+    /// <summary>Activates or deactivates the commune for field engineer sign-in and token refresh.</summary>
+    [HttpPut("{id}/status")]
+    [Authorize(Policy = LuxMapPolicies.ManageCommunes)]
+    [ProducesResponseType<CommuneItem>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public Task<CommuneItem> UpdateStatus(string id, [FromBody] UpdateCommuneStatusRequest request, CancellationToken ct)
+        => service.UpdateStatusAsync(id, request.IsActive, ct);
+
     /// <summary>
     /// Sets the commune's outline (COMMUNE-BOUNDARY) from a GeoJSON <c>Polygon</c> or <c>MultiPolygon</c>, EPSG:4326,
     /// <c>[lng, lat]</c>; <c>"boundary": null</c> clears it. The outline is the rule that refuses new or moved point assets outside it

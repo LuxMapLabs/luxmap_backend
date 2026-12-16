@@ -3,6 +3,7 @@ using LuxMap.Modules.Identity.Entities;
 using LuxMap.Persistence.Conventions;
 using LuxMap.Persistence;
 using LuxMap.Shared.Contracts.Communes;
+using LuxMap.Shared.Contracts.Enums;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -100,13 +101,22 @@ public sealed class AuthService(
         }
 
         var result = await OpenSignInChainAsync(user, kind, supersededWebRefreshToken, ct);
-        logger.LogInformation("Sign-in succeeded for {UserId}, method={Method}.", user.UserId, "google");
+        if (result.Succeeded)
+        {
+            logger.LogInformation("Sign-in succeeded for {UserId}, method={Method}.", user.UserId, "google");
+        }
+
         return result;
     }
 
     private async Task<AuthResult> OpenSignInChainAsync(
         AppUser user, RefreshTokenSessionKind kind, string? supersededWebRefreshToken, CancellationToken ct)
     {
+        if (await IsAssignedCommuneInactiveAsync(user, ct))
+        {
+            return AuthResult.Fail(AuthFailure.CommuneInactive);
+        }
+
         var now = timeProvider.GetUtcNow().UtcDateTime;
 
         // One transaction: the superseded web session dies only if the new chain is actually opened.
@@ -259,8 +269,21 @@ public sealed class AuthService(
             return AuthResult.Fail(AuthFailure.AccountLocked);
         }
 
+        if (await IsAssignedCommuneInactiveAsync(existing.User, ct))
+        {
+            return AuthResult.Fail(AuthFailure.CommuneInactive);
+        }
+
         return await RotateAsync(existing, now, ct);
     }
+
+    private async Task<bool> IsAssignedCommuneInactiveAsync(AppUser user, CancellationToken ct)
+        => user.Role == UserRole.FieldEngineer
+            && await (
+                from assignment in dbContext.Set<AppUserCommune>()
+                join unit in dbContext.Set<AdministrativeUnit>() on assignment.CommuneId equals unit.CommuneId
+                where assignment.UserId == user.UserId && !unit.IsActive
+                select assignment).AnyAsync(ct);
 
     public async Task LogoutAsync(string? refreshToken, AuthEndpointGroup group, CancellationToken ct = default)
     {

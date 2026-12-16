@@ -370,6 +370,7 @@ SUMMARY = {
     ("post", "/api/v1/admin/communes"): "[COMMUNE-DUPLICATE] Quản trị tạo xã cùng bbox và boundary tuỳ chọn trong một lần ghi; tên hoặc hình ranh giới trùng trả 409 kèm mã và tên xã đang dùng",
     ("get", "/api/v1/admin/communes/{id}"): "[COMMUNE-BBOX] Chi tiết một xã",
     ("put", "/api/v1/admin/communes/{id}"): "[COMMUNE-DUPLICATE] Thay tên và bbox bắt buộc; boundary tuỳ chọn, gửi null để xoá. Tên hoặc hình ranh giới trùng trả 409 kèm mã và tên xã đang dùng",
+    ("put", "/api/v1/admin/communes/{id}/status"): "[COMMUNE-INACTIVE] Quản trị bật/tắt địa bàn bằng is_active. Kỹ sư được gán địa bàn đã ngừng hoạt động nhận 403 COMMUNE_INACTIVE khi đăng nhập hoặc làm mới phiên",
     ("put", "/api/v1/admin/communes/{id}/boundary"): "[COMMUNE-BOUNDARY] Đặt ranh giới xã (GeoJSON Polygon | MultiPolygon, EPSG:4326); khoá bắt buộc, null = xoá. Hình đã thuộc xã khác trả 409 COMMUNE_BOUNDARY_TAKEN; ghi ranh giới chờ import / dời cột đang giữ FOR SHARE trên hàng xã",
     ("get", "/api/v1/admin/system/status"): "[BE-35] Quản trị: job nền, xử lý sweep, đĩa trống, database và dung lượng theo bucket",
     ("get", "/api/v1/admin/settings"): "[BE-33] Quản trị: cấu hình hệ thống — giá trị, mặc định, miền nhận",

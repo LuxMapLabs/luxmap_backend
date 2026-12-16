@@ -112,10 +112,27 @@ public sealed class CommuneAdminService(LuxMapDbContext db, ICurrentActorAccesso
         return Item(unit);
     }
 
+    public async Task<CommuneItem> UpdateStatusAsync(string communeId, bool isActive, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockCommuneWritesAsync(ct);
+        var unit = await FindAsync(communeId, tracked: true, ct);
+        if (unit.IsActive != isActive)
+        {
+            unit.IsActive = isActive;
+            unit.UpdatedAt = UtcMicrosecondClock.UtcNow();
+            await SaveAsync(transaction, unit.Name, ct);
+            logger.LogInformation("Commune {CommuneId} active status changed to {IsActive} by {AdminId}.",
+                unit.CommuneId, isActive, actor.UserId);
+        }
+
+        return Item(unit);
+    }
+
     private static CommuneItem Item(AdministrativeUnit unit)
     {
         var bbox = unit.GetBbox();
-        return new CommuneItem(unit.CommuneId, unit.Name, bbox, bbox?.Center(), unit.Boundary is not null, unit.CreatedAt, unit.UpdatedAt);
+        return new CommuneItem(unit.CommuneId, unit.Name, bbox, bbox?.Center(), unit.Boundary is not null, unit.IsActive, unit.CreatedAt, unit.UpdatedAt);
     }
 
     private static string ValidName(string? requested)

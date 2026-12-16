@@ -68,6 +68,46 @@ public class CommuneAdminTests(AccountTestFactory factory) : IClassFixture<Accou
     }
 
     [Fact]
+    public async Task Commune_status_controls_engineer_login_and_refresh()
+    {
+        var admin = await AdminAsync();
+        var id = await CreateAsync(admin, null);
+        var route = $"{Route}/{id}/status";
+        var app = factory.CreateClient();
+        var username = await CreateAccountAsync(admin, "field_engineer", [id]);
+        var manager = await CreateAccountAsync(admin, "manager", [id]);
+        var tokens = await (await app.PostLoginAsync(username, Password)).ReadTokensAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(route, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Bearer(tokens.AccessToken)
+            .PutAsJsonAsync(route, new { is_active = false })).StatusCode);
+        Assert.True((await Json(await admin.GetAsync($"{Route}/{id}"))).GetProperty("is_active").GetBoolean());
+
+        var disabled = await admin.PutAsJsonAsync(route, new { is_active = false });
+        Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
+        Assert.False((await Json(disabled)).GetProperty("is_active").GetBoolean());
+        Assert.False((await Json(await admin.GetAsync($"{Route}/{id}"))).GetProperty("is_active").GetBoolean());
+
+        var wrongPassword = await app.PostLoginAsync(username, "incorrect password");
+        Assert.Equal(HttpStatusCode.Unauthorized, wrongPassword.StatusCode);
+
+        var login = await app.PostLoginAsync(username, Password);
+        var refreshed = await app.PostRefreshAsync(tokens.RefreshToken);
+        Assert.Equal(HttpStatusCode.Forbidden, login.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, refreshed.StatusCode);
+        Assert.Contains(ErrorCodes.CommuneInactive, await login.Content.ReadAsStringAsync());
+        Assert.Contains(ErrorCodes.CommuneInactive, await refreshed.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, (await Bearer(tokens.AccessToken).GetAsync("/api/v1/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.PostLoginAsync(manager, Password)).StatusCode);
+
+        var enabled = await admin.PutAsJsonAsync(route, new { is_active = true });
+        Assert.Equal(HttpStatusCode.OK, enabled.StatusCode);
+        Assert.True((await Json(enabled)).GetProperty("is_active").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await app.PostLoginAsync(username, Password)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await app.PostRefreshAsync(tokens.RefreshToken)).StatusCode);
+    }
+
+    [Fact]
     public async Task A_commune_may_be_created_without_a_frame()
     {
         var created = await Json(await (await AdminAsync()).PostAsJsonAsync(Route, new { name = NewName() }));
@@ -257,9 +297,16 @@ public class CommuneAdminTests(AccountTestFactory factory) : IClassFixture<Accou
     /// <summary>A throwaway manager of <paramref name="communes"/>, invited and signed in — never a seeded account.</summary>
     private async Task<HttpClient> ManagerAsync(HttpClient admin, params string[] communes)
     {
+        var username = await CreateAccountAsync(admin, "manager", communes);
+        var tokens = await (await factory.CreateClient().PostLoginAsync(username, Password)).ReadTokensAsync();
+        return Bearer(tokens.AccessToken);
+    }
+
+    private async Task<string> CreateAccountAsync(HttpClient admin, string role, string[] communes)
+    {
         var email = $"{EmailPrefix}{Guid.NewGuid():N}@example.invalid";
         var created = await admin.PostAsJsonAsync("/api/v1/admin/users",
-            new { email, full_name = "Quản lý thử", role = "manager", commune_ids = communes });
+            new { email, full_name = "Tài khoản thử", role, commune_ids = communes });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
         var username = (await Json(created)).GetProperty("user").GetProperty("username").GetString()!;
@@ -267,8 +314,7 @@ public class CommuneAdminTests(AccountTestFactory factory) : IClassFixture<Accou
         var set = await factory.CreateClient().PostAsJsonAsync("/api/v1/auth/password/set", new { token, new_password = Password });
         Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
 
-        var tokens = await (await factory.CreateClient().PostLoginAsync(username, Password)).ReadTokensAsync();
-        return Bearer(tokens.AccessToken);
+        return username;
     }
 
     private async Task<HttpClient> AdminAsync()

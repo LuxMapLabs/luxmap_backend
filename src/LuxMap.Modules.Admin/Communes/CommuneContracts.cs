@@ -45,9 +45,16 @@ public sealed class UpdateCommuneBoundaryRequest
     public JsonElement Boundary { get; init; }
 }
 
+/// <summary>Sets whether a commune is active for field engineer sign-in.</summary>
+public sealed class UpdateCommuneStatusRequest
+{
+    [JsonRequired]
+    public bool IsActive { get; init; }
+}
+
 /// <summary>
 /// One commune as the administrator manages it. <c>center</c> is derived from <c>bbox</c>, never stored. The outline itself
 /// is drawn from <c>GET /map/communes</c>; here <c>has_boundary</c> only says whether one is set.
 /// </summary>
 public sealed record CommuneItem(
-    string CommuneId, string Name, CommuneBbox? Bbox, MapCenter? Center, bool HasBoundary, DateTime CreatedAt, DateTime UpdatedAt);
+    string CommuneId, string Name, CommuneBbox? Bbox, MapCenter? Center, bool HasBoundary, bool IsActive, DateTime CreatedAt, DateTime UpdatedAt);

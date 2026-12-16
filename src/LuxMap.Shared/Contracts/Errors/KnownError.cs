@@ -36,6 +36,9 @@ public static class KnownErrors
     public static readonly KnownError InvalidCredentials =
         new(ErrorCodes.InvalidCredentials, HttpStatusCode.Unauthorized, "section 2.10.6");
 
+    public static readonly KnownError CommuneInactive =
+        new(ErrorCodes.CommuneInactive, HttpStatusCode.Forbidden, "COMMUNE-INACTIVE");
+
     public static readonly KnownError AccountLocked =
         new(ErrorCodes.AccountLocked, HttpStatusCode.Forbidden, "section 2.10.6");
 
@@ -57,7 +60,7 @@ public static class KnownErrors
     [
         BboxTooLarge, PoleNotFound, LocationRequired,
         FaultTypeNotReportable, DuplicateOp, CommuneForbidden,
-        InvalidCredentials, AccountLocked, InvalidRefreshToken, Unauthenticated,
+        InvalidCredentials, AccountLocked, CommuneInactive, InvalidRefreshToken, Unauthenticated,
         IdentifierTaken, OriginNotAllowed,
     ];
 

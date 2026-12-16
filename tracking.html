@@ -39,6 +39,17 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="card" id="commune-inactive">
+    <strong>COMMUNE-INACTIVE · 16/12/2026</strong>
+    <p><span class="tag t-done">Bản thử local</span> Quản trị có thể ngừng hoạt động và kích hoạt lại địa bàn.
+    Kỹ sư được gán địa bàn đã ngừng nhận <code>403 COMMUNE_INACTIVE</code> khi đăng nhập hoặc làm mới phiên.
+    Token đã cấp hoạt động đến khi hết hạn.</p>
+    <p>Phạm vi thay đổi gồm Admin, Identity, migration <code>AddCommuneActiveStatus</code>, OpenAPI và test tích hợp trên PostGIS.
+    Commit <code>feat(communes): support inactive commune sign-in gating</code>.</p>
+    <p>157 test hồi quy đạt. Đã thử tắt/bật trên web và kiểm đăng nhập, refresh bằng HTTP trên DB local riêng.</p>
+    <p class="muted">Còn lại khi định phát hành gồm xác nhận nội dung thông báo trên Android và triển khai migration.
+    Lỗi kiểm tra timestamp FFmpeg tái hiện ở cây gốc.</p>
+  </div>
   <div class="card" id="stat-citizen-pole-state">
     <strong>STAT-CITIZEN trạng thái theo cột — cột bị báo đã có phiếu / đã sửa chưa · 13/12/2026</strong>
     <p><span class="tag t-next">Đã hiện thực và kiểm · chưa push / PR / deploy</span>

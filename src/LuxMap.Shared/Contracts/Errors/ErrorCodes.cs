@@ -189,6 +189,8 @@ public static class ErrorCodes
     /// <summary>403 — correct password but the account is locked.</summary>
     public const string AccountLocked = "ACCOUNT_LOCKED";
 
+    public const string CommuneInactive = "COMMUNE_INACTIVE";
+
     /// <summary>
     /// 401 — refresh token unknown, expired, revoked, or replayed. Again deliberately ONE code:
     /// distinguishing them helps an attacker probe which tokens once existed.

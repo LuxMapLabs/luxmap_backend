@@ -20,6 +20,11 @@ internal static class AuthFailureErrors
             KnownErrors.AccountLocked.StatusCode,
             "This account is locked. Contact an administrator."),
 
+        AuthFailure.CommuneInactive => new LuxMapException(
+            KnownErrors.CommuneInactive.Code,
+            KnownErrors.CommuneInactive.StatusCode,
+            "The commune assigned to this account is inactive. Contact an administrator."),
+
         AuthFailure.InvalidRefreshToken => new LuxMapException(
             KnownErrors.InvalidRefreshToken.Code,
             KnownErrors.InvalidRefreshToken.StatusCode,

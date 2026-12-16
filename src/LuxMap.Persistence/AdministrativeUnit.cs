@@ -41,6 +41,8 @@ public class AdministrativeUnit
 
     public required string Name { get; set; }
 
+    public bool IsActive { get; set; } = true;
+
     /// <summary>
     /// A stable key naming the ROLE this unit plays in the study, for seeding. <c>NULL</c> for
     /// communes created later by a user.
@@ -133,6 +135,7 @@ public sealed class AdministrativeUnitConfiguration : IEntityTypeConfiguration<A
 
         builder.Property(unit => unit.CommuneId).HasPrefixedId(PrefixedIds.AdministrativeUnit);
         builder.Property(unit => unit.Name).HasColumnType("text").IsRequired();
+        builder.Property(unit => unit.IsActive).HasDefaultValue(true);
         builder.Property(unit => unit.SeedKey).HasColumnType("text");
         // No GIST index: every check reads one row by primary key and compares in memory (CommuneBoundary.Verdict); the
         // outline is never the predicate of a spatial search, so an index would only cost writes (COMMUNE-BOUNDARY-GUARD D-9).
