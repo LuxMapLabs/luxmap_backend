@@ -39,6 +39,14 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="card" id="gis-repair-photos">
+    <strong>Ảnh sau nghiệm thu trên GIS · 16/12/2026</strong>
+    <p><span class="tag t-done">Bản thử local</span> Chi tiết cột trả ảnh sau sửa theo sự cố đã nghiệm thu và phạm vi đọc phiếu.</p>
+    <p><code>PoleDetailService.cs</code>, <code>PoleMapDetail.cs</code>, OpenAPI và test PostGIS.
+    Commit <code>feat(map): expose verified repair photos by pole fault</code>.</p>
+    <p>10 test API mục tiêu đạt. Ca <code>WO-0011</code> trên bản sao DB local trả 0 ảnh trước duyệt,
+    và trả ảnh <code>EVD-0010</code> tải được cho <code>FAULT-0013</code> sau duyệt.</p>
+  </div>
   <div class="card" id="commune-inactive">
     <strong>COMMUNE-INACTIVE · 16/12/2026</strong>
     <p><span class="tag t-done">Bản thử local</span> Quản trị có thể ngừng hoạt động và kích hoạt lại địa bàn.

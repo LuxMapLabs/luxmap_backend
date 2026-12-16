@@ -725,6 +725,35 @@ public partial class WorkOrderTests
     }
 
     [Fact]
+    public async Task Gis_repair_photos_appear_only_after_verification_and_only_on_the_repaired_pole()
+    {
+        var repaired = await PlantPole(.2, lamp: true);
+        var notFixed = await PlantPole(.3, lamp: true);
+        var id = await StartedRepair(repaired, notFixed);
+        var upload = await Upload("a", id, "after", poleId: repaired);
+        Assert.Equal(201, upload.Status);
+        await PlantAfterPhoto(id, [null, notFixed]);
+        await CompleteFixtures(id, [FixtureReportBody(repaired, "repaired_in_place"), FixtureReportBody(notFixed, "not_fixed")]);
+
+        async Task<JsonElement> MapPhotos(HttpClient client, string pole)
+        {
+            var response = await client.GetAsync($"/api/v1/map/poles/{pole}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("repair_photos");
+        }
+
+        using var manager = await PhotoClient("manager");
+        Assert.Empty((await MapPhotos(manager, repaired)).EnumerateArray());
+        await Send("manager", "POST", $"/{id}/verify", new { }, 200);
+
+        var photo = Assert.Single((await MapPhotos(manager, repaired)).EnumerateArray());
+        Assert.Equal(id, photo.GetProperty("work_order_id").GetString());
+        Assert.Equal(upload.Body.GetProperty("evidence_id").GetString(), photo.GetProperty("evidence_id").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await manager.GetAsync(photo.GetProperty("thumbnail_url").GetString())).StatusCode);
+        Assert.Empty((await MapPhotos(manager, notFixed)).EnumerateArray());
+    }
+
+    [Fact]
     public async Task Fixture_reports_stay_optional_for_the_old_app_until_required_by_configuration()
     {
         // RFC-12: with WorkOrders:RequireFixtureChanges off, an order with no report runs as before at complete and verify.
@@ -748,6 +777,9 @@ public partial class WorkOrderTests
         Assert.Equal(0, await Db(db => db.Set<WorkOrderFixtureChange>().IgnoreQueryFilters().CountAsync(x => x.WorkOrderId == id)));
         Assert.Equal(FixtureStatus.Normal, (await RepairPoleStatus(pole)).FixtureStatus);
         Assert.Single(await FixturesAt(pole));
+        var map = await manager.GetFromJsonAsync<JsonElement>($"/api/v1/map/poles/{pole}");
+        var legacyPhoto = Assert.Single(map.GetProperty("repair_photos").EnumerateArray());
+        Assert.Equal(id, legacyPhoto.GetProperty("work_order_id").GetString());
 
         // A report that IS sent is checked in full even while the setting is off.
         var other = await PlantPole(.3, lamp: true); var second = await PlantPole(.4);
