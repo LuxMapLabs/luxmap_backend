@@ -187,7 +187,7 @@ public static class AutoDispatchPlanner
             .OrderBy(b => b.Poles[0].CreatedAt).ThenBy(b => b.Poles[0].SegmentId!.Length)
             .ThenBy(b => b.Poles[0].SegmentId, StringComparer.Ordinal).ThenBy(b => b.Index)
             .Select(b => new DispatchProposal(TaskKind.PoleGpsUpdate,
-                Title($"Cập nhật vị trí {b.Poles.Length} cột - ", b.Poles[0].SegmentName, Part(b.Index, b.Count)),
+                Title($"Cập nhật vị trí và trạng thái đèn {b.Poles.Length} cột - ", b.Poles[0].SegmentName, Part(b.Index, b.Count)),
                 start, start, null, [], Note, b.Poles[0].CommuneId, b.Poles[0].SegmentId, b.Poles[0].SegmentName, null,
                 b.Poles.Select(p => p.PoleId).ToArray(), b.Poles.Length, null, null, null)).ToArray();
     }

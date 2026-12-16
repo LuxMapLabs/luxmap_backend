@@ -244,7 +244,7 @@ public class AutoDispatchPlannerTests
     {
         // One import: one created_at, ids on both sides of the width threshold, input reversed.
         var p = Plan([], poles: Enumerable.Range(9990, 21).Reverse().Select(i => Pole(i, day: 2)).Append(Pole(1, "OLD")));
-        Assert.Equal(["Cập nhật vị trí 1 cột - OLD", "Cập nhật vị trí 20 cột - S (ca 1/2)", "Cập nhật vị trí 1 cột - S (ca 2/2)"],
+        Assert.Equal(["Cập nhật vị trí và trạng thái đèn 1 cột - OLD", "Cập nhật vị trí và trạng thái đèn 20 cột - S (ca 1/2)", "Cập nhật vị trí và trạng thái đèn 1 cột - S (ca 2/2)"],
             p.Proposals.Select(x => x.Title));
         Assert.Equal(Enumerable.Range(9990, 20).Select(i => $"POLE-{i}"), p.Proposals[1].PoleIds);
         Assert.Equal("POLE-10010", Assert.Single(p.Proposals[2].PoleIds));
@@ -275,7 +275,7 @@ public class AutoDispatchPlannerTests
         Assert.All(p.Proposals, x => Assert.Equal(WorkOrderRules.MaxTitleLength, x.Title.Length));
         Assert.Equal(["… (ca 1/2)", "… (ca 2/2)", "… - 1 sự cố IoT"],
             p.Proposals.Take(3).Select(x => x.Title[x.Title.IndexOf('…')..]));
-        Assert.StartsWith("Cập nhật vị trí 1 cột - xxx", p.Proposals[^1].Title);
+        Assert.StartsWith("Cập nhật vị trí và trạng thái đèn 1 cột - xxx", p.Proposals[^1].Title);
         Assert.EndsWith("x…", p.Proposals[^1].Title);
     }
 

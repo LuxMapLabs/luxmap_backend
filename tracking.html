@@ -240,6 +240,12 @@
     <p><strong>Kiểm tra #348 (trước C3):</strong> <code>~WorkOrderTests</code> trên PostGIS 421 pass / 0 fail / 2 skip; phá thử bộ lọc chỉ-phiếu-sửa → 2 test đỏ; OpenAPI đã sinh lại. Còn: báo WP5 / WP6. Commit <code>e2fc5bb</code>, PR #348.</p>
   </div>
 
+  <div class="card" id="wo-pole-gps-title">
+    <strong>WO-POLE-GPS — tên hiển thị "Cập nhật vị trí và trạng thái đèn" · 16/12/2026</strong>
+    <p>Tiêu đề phiếu do điều phối tự động sinh ra đổi theo tên mới (Mỹ chọn); giá trị <code>pole_gps_update</code> giữ nguyên, phiếu cũ giữ tiêu đề cũ.
+    File: <code>AutoDispatchPlanner.cs</code> và 2 file test; <code>~AutoDispatch</code> 36 pass. Commit <code>fix(work-orders): name lamp state in pole GPS shift titles</code>. Web đổi nhãn ở repo riêng.</p>
+  </div>
+
   <div class="card" id="wo-pole-gps-lamp-all">
     <strong>WO-POLE-GPS PG-23 / PG-24 — trạng thái đèn cho mọi cột của phiếu cập nhật vị trí · 07/12/2026</strong>
     <p><span class="tag t-next">Backend đã kiểm trên PostGIS, chờ PR vào <code>dev</code></span>
