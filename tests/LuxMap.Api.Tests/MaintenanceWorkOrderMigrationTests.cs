@@ -36,14 +36,15 @@ public sealed class MaintenanceWorkOrderMigrationTests(AssetImportFixture fixtur
         var before = all[Array.IndexOf(all, migration) - 1];
         await migrator.MigrateAsync(before);
         using var write = db.EnterUnscopedSystemWriteBackdoor();
-        var home = new AdministrativeUnit { Name = "maintenance B schema" }; var foreign = new AdministrativeUnit { Name = "maintenance B foreign" };
+        var home = await OldSchemaCommune.InsertAsync(db, "maintenance B schema");
+        var foreign = await OldSchemaCommune.InsertAsync(db, "maintenance B foreign");
         var user = new LuxMap.Modules.Identity.Entities.AppUser { Username = "maintenance-b-schema", Email = "maintenance-b-schema@example.invalid",
             FullName = "Schema", PasswordAlgorithm = "unused", Role = UserRole.Manager };
-        db.AddRange(home, foreign, user); await db.SaveChangesAsync();
-        var cabinet = await OldSchemaDevice.CabinetAsync(db, home.CommuneId, "Schema cabinet", DataSource.Field);
-        var otherCabinet = await OldSchemaDevice.CabinetAsync(db, foreign.CommuneId, "Foreign cabinet", DataSource.Field);
-        var node = await OldSchemaDevice.NodeAsync(db, home.CommuneId, cabinet.CabinetId, DataSource.Simulated);
-        var history = new AssetMaintenance { CommuneId = home.CommuneId, AssetKind = MaintenanceAssetKind.Cabinet, CabinetId = cabinet.CabinetId,
+        db.Add(user); await db.SaveChangesAsync();
+        var cabinet = await OldSchemaDevice.CabinetAsync(db, home, "Schema cabinet", DataSource.Field);
+        var otherCabinet = await OldSchemaDevice.CabinetAsync(db, foreign, "Foreign cabinet", DataSource.Field);
+        var node = await OldSchemaDevice.NodeAsync(db, home, cabinet.CabinetId, DataSource.Simulated);
+        var history = new AssetMaintenance { CommuneId = home, AssetKind = MaintenanceAssetKind.Cabinet, CabinetId = cabinet.CabinetId,
             PerformedAt = DateTime.UtcNow.AddDays(-1), PerformedBy = user.UserId, Note = "C history must survive B", DataSource = DataSource.Field };
         db.Add(history); await db.SaveChangesAsync();
         await migrator.MigrateAsync(migration); Assert.False(db.Database.HasPendingModelChanges());
@@ -78,7 +79,7 @@ public sealed class MaintenanceWorkOrderMigrationTests(AssetImportFixture fixtur
             const string snapshot = """{"work_order":{"task_kind":"maintenance"}}""";
             var audit = new AuditEvent
             {
-                CommuneId = home.CommuneId, ActorKind = AuditActorKind.User, ActorUserId = user.UserId,
+                CommuneId = home, ActorKind = AuditActorKind.User, ActorUserId = user.UserId,
                 ActorRole = UserRole.Manager, EntityType = AuditEntityType.WorkOrder, EntityId = "rollback-audit-probe",
                 Action = AuditAction.Completed, CorrelationId = "maintenance-b-down-probe",
                 BeforeState = beforeState ? snapshot : null, AfterState = beforeState ? null : snapshot,
@@ -95,7 +96,7 @@ public sealed class MaintenanceWorkOrderMigrationTests(AssetImportFixture fixtur
 
         WorkOrder Order(string commune) => new() { CommuneId = commune, Title = "Maintenance schema", CreatedBy = user.UserId,
             TaskKind = TaskKind.Maintenance, WoStatus = WorkOrderStatus.Open };
-        var first = Order(home.CommuneId); var second = Order(home.CommuneId); var outside = Order(foreign.CommuneId);
+        var first = Order(home); var second = Order(home); var outside = Order(foreign);
         db.AddRange(first, second, outside); await db.SaveChangesAsync();
         async Task Refused(Func<Task> statement, string state)
         {
@@ -109,18 +110,18 @@ public sealed class MaintenanceWorkOrderMigrationTests(AssetImportFixture fixtur
             """);
         foreach (var (kind, c, n) in new (string, string?, string?)[] { ("pole", cabinet.CabinetId, null), ("cabinet", null, null),
             ("iot_node", null, null), ("cabinet", cabinet.CabinetId, node.NodeId), ("iot_node", cabinet.CabinetId, null) })
-            await Refused(() => Target(first.WorkOrderId, 0, home.CommuneId, kind, c, n), "23514");
-        await Refused(() => Target(first.WorkOrderId, -1, home.CommuneId, "cabinet", cabinet.CabinetId, null), "23514");
-        await Refused(() => Target(first.WorkOrderId, 0, home.CommuneId, "cabinet", otherCabinet.CabinetId, null), "23503");
-        await Refused(() => Target(outside.WorkOrderId, 0, foreign.CommuneId, "iot_node", null, node.NodeId), "23503");
-        await Refused(() => Target(first.WorkOrderId, 0, home.CommuneId, "iot_node", null, "NODE-missing"), "23503");
-        await Target(first.WorkOrderId, 0, home.CommuneId, "cabinet", cabinet.CabinetId, null);
-        await Target(first.WorkOrderId, 1, home.CommuneId, "iot_node", null, node.NodeId);
-        await Refused(() => Target(second.WorkOrderId, 0, home.CommuneId, "cabinet", cabinet.CabinetId, null), "23505");
-        await Refused(() => Target(second.WorkOrderId, 0, home.CommuneId, "iot_node", null, node.NodeId), "23505");
+            await Refused(() => Target(first.WorkOrderId, 0, home, kind, c, n), "23514");
+        await Refused(() => Target(first.WorkOrderId, -1, home, "cabinet", cabinet.CabinetId, null), "23514");
+        await Refused(() => Target(first.WorkOrderId, 0, home, "cabinet", otherCabinet.CabinetId, null), "23503");
+        await Refused(() => Target(outside.WorkOrderId, 0, foreign, "iot_node", null, node.NodeId), "23503");
+        await Refused(() => Target(first.WorkOrderId, 0, home, "iot_node", null, "NODE-missing"), "23503");
+        await Target(first.WorkOrderId, 0, home, "cabinet", cabinet.CabinetId, null);
+        await Target(first.WorkOrderId, 1, home, "iot_node", null, node.NodeId);
+        await Refused(() => Target(second.WorkOrderId, 0, home, "cabinet", cabinet.CabinetId, null), "23505");
+        await Refused(() => Target(second.WorkOrderId, 0, home, "iot_node", null, node.NodeId), "23505");
         await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE work_order_asset_target SET released_at = now() WHERE work_order_id = {first.WorkOrderId}");
-        await Target(second.WorkOrderId, 0, home.CommuneId, "cabinet", cabinet.CabinetId, null);
-        await Refused(() => Target(first.WorkOrderId, 2, home.CommuneId, "cabinet", cabinet.CabinetId, null), "23505");
+        await Target(second.WorkOrderId, 0, home, "cabinet", cabinet.CabinetId, null);
+        await Refused(() => Target(first.WorkOrderId, 2, home, "cabinet", cabinet.CabinetId, null), "23505");
         await Refused(() => db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM electrical_cabinet WHERE cabinet_id = {cabinet.CabinetId}"), "23503");
         await Refused(() => db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM iot_node_identity WHERE node_id = {node.NodeId}"), "23503");
         await Refused(() => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE work_order SET segment_id = 'SEG-invalid' WHERE work_order_id = {first.WorkOrderId}"), "23514");
@@ -129,7 +130,7 @@ public sealed class MaintenanceWorkOrderMigrationTests(AssetImportFixture fixtur
             var kind = c == null ? "iot_node" : "cabinet"; var sourceKind = c == null ? "simulated" : "field";
             return db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO asset_maintenance(asset_kind, cabinet_id, node_id, commune_id, performed_at, performed_by, note, work_order_id, data_source)
-                VALUES ({kind}, {c}, {n}, {home.CommuneId}, now(), {user.UserId}, 'WO visit', {first.WorkOrderId}, {sourceKind})
+                VALUES ({kind}, {c}, {n}, {home}, now(), {user.UserId}, 'WO visit', {first.WorkOrderId}, {sourceKind})
                 """);
         }
         await Visit(cabinet.CabinetId, null); await Visit(null, node.NodeId);

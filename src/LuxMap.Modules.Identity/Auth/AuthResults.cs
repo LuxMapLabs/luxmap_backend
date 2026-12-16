@@ -8,6 +8,8 @@ public enum AuthFailure
 
     AccountLocked,
 
+    CommuneInactive,
+
     /// <summary>Refresh token unknown, expired, revoked or replayed — deliberately indistinguishable.</summary>
     InvalidRefreshToken,
 

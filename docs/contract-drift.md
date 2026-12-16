@@ -686,6 +686,17 @@ signer Dylan → `SELF-SIGNED`; (4) không "bàn thêm" vô thời hạn — ph�
 
 ## Quyết định đã đăng ký
 
+### COMMUNE-INACTIVE — ngừng hoạt động địa bàn (16/12/2026, duyệt thử local)
+
+| | |
+|---|---|
+| **Decision** | Quản trị hệ thống đổi trạng thái qua `PUT /admin/communes/{id}/status` với `{is_active}`. Item quản trị có thêm `is_active`. Migration đặt mọi địa bàn hiện có thành đang hoạt động. |
+| **Decision maker** | Mỹ, duyệt làm bản thử local ngày 16/12/2026. |
+| **Date** | 16/12/2026 |
+| **Scope** | ACCT-1 giới hạn mỗi kỹ sư đúng một địa bàn. Sau khi xác thực thông tin đăng nhập, backend kiểm tra địa bàn đang hoạt động trước khi cấp hoặc làm mới token cho kỹ sư hiện trường. Địa bàn đã ngừng hoạt động trả `403 COMMUNE_INACTIVE`. Access token đã cấp dùng được đến hạn. Giữ hành vi đăng nhập hiện tại của tài khoản cũ chưa được gán địa bàn. Phân quyền của các vai trò khác, bản ghi lịch sử và liên kết địa bàn được giữ nguyên. |
+
+Chỉ ẩn địa bàn trên web không thực thi được quy tắc đăng nhập. Có thể bật lại để khôi phục đăng nhập. Migration thêm cột có giá trị mặc định và giữ các khóa ngoại hiện có.
+
 ### WO-SURVEY-REPAIR — sửa sau khảo sát, kiểm tra trước với báo cáo QR (03/12/2026)
 
 | | |
