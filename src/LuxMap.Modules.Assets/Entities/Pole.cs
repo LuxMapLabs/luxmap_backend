@@ -104,6 +104,14 @@ public class Pole : ICommuneScoped, IExternallyReferenced, IUpdateStamped
     public DateOnly? InstallDate { get; set; }
     public string? ManagingUnit { get; set; }
 
+    public bool IsOwned { get; set; }
+    public string? Material { get; set; }
+    public double? HeightM { get; set; }
+    public double? CrossSectionSizeMm { get; set; }
+    public string? CrossSectionShape { get; set; }
+
+
+
     /// <summary>
     /// Which of Branch C's three data sources this pole belongs to. Contract section 2.9 registers
     /// the FO-07 calibration rig as ordinary poles on an ordinary segment so the pipeline never

@@ -475,6 +475,7 @@ public sealed class AssetCrudService(
             ManagingUnit = AssetRegisterInput.Unit(request.ManagingUnit),
         };
 
+        PolePhysicalInput.Apply(pole, request.IsOwned, request.Material, request.HeightM, request.CrossSectionSizeMm, request.CrossSectionShape, pole.Note);
         dbContext.Set<Pole>().Add(pole);
         Touch(pole);
         await dbContext.SaveChangesAsync(ct);
@@ -765,7 +766,9 @@ public sealed class AssetCrudService(
 
         var installDate = AssetRegisterInput.Date(request.InstallDate, pole.InstallDate);
         var managingUnit = AssetRegisterInput.Unit(request.ManagingUnit, pole.ManagingUnit);
-        // Every check above could refuse: only now does the tracked pole change.
+        var (sent, note) = PoleNoteInput.Read(request.Note);
+        // Check the final state, including omitted PUT fields, before changing the tracked pole.
+        PolePhysicalInput.Apply(pole, request.IsOwned, request.Material, request.HeightM, request.CrossSectionSizeMm, request.CrossSectionShape, sent ? note : pole.Note);
         pole.InstallDate = installDate;
         pole.ManagingUnit = managingUnit;
         pole.ExternalRef = request.ExternalRef;
@@ -776,7 +779,6 @@ public sealed class AssetCrudService(
         pole.DataSource = request.DataSource!.Value;
 
         // Absent key = keep: a form that predates the note must not wipe it.
-        var (sent, note) = PoleNoteInput.Read(request.Note);
         if (sent)
         {
             pole.Note = note;
@@ -1001,6 +1003,8 @@ public sealed class AssetCrudService(
                 new Dictionary<string, object?> { ["pole_id"] = pole.PoleId, ["note"] = pole.Note });
         }
 
+        note = PoleNoteInput.Normalize(note);
+        PolePhysicalInput.ValidateMeasurementNote(pole.CrossSectionShape, pole.CrossSectionSizeMm, note);
         pole.Note = note;
         Touch(pole);
         await dbContext.SaveChangesAsync(ct);
@@ -1425,6 +1429,12 @@ public sealed class AssetCrudService(
             PoleId = pole.PoleId,
             InstallDate = pole.InstallDate,
             ManagingUnit = pole.ManagingUnit,
+            IsOwned = pole.IsOwned,
+            Material = pole.Material,
+            HeightM = pole.HeightM,
+            CrossSectionSizeMm = pole.CrossSectionSizeMm,
+            CrossSectionShape = pole.CrossSectionShape,
+
             ExternalRef = pole.ExternalRef,
             SegmentId = pole.SegmentId,
             FeederId = pole.FeederId,

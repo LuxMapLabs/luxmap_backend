@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using LuxMap.Modules.Assets.Crud;
 using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
@@ -87,6 +88,9 @@ public sealed class JsonElementFieldSchemaFilter : ISchemaFilter
             foreach (var (name, type, format) in new[]
             {
                 ("install_date", JsonSchemaType.String, "date"), ("managing_unit", JsonSchemaType.String, (string?)null),
+                ("is_owned", JsonSchemaType.Boolean, (string?)null), ("material", JsonSchemaType.String, (string?)null),
+                ("height_m", JsonSchemaType.Number, "double"), ("cross_section_size_mm", JsonSchemaType.Number, "double"),
+                ("cross_section_shape", JsonSchemaType.String, (string?)null),
                 ("rated_capacity_kva", JsonSchemaType.Number, "double"), ("maintenance_interval_months", JsonSchemaType.Integer, "int32"),
             })
             {
@@ -94,6 +98,10 @@ public sealed class JsonElementFieldSchemaFilter : ISchemaFilter
                 field.Type = type | JsonSchemaType.Null;
                 field.Format = format;
                 field.Description = "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.";
+                if (name == "is_owned") { field.Type = JsonSchemaType.Boolean; field.Description = "POST omission defaults to false; PUT omission preserves. Null is invalid."; }
+                if (name is "height_m" or "cross_section_size_mm") field.ExclusiveMinimum = "0";
+                if (name == "material") { field.Enum = [.. PolePhysicalInput.Materials.Select(v => (JsonNode)JsonValue.Create(v)!), null!]; field.Description += " Values: reinforced_concrete, wood, steel, other."; }
+                if (name == "cross_section_shape") { field.Enum = [.. PolePhysicalInput.Shapes.Select(v => (JsonNode)JsonValue.Create(v)!), null!]; field.Description += " Values: round, square, polygon, other. Size at base of body excluding foundation: diameter / side / across flats in mm. When other and size is set, note must describe how it was measured. Validated on the final POST/PUT state, including preserved fields."; }
                 if (name == "managing_unit") { field.MaxLength = 256; field.Description += " Trimmed; blank clears."; }
                 if (name == "maintenance_interval_months") { field.Minimum = "1"; field.Maximum = "120"; }
                 if (name == "rated_capacity_kva") { field.ExclusiveMinimum = "0"; field.Description += " Finite and strictly positive."; }
@@ -131,6 +139,11 @@ public sealed class JsonElementFieldSchemaFilter : ISchemaFilter
                     field.MaxLength = 32;
                 }
             }
+        }
+        if ((poleRegister || context.Type == typeof(SetPoleNoteRequest)) &&
+            concrete.Properties.TryGetValue("note", out var noteProperty) && noteProperty is OpenApiSchema noteSchema)
+        {
+            noteSchema.Description += " When the resulting pole has cross_section_shape=other and a cross_section_size_mm, note must contain a measurement-method description after trimming. Null/blank is then rejected with 400 VALIDATION_FAILED (details.field=note).";
         }
     }
 }

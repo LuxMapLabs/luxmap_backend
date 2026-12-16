@@ -51,6 +51,7 @@ public static class SwaggerSetup
             options.OperationFilter<SchedulingSuggestionOperationFilter>();
             options.OperationFilter<ReportEmailOperationFilter>();
             options.OperationFilter<AssetMaintenanceOpenApiFilter>();
+            options.OperationFilter<AssetWorkbookReviewOperationFilter>();
             options.SchemaFilter<AssetMaintenanceOpenApiFilter>();
             options.SchemaFilter<IotConnectivitySchemaFilter>();
             options.SchemaFilter<UserPersonalDetailsSchemaFilter>();

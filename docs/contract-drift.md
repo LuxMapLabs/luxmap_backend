@@ -4024,3 +4024,28 @@ Mỹ ký D-1…D-10 ngày 10/12/2026. **SELF-SIGNED**, chạm API, **chỉ thêm
 | Quyết định và lịch sử | Lưu quyết định trong phiên, lưu các thay đổi trong cùng giao dịch. Trả `IMPORT_PREVIEW_STALE` khi dữ liệu liên quan thay đổi hoặc phiên chưa xác nhận đã hết hạn. |
 
 Xem [Nhập tài sản chiếu sáng bằng Excel](ASSET-WORKBOOK-REVIEW.md).
+
+
+## ASSET-POLE-PHYSICAL — sở hữu và thông số trụ (16/12/2026)
+
+| Nội dung | Quyết định |
+|---|---|
+| Trạng thái duyệt | **SELF-SIGNED / chờ review**, chưa được ghi nhận duyệt Contract chính thức. [PR #379](https://github.com/LuxMapLabs/luxmap_backend/pull/379) đang OPEN, reviewDecision rỗng khi kiểm tra ngày 16/12/2026. Chưa merge. Không xem việc triển khai là phê duyệt của web/mobile. |
+| API ghi | POST `/api/v1/assets/poles`, PUT `/api/v1/assets/poles/{poleId}`. Quyền hiện tại không đổi. |
+| API đọc | GET `/api/v1/assets/poles`: trong từng item; GET `/api/v1/assets/poles/{poleId}`: trong `pole`; GET `/api/v1/map/poles/{poleId}`: cấp gốc. Không thêm các trường này vào layer danh sách map hoặc sync. |
+| Tích hợp | Web/mobile đọc thêm các trường dưới đây. Web chỉ đồng bộ file tĩnh `public/templates/assets-workbook.xlsx` ở đợt này, chưa đổi giao diện. |
+
+| Trường | Kiểu / giá trị | Quy tắc |
+|---|---|---|
+| `is_owned` | boolean | Thuộc đơn vị quản lý. POST vắng = false, không nhận null. PUT vắng giữ. Đây là thuộc tính tài sản, không thay đổi phân quyền/phạm vi xã. |
+| `material` | string/null: reinforced_concrete, wood, steel, other | POST vắng/null = null. PUT vắng giữ, null xóa. |
+| `height_m` | number/null | Mét, hữu hạn > 0. POST vắng/null = null. PUT vắng giữ, null xóa. |
+| `cross_section_size_mm` | number/null | mm, hữu hạn > 0. Đo chân thân trụ không tính đế móng: tròn = đường kính ngoài, vuông = cạnh, đa giác = khoảng cách hai mặt đối diện. POST vắng/null = null. PUT vắng giữ, null xóa. |
+| `cross_section_shape` | string/null: round, square, polygon, other | POST vắng/null = null. PUT vắng giữ, null xóa. `other` + có kích thước ngang bắt buộc note mô tả cách đo. |
+
+- **PP-1:** Kiểm tra điều kiện ghi chú trên dữ liệu cuối sau cập nhật. null/rỗng/toàn khoảng trắng bị từ chối, kể cả trụ có GPS. POST/PUT/PUT note trả 400 VALIDATION_FAILED (`details.field=note`). BE kiểm tra có nội dung, không suy luận ý nghĩa văn bản.
+- **PP-2:** Excel sheet Cột điện có năm cột tiếng Việt tương ứng. Có/Không, Bê tông cốt thép/Gỗ/Thép/Khác, Tròn/Vuông/Đa giác/Khác được chuẩn hóa thành mã JSON. Hai số đo phải là ô Number, ô chữ như "8.50" bị báo lỗi preview đúng sheet/dòng/trường. Số 8.50 và 8.5 không tạo diff.
+- **PP-3:** Ô trống/thiếu cột giữ dữ liệu trụ đang có; trụ mới mặc định false/null. Preview kết hợp dữ liệu file với giá trị hiện có để xét điều kiện note. Commit kiểm tra lại trong giao dịch; preview trước quy tắc mới phải tạo lại.
+- **PP-4:** Migration AddPolePhysicalProperties thêm 5 cột và CHECK số dương hữu hạn/tập mã. Đơn vị triển khai apply migration trước bản app. Mẫu BE và file tĩnh trên web đồng bộ, giữ dropdown/ghi chú, không có Text Box trắng che bảng.
+
+Chi tiết và JSON: [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md). Trạng thái chờ review này áp dụng để web và mobile đối chiếu, không ghi nhận đã thông báo ngoài repo.

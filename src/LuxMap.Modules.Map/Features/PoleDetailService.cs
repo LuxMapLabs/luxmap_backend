@@ -55,7 +55,7 @@ public sealed class PoleDetailService(
                 p.PoleId, p.SegmentId, p.CommuneId, p.Geom, p.FeederId,
                 SegmentName = db.Set<RoadSegment>().Where(s => s.SegmentId == p.SegmentId)
                     .Select(s => s.SegmentName).FirstOrDefault(),
-                p.Note,
+                p.Note, p.IsOwned, p.Material, p.HeightM, p.CrossSectionSizeMm, p.CrossSectionShape,
             })
             .SingleOrDefaultAsync(ct)
             ?? throw new LuxMapException(ErrorCodes.PoleNotFound, HttpStatusCode.NotFound,
@@ -111,6 +111,12 @@ public sealed class PoleDetailService(
         {
             AssetPhotos = (await new AssetPhotoReader(db).PolesAsync([poleId], ct)).GetValueOrDefault(poleId) ?? [],
             PoleId = pole.PoleId,
+            IsOwned = pole.IsOwned,
+            Material = pole.Material,
+            HeightM = pole.HeightM,
+            CrossSectionSizeMm = pole.CrossSectionSizeMm,
+            CrossSectionShape = pole.CrossSectionShape,
+
             LastMaintainedAt = maintained?.LastMaintainedAt,
             LastMaintenanceSource = maintained?.Source,
             LastMaintenanceWorkOrderId = maintained?.WorkOrderId,

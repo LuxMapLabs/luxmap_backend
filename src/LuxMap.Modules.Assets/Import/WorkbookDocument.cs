@@ -216,9 +216,13 @@ internal sealed class WorkbookDocument
                 var value = Resolve(cell, shared);
                 if (cell.Type == "e") Errors.Add(new(sheetName, number, name, $"Excel cell error: {value}."));
                 if (cell.Type == "b") value = value == "1" ? "true" : value == "0" ? "false" : value;
+                if (reviewedImport) value = PolePhysicalWorkbook.Normalize(name, value);
                 if (reviewedImport && name is ("external_ref" or "lamp_code" or "cabinet_external_ref" or
                     "segment_external_ref" or "feeder_external_ref" or "pole_external_ref") && cell.Type is not ("s" or "inlineStr" or "str"))
                     Errors.Add(new(sheetName, number, name, "Nhập mã tài sản dưới dạng văn bản để giữ số 0 ở đầu."));
+                if (reviewedImport && layout.Kind == ImportKind.Poles &&
+                    name is ("height_m" or "cross_section_size_mm") && value.Length > 0 && cell.Type is not (null or "n"))
+                    Errors.Add(new(sheetName, number, name, "Nhập số bằng ô Excel kiểu Number, không nhập dưới dạng văn bản."));
                 if (cell.Type is null or "n")
                 {
                     if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var numeric) && double.IsFinite(numeric))

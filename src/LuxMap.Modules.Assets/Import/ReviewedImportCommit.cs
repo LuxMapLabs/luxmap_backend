@@ -52,6 +52,9 @@ public sealed partial class AssetImportService
                     included.Add((row, action));
             }
 
+            foreach (var row in included.Select(x => x.Row).Where(x => x.Kind == ImportKind.Poles))
+                if (MissingPoleMeasurementNote(row))
+                    throw InvalidReview($"Dòng {row.Row}: Tiết diện Khác có kích thước ngang cần ghi chú mô tả cách đo.", "note");
             await ValidateReviewedRoutesAsync(included.Select(x => x.Row), session.CommuneId, ct);
             foreach (var group in included.GroupBy(x => x.Row.Kind))
             {
@@ -211,6 +214,11 @@ public sealed partial class AssetImportService
         if (reader.Row is not WorkbookSheetRow { PreserveMissingLinks: true }) return;
         if (reader.Optional("install_date") is not null) pole.InstallDate = reader.Date("install_date", false);
         if (reader.Optional("managing_unit") is { } unit) pole.ManagingUnit = unit;
+        if (reader.Optional("is_owned") is not null) pole.IsOwned = reader.Flag("is_owned", pole.IsOwned);
+        if (reader.Optional("material") is { } material) pole.Material = material;
+        if (reader.Optional("cross_section_shape") is { } shape) pole.CrossSectionShape = shape;
+        if (reader.Optional("height_m") is { } height) pole.HeightM = double.Parse(height, CultureInfo.InvariantCulture);
+        if (reader.Optional("cross_section_size_mm") is { } size) pole.CrossSectionSizeMm = double.Parse(size, CultureInfo.InvariantCulture);
     }
 
     private static ReviewedImportCommitItem ResultItem(Candidate row, string status, string? fixtureId = null, string? retired = null) =>

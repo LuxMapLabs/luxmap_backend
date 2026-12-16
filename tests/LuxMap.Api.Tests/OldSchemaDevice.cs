@@ -10,7 +10,7 @@ using NetTopologySuite.Geometries;
 namespace LuxMap.Api.Tests;
 
 /// <summary>
-/// Cabinets and nodes for a database stopped at an older migration: EF would write columns added later (testing.md).
+/// Asset records for a database stopped at an older migration: EF would write columns added later (testing.md).
 /// The returned objects carry the ids only and are NOT tracked.
 /// </summary>
 internal static class OldSchemaDevice
@@ -37,6 +37,15 @@ internal static class OldSchemaDevice
             + "VALUES ({0}, {1}, {2}, {3}, 'segment_controller')",
             id, cabinetId, communeId, WireEnum.Name(source));
         return new IotNode { NodeId = id, CabinetId = cabinetId, CommuneId = communeId, DataSource = source };
+    }
+
+    public static async Task<Pole> PoleAsync(LuxMapDbContext db, string communeId, DataSource source)
+    {
+        var id = await NextIdAsync(db, PrefixedIds.Pole.DefaultValueSql);
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO pole (pole_id, commune_id, data_source) VALUES ({0}, {1}, {2})",
+            id, communeId, WireEnum.Name(source));
+        return new Pole { PoleId = id, CommuneId = communeId, DataSource = source };
     }
 
     private static Task<string> NextIdAsync(LuxMapDbContext db, string defaultValueSql)

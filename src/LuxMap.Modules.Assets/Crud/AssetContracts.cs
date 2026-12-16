@@ -128,6 +128,18 @@ public sealed class CreateCabinetRequest
 
 public sealed class CreatePoleRequest
 {
+    /// <summary>Omission preserves the value on PUT; POST defaults to false. Null is invalid.</summary>
+    public JsonElement IsOwned { get; init; }
+    /// <summary>reinforced_concrete | wood | steel | other. Omitted PUT preserves; null clears.</summary>
+    public JsonElement Material { get; init; }
+    /// <summary>Positive finite height in metres. Omitted PUT preserves; null clears.</summary>
+    public JsonElement HeightM { get; init; }
+    /// <summary>Positive finite base-body width in mm: diameter for round, side for square, across flats for polygon.</summary>
+    public JsonElement CrossSectionSizeMm { get; init; }
+    /// <summary>round | square | polygon | other. Omitted PUT preserves; null clears.</summary>
+    public JsonElement CrossSectionShape { get; init; }
+
+
     /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
     public JsonElement InstallDate { get; init; }
     /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
@@ -442,6 +454,18 @@ public sealed class UpdateCabinetRequest
 /// <summary>Full replacement of a pole. See <see cref="UpdateSegmentRequest"/> for the shared rules.</summary>
 public sealed class UpdatePoleRequest
 {
+    /// <summary>Omission preserves the value on PUT; POST defaults to false. Null is invalid.</summary>
+    public JsonElement IsOwned { get; init; }
+    /// <summary>reinforced_concrete | wood | steel | other. Omitted PUT preserves; null clears.</summary>
+    public JsonElement Material { get; init; }
+    /// <summary>Positive finite height in metres. Omitted PUT preserves; null clears.</summary>
+    public JsonElement HeightM { get; init; }
+    /// <summary>Positive finite base-body width in mm: diameter for round, side for square, across flats for polygon.</summary>
+    public JsonElement CrossSectionSizeMm { get; init; }
+    /// <summary>round | square | polygon | other. Omitted PUT preserves; null clears.</summary>
+    public JsonElement CrossSectionShape { get; init; }
+
+
     /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
     public JsonElement InstallDate { get; init; }
     /// <summary>Nullable register value; omitted PUT keys preserve the stored value, explicit null clears.</summary>
@@ -659,6 +683,13 @@ public sealed record AssetLocation
 /// </remarks>
 public sealed record PoleListItem
 {
+    public bool IsOwned { get; init; }
+    public string? Material { get; init; }
+    public double? HeightM { get; init; }
+    public double? CrossSectionSizeMm { get; init; }
+    public string? CrossSectionShape { get; init; }
+
+
     /// <summary>Structure install date, independent of active_fixture.install_date and the map field.</summary>
     public DateOnly? InstallDate { get; init; }
     public string? ManagingUnit { get; init; }
