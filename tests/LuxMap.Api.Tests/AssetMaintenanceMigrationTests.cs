@@ -285,8 +285,8 @@ public sealed class AssetMaintenanceMigrationTests(AssetImportFixture fixture)
             PasswordAlgorithm = "unused", Role = UserRole.Manager };
         db.Add(user); await db.SaveChangesAsync();
         var cabinet = await OldSchemaDevice.CabinetAsync(db, home, "pole maintenance schema", DataSource.Field);
-        var pole = new Pole { CommuneId = home, DataSource = DataSource.Field };
-        db.Add(pole); await db.SaveChangesAsync();
+        // The database is stopped before the physical-property columns exist.
+        var pole = await OldSchemaDevice.PoleAsync(db, home, DataSource.Field);
         // The current AssetMaintenance model has pole_id; insert old history using only old columns.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO asset_maintenance (asset_kind,cabinet_id,commune_id,performed_at,performed_by,note,data_source)
