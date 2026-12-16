@@ -29,6 +29,19 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
     }
 
     [Fact]
+    public void Pole_physical_validation_rules_are_published_for_json_and_workbook_clients()
+    {
+        foreach (var name in new[] { "CreatePoleRequest", "UpdatePoleRequest", "SetPoleNoteRequest" })
+            Assert.Contains("details.field=note", Schema(name).GetProperty("properties").GetProperty("note").GetProperty("description").GetString());
+        var paths = Spec.GetProperty("paths");
+        var preview = paths.GetProperty("/api/v1/assets/import/workbook/preview").GetProperty("post").GetProperty("description").GetString();
+        Assert.Contains("Number cells", preview);
+        Assert.Contains("8.50 equals stored 8.5", preview);
+        Assert.Contains("note", preview);
+        Assert.Contains("IMPORT_PREVIEW_STALE", paths.GetProperty("/api/v1/assets/import/workbook/commit").GetProperty("post").GetProperty("description").GetString());
+    }
+
+    [Fact]
     public void Iot_episode_history_links_a_nullable_fault_without_changing_episode_statuses()
     {
         var properties = Schema("IotDiagnosticHistoryItem").GetProperty("properties");

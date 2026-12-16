@@ -52,6 +52,9 @@ public sealed partial class AssetImportService
                     included.Add((row, action));
             }
 
+            foreach (var row in included.Select(x => x.Row).Where(x => x.Kind == ImportKind.Poles))
+                if (MissingPoleMeasurementNote(row))
+                    throw InvalidReview($"Dòng {row.Row}: Tiết diện Khác có kích thước ngang cần ghi chú mô tả cách đo.", "note");
             await ValidateReviewedRoutesAsync(included.Select(x => x.Row), session.CommuneId, ct);
             foreach (var group in included.GroupBy(x => x.Row.Kind))
             {

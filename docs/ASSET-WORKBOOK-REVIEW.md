@@ -211,3 +211,7 @@ Backend xác nhận và ghi các dòng đã chọn trong một giao dịch. Khi 
 ## Thuộc tính trụ bổ sung
 
 Sheet Cột điện hỗ trợ 5 cột mới về sở hữu, chất liệu, chiều cao và tiết diện. Xem [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md) để biết mã JSON, đơn vị đo, quy tắc giữ dữ liệu và ví dụ. Preview/commit so sánh và lưu các trường này. File cũ thiếu cột vẫn dùng được.
+
+### Kiểu ô số và tiết diện Khác
+
+Hai cột Chiều cao trụ (m) và Kích thước ngang trụ (mm) phải dùng ô Number. Số dạng chữ (ví dụ "8.50") báo lỗi tại preview, không tạo conflict để người dùng chọn. Số 8.50 và 8.5 được xem như nhau. Với tiết diện Khác và có kích thước ngang, Ghi chú phải mô tả cách đo. Preview xét cả dữ liệu đang lưu khi ô trống/thiếu cột; commit kiểm tra lại. File mẫu tải trên web được đồng bộ tại public/templates/assets-workbook.xlsx, giữ cùng nội dung với mẫu BE.

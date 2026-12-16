@@ -11,7 +11,7 @@ public static class PolePhysicalInput
     public static readonly IReadOnlyList<string> Shapes = ["round", "square", "polygon", "other"];
 
     public static void Apply(Pole pole, JsonElement owned, JsonElement material, JsonElement height,
-        JsonElement size, JsonElement shape)
+        JsonElement size, JsonElement shape, string? effectiveNote)
     {
         var nextOwned = owned.ValueKind switch {
             JsonValueKind.Undefined => pole.IsOwned,
@@ -23,11 +23,21 @@ public static class PolePhysicalInput
         var nextHeight = Positive(height, pole.HeightM, "height_m");
         var nextSize = Positive(size, pole.CrossSectionSizeMm, "cross_section_size_mm");
         var nextShape = Choice(shape, pole.CrossSectionShape, "cross_section_shape", Shapes);
+        ValidateMeasurementNote(nextShape, nextSize, effectiveNote);
         pole.IsOwned = nextOwned;
         pole.Material = nextMaterial;
         pole.HeightM = nextHeight;
         pole.CrossSectionSizeMm = nextSize;
         pole.CrossSectionShape = nextShape;
+    }
+
+    public static bool MissingMeasurementNote(string? shape, bool hasSize, string? note)
+        => shape == "other" && hasSize && string.IsNullOrWhiteSpace(note);
+
+    public static void ValidateMeasurementNote(string? shape, double? size, string? note)
+    {
+        if (MissingMeasurementNote(shape, size.HasValue, note))
+            throw PoleNoteInput.Invalid("note must describe the measurement method when cross_section_shape is other and cross_section_size_mm is set.");
     }
 
     private static string? Choice(JsonElement value, string? current, string field, IReadOnlyList<string> choices)

@@ -1573,6 +1573,7 @@
         "tags": [
           "AssetImport"
         ],
+        "description": "Pole height_m and cross_section_size_mm require Excel Number cells, not text such as 8.50. Numeric 8.50 equals stored 8.5. Errors identify sheet, row and field. The effective pole state combines nonblank workbook values with stored values. cross_section_shape=other with a size requires note describing how it was measured, even when GPS exists.",
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -1702,6 +1703,7 @@
         "tags": [
           "AssetImport"
         ],
+        "description": "Rechecks the measurement note required by cross_section_shape=other with a size before saving. Earlier preview versions must be recreated (409 IMPORT_PREVIEW_STALE). An invalid required note returns 400 VALIDATION_FAILED with details.field=note.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25082,7 +25084,7 @@
               null
             ],
             "type": "string",
-            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: round, square, polygon, other. Size at base of body excluding foundation: diameter / side / across flats in mm.",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: round, square, polygon, other. Size at base of body excluding foundation: diameter / side / across flats in mm. When other and size is set, note must describe how it was measured. Validated on the final POST/PUT state, including preserved fields.",
             "nullable": true
           },
           "install_date": {
@@ -25130,6 +25132,7 @@
           },
           "note": {
             "type": "string",
+            "description": " When the resulting pole has cross_section_shape=other and a cross_section_size_mm, note must contain a measurement-method description after trimming. Null/blank is then rejected with 400 VALIDATION_FAILED (details.field=note).",
             "nullable": true
           },
           "feeder_source": {
@@ -31821,7 +31824,7 @@
         "properties": {
           "note": {
             "type": "string",
-            "description": "The engineer's note on this pole, at most 1000 characters; null or blank clears it. The key is REQUIRED: omitting it is a 400, so an empty body cannot silently clear it.",
+            "description": "The engineer's note on this pole, at most 1000 characters; null or blank clears it. The key is REQUIRED: omitting it is a 400, so an empty body cannot silently clear it. When the resulting pole has cross_section_shape=other and a cross_section_size_mm, note must contain a measurement-method description after trimming. Null/blank is then rejected with 400 VALIDATION_FAILED (details.field=note).",
             "nullable": true
           }
         },
@@ -33337,7 +33340,7 @@
               null
             ],
             "type": "string",
-            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: round, square, polygon, other. Size at base of body excluding foundation: diameter / side / across flats in mm.",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: round, square, polygon, other. Size at base of body excluding foundation: diameter / side / across flats in mm. When other and size is set, note must describe how it was measured. Validated on the final POST/PUT state, including preserved fields.",
             "nullable": true
           },
           "install_date": {
@@ -33380,7 +33383,7 @@
           },
           "note": {
             "type": "string",
-            "description": "The engineer's note. OPTIONAL and the one field this full replacement keeps when absent: leave the key out to keep the note, send null or blank to clear it, text (at most 1000 characters) to overwrite it.",
+            "description": "The engineer's note. OPTIONAL and the one field this full replacement keeps when absent: leave the key out to keep the note, send null or blank to clear it, text (at most 1000 characters) to overwrite it. When the resulting pole has cross_section_shape=other and a cross_section_size_mm, note must contain a measurement-method description after trimming. Null/blank is then rejected with 400 VALIDATION_FAILED (details.field=note).",
             "nullable": true
           },
           "feeder_source": {
