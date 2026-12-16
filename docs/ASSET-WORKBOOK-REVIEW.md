@@ -206,3 +206,8 @@ Backend xác nhận và ghi các dòng đã chọn trong một giao dịch. Khi 
 - Xem trước rồi thay đổi một tài sản liên quan trước khi commit. Kiểm tra FE xử lý `409` và cho xem trước lại.
 
 - Xuất một xã đủ dữ liệu, dùng cùng xã và nguồn để preview. Kiểm tra các dòng hợp lệ báo UNCHANGED, sau đó sửa một ô và xác nhận preview chỉ báo thay đổi đúng dòng đó.
+
+
+## Thuộc tính trụ bổ sung
+
+Sheet Cột điện hỗ trợ 5 cột mới về sở hữu, chất liệu, chiều cao và tiết diện. Xem [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md) để biết mã JSON, đơn vị đo, quy tắc giữ dữ liệu và ví dụ. Preview/commit so sánh và lưu các trường này. File cũ thiếu cột vẫn dùng được.

@@ -475,6 +475,7 @@ public sealed class AssetCrudService(
             ManagingUnit = AssetRegisterInput.Unit(request.ManagingUnit),
         };
 
+        PolePhysicalInput.Apply(pole, request.IsOwned, request.Material, request.HeightM, request.CrossSectionSizeMm, request.CrossSectionShape);
         dbContext.Set<Pole>().Add(pole);
         Touch(pole);
         await dbContext.SaveChangesAsync(ct);
@@ -766,6 +767,7 @@ public sealed class AssetCrudService(
         var installDate = AssetRegisterInput.Date(request.InstallDate, pole.InstallDate);
         var managingUnit = AssetRegisterInput.Unit(request.ManagingUnit, pole.ManagingUnit);
         // Every check above could refuse: only now does the tracked pole change.
+        PolePhysicalInput.Apply(pole, request.IsOwned, request.Material, request.HeightM, request.CrossSectionSizeMm, request.CrossSectionShape);
         pole.InstallDate = installDate;
         pole.ManagingUnit = managingUnit;
         pole.ExternalRef = request.ExternalRef;
@@ -1425,6 +1427,12 @@ public sealed class AssetCrudService(
             PoleId = pole.PoleId,
             InstallDate = pole.InstallDate,
             ManagingUnit = pole.ManagingUnit,
+            IsOwned = pole.IsOwned,
+            Material = pole.Material,
+            HeightM = pole.HeightM,
+            CrossSectionSizeMm = pole.CrossSectionSizeMm,
+            CrossSectionShape = pole.CrossSectionShape,
+
             ExternalRef = pole.ExternalRef,
             SegmentId = pole.SegmentId,
             FeederId = pole.FeederId,

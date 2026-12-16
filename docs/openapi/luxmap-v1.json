@@ -25041,6 +25041,50 @@
         ],
         "type": "object",
         "properties": {
+          "is_owned": {
+            "type": "boolean",
+            "description": "POST omission defaults to false; PUT omission preserves. Null is invalid."
+          },
+          "material": {
+            "enum": [
+              "reinforced_concrete",
+              "wood",
+              "steel",
+              "other",
+              null
+            ],
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: reinforced_concrete, wood, steel, other.",
+            "nullable": true
+          },
+          "height_m": {
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "type": "number",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "double",
+            "nullable": true
+          },
+          "cross_section_size_mm": {
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "type": "number",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "double",
+            "nullable": true
+          },
+          "cross_section_shape": {
+            "enum": [
+              "round",
+              "square",
+              "polygon",
+              "other",
+              null
+            ],
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: round, square, polygon, other. Size at base of body excluding foundation: diameter / side / across flats in mm.",
+            "nullable": true
+          },
           "install_date": {
             "type": "string",
             "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
@@ -28918,6 +28962,27 @@
         ],
         "type": "object",
         "properties": {
+          "is_owned": {
+            "type": "boolean"
+          },
+          "material": {
+            "type": "string",
+            "nullable": true
+          },
+          "height_m": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "cross_section_size_mm": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "cross_section_shape": {
+            "type": "string",
+            "nullable": true
+          },
           "install_date": {
             "type": "string",
             "description": "Date without a time component, YYYY-MM-DD. Example: 2023-01-04.",
@@ -29178,6 +29243,27 @@
         ],
         "type": "object",
         "properties": {
+          "is_owned": {
+            "type": "boolean"
+          },
+          "material": {
+            "type": "string",
+            "nullable": true
+          },
+          "height_m": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "cross_section_size_mm": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "cross_section_shape": {
+            "type": "string",
+            "nullable": true
+          },
           "last_maintained_at": {
             "type": "string",
             "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
@@ -33210,6 +33296,50 @@
         ],
         "type": "object",
         "properties": {
+          "is_owned": {
+            "type": "boolean",
+            "description": "POST omission defaults to false; PUT omission preserves. Null is invalid."
+          },
+          "material": {
+            "enum": [
+              "reinforced_concrete",
+              "wood",
+              "steel",
+              "other",
+              null
+            ],
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: reinforced_concrete, wood, steel, other.",
+            "nullable": true
+          },
+          "height_m": {
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "type": "number",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "double",
+            "nullable": true
+          },
+          "cross_section_size_mm": {
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "type": "number",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",
+            "format": "double",
+            "nullable": true
+          },
+          "cross_section_shape": {
+            "enum": [
+              "round",
+              "square",
+              "polygon",
+              "other",
+              null
+            ],
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: round, square, polygon, other. Size at base of body excluding foundation: diameter / side / across flats in mm.",
+            "nullable": true
+          },
           "install_date": {
             "type": "string",
             "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.",

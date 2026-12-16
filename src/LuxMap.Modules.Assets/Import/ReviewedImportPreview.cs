@@ -280,6 +280,13 @@ public sealed partial class AssetImportService
                     reader.Fail("length_m", "Tuyến có hình tuyến cần chiều dài.");
                 break;
             case ImportKind.Poles:
+                reader.Flag("is_owned", false);
+                foreach (var key in new[] { "height_m", "cross_section_size_mm" })
+                    if (reader.Optional(key) is not null) Positive(key, double.MaxValue);
+                if (reader.Optional("material") is { } material && !LuxMap.Modules.Assets.Crud.PolePhysicalInput.Materials.Contains(material))
+                    reader.Fail("material", "Chọn Bê tông cốt thép, Gỗ, Thép hoặc Khác.");
+                if (reader.Optional("cross_section_shape") is { } shape && !LuxMap.Modules.Assets.Crud.PolePhysicalInput.Shapes.Contains(shape))
+                    reader.Fail("cross_section_shape", "Chọn Tròn, Vuông, Đa giác hoặc Khác.");
                 reader.Flag("near_sensitive_poi", false);
                 if (row.Existing is null && reader.Optional("geom_wkt") is null && reader.Optional("note") is null)
                     reader.Fail("note", "Cột mới chưa có GPS cần ghi chú vị trí.");

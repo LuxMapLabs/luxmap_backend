@@ -14,6 +14,13 @@ namespace LuxMap.Modules.Map.Features;
 /// </remarks>
 public sealed record PoleMapDetail
 {
+    public bool IsOwned { get; init; }
+    public string? Material { get; init; }
+    public double? HeightM { get; init; }
+    public double? CrossSectionSizeMm { get; init; }
+    public string? CrossSectionShape { get; init; }
+
+
     /// <summary>Later of visible completed repair time and recorded pole maintenance time; UTC, or null.</summary>
     public DateTime? LastMaintainedAt { get; init; }
 

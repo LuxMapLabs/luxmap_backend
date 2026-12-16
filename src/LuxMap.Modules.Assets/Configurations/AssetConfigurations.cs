@@ -209,6 +209,15 @@ public sealed class PoleConfiguration : IEntityTypeConfiguration<Pole>
         // NULL = a pole known from the commune's books that nobody has stood next to yet (POLE-GEOM-NULL G-1).
         builder.Property(pole => pole.Geom).HasColumnType(GeometryColumns.Point);
         builder.Property(pole => pole.NearSensitivePoi).HasDefaultValue(false);
+        builder.Property(pole => pole.IsOwned).HasDefaultValue(false);
+        builder.Property(pole => pole.Material).HasMaxLength(32);
+        builder.Property(pole => pole.CrossSectionShape).HasMaxLength(16);
+        builder.ToTable(t => {
+            t.HasCheckConstraint("ck_pole_material", "material IS NULL OR material IN ('reinforced_concrete','wood','steel','other')");
+            t.HasCheckConstraint("ck_pole_cross_section_shape", "cross_section_shape IS NULL OR cross_section_shape IN ('round','square','polygon','other')");
+            t.HasCheckConstraint("ck_pole_height_m", "height_m IS NULL OR (height_m > 0 AND height_m < 'Infinity'::double precision)");
+            t.HasCheckConstraint("ck_pole_cross_section_size_mm", "cross_section_size_mm IS NULL OR (cross_section_size_mm > 0 AND cross_section_size_mm < 'Infinity'::double precision)");
+        });
         builder.Property(pole => pole.Note).HasColumnType("text");
         builder.Property(x => x.InstallDate).HasColumnType("date");
         builder.ToTable(t => t.HasCheckConstraint("ck_pole_managing_unit",
