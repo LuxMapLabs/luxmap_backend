@@ -38,4 +38,8 @@ No other SPEC gaps found. Web status display, stop confirmation, idempotent API 
 
 The transaction ordering was confirmed in source. It affects requests already in progress while the administrator flips the commune status. A request that checks status after deactivation has committed sees the inactive row. The concurrent sequence was not reproduced in integration tests during this review.
 
-**Summary** — Standards has no outstanding finding. Spec has one open Low finding about concurrent token issuance.
+**Summary at review time** — Standards had no outstanding finding. Spec had one Low finding about concurrent token issuance.
+
+### Follow-up · 16/12/2026
+
+The login and refresh transactions now lock the assigned commune with `FOR SHARE` while reading its status and hold that lock through token creation and commit. Four PostGIS integration cases cover login and refresh with each side going first. The cases observe PostgreSQL lock waits before releasing the competing transaction. The existing access-token lifetime and API are unchanged. All 179 selected backend regression tests passed. Replacing `FOR SHARE` with `FOR KEY SHARE` made all four concurrent cases fail. The shared lock was restored before the passing run.

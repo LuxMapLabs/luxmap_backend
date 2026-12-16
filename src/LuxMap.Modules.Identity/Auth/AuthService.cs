@@ -112,15 +112,14 @@ public sealed class AuthService(
     private async Task<AuthResult> OpenSignInChainAsync(
         AppUser user, RefreshTokenSessionKind kind, string? supersededWebRefreshToken, CancellationToken ct)
     {
-        if (await IsAssignedCommuneInactiveAsync(user, ct))
+        // One transaction: the superseded web session dies only if the new chain is actually opened.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        if (await LockAndCheckInactiveCommuneAsync(user, ct))
         {
             return AuthResult.Fail(AuthFailure.CommuneInactive);
         }
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
-
-        // One transaction: the superseded web session dies only if the new chain is actually opened.
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
 
         if (!string.IsNullOrWhiteSpace(supersededWebRefreshToken))
         {
@@ -133,11 +132,12 @@ public sealed class AuthService(
 
         var refresh = await IssueRefreshTokenAsync(user.UserId, chainId, chainAbsoluteExpiry, kind, now, ct);
         await dbContext.SaveChangesAsync(ct);
+        var tokens = await BuildTokensAsync(user, refresh.Entity, refresh.RawToken, ct);
         await transaction.CommitAsync(ct);
 
         logger.LogInformation(
             "Sign-in succeeded for {UserId}, opened {SessionKind} chain {ChainId}.", user.UserId, kind, chainId);
-        return AuthResult.Success(await BuildTokensAsync(user, refresh.Entity, refresh.RawToken, ct));
+        return AuthResult.Success(tokens);
     }
 
     private async Task<AppUser?> FindForSignInAsync(string identifier, CancellationToken ct)
@@ -269,21 +269,20 @@ public sealed class AuthService(
             return AuthResult.Fail(AuthFailure.AccountLocked);
         }
 
-        if (await IsAssignedCommuneInactiveAsync(existing.User, ct))
-        {
-            return AuthResult.Fail(AuthFailure.CommuneInactive);
-        }
-
         return await RotateAsync(existing, now, ct);
     }
 
-    private async Task<bool> IsAssignedCommuneInactiveAsync(AppUser user, CancellationToken ct)
+    // Read and lock the row even when it is active, so a status update cannot slip between the
+    // check and commit. FOR SHARE conflicts with the admin UPDATE while allowing other sign-ins.
+    private async Task<bool> LockAndCheckInactiveCommuneAsync(AppUser user, CancellationToken ct)
         => user.Role == UserRole.FieldEngineer
-            && await (
-                from assignment in dbContext.Set<AppUserCommune>()
-                join unit in dbContext.Set<AdministrativeUnit>() on assignment.CommuneId equals unit.CommuneId
-                where assignment.UserId == user.UserId && !unit.IsActive
-                select assignment).AnyAsync(ct);
+            && await dbContext.Database.SqlQuery<bool>($"""
+                SELECT NOT unit.is_active AS "Value"
+                FROM app_user_commune AS assignment
+                JOIN administrative_unit AS unit ON unit.commune_id = assignment.commune_id
+                WHERE assignment.user_id = {user.UserId}
+                FOR SHARE OF unit
+                """).SingleOrDefaultAsync(ct);
 
     public async Task LogoutAsync(string? refreshToken, AuthEndpointGroup group, CancellationToken ct = default)
     {
@@ -325,6 +324,10 @@ public sealed class AuthService(
     private async Task<AuthResult> RotateAsync(RefreshToken current, DateTime now, CancellationToken ct)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        if (await LockAndCheckInactiveCommuneAsync(current.User, ct))
+        {
+            return AuthResult.Fail(AuthFailure.CommuneInactive);
+        }
 
 #pragma warning disable RS0030 // RefreshToken is not ICommuneScoped — see the note above
         var claimed = await dbContext.Set<RefreshToken>()
@@ -360,9 +363,10 @@ public sealed class AuthService(
                 ct);
 #pragma warning restore RS0030
 
+        var tokens = await BuildTokensAsync(current.User, issued.Entity, issued.RawToken, ct);
         await transaction.CommitAsync(ct);
 
-        return AuthResult.Success(await BuildTokensAsync(current.User, issued.Entity, issued.RawToken, ct));
+        return AuthResult.Success(tokens);
     }
 
     private async Task HandleRevokedTokenAsync(RefreshToken token, DateTime now, CancellationToken ct)

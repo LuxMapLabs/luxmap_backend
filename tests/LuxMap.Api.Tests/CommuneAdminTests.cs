@@ -5,6 +5,7 @@ using LuxMap.Modules.Identity.Entities;
 using LuxMap.Persistence;
 using LuxMap.Shared.Contracts.Errors;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace LuxMap.Api.Tests;
@@ -105,6 +106,97 @@ public class CommuneAdminTests(AccountTestFactory factory) : IClassFixture<Accou
         Assert.True((await Json(enabled)).GetProperty("is_active").GetBoolean());
         Assert.Equal(HttpStatusCode.OK, (await app.PostLoginAsync(username, Password)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await app.PostRefreshAsync(tokens.RefreshToken)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Issuing_a_session_waits_for_deactivation_then_refuses_the_engineer(bool refresh)
+    {
+        using var admin = await AdminAsync();
+        using var client = factory.CreateClient();
+        var id = await CreateAsync(admin, null);
+        var username = await CreateAccountAsync(admin, "field_engineer", [id]);
+        var original = await (await client.PostLoginAsync(username, Password)).ReadTokensAsync();
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LuxMapDbContext>();
+        await using var writer = await db.Database.BeginTransactionAsync();
+        var unit = await db.Set<AdministrativeUnit>().SingleAsync(commune => commune.CommuneId == id);
+        unit.IsActive = false;
+        await db.SaveChangesAsync();
+        var writerPid = await db.Database.SqlQueryRaw<int>("SELECT pg_backend_pid() AS \"Value\"").SingleAsync();
+
+        var issuance = refresh ? client.PostRefreshAsync(original.RefreshToken) : client.PostLoginAsync(username, Password);
+        try
+        {
+            await WaitForBlockedRequestAsync(writerPid, issuance);
+        }
+        finally
+        {
+            await writer.CommitAsync();
+        }
+
+        using var refused = await issuance;
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Contains(ErrorCodes.CommuneInactive, await refused.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Deactivation_waits_for_the_engineer_session_to_finish_issuing(bool refresh)
+    {
+        using var admin = await AdminAsync();
+        using var client = factory.CreateClient();
+        var id = await CreateAsync(admin, null);
+        var username = await CreateAccountAsync(admin, "field_engineer", [id]);
+        var original = await (await client.PostLoginAsync(username, Password)).ReadTokensAsync();
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<LuxMapDbContext>();
+        await using var holder = await db.Database.BeginTransactionAsync();
+        // The refresh-token INSERT waits for KEY SHARE on its account FK. Pause issuance
+        // after it reads the commune, so we can see whether the admin UPDATE must wait.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM app_user WHERE username = {username} FOR UPDATE");
+        var holderPid = await db.Database.SqlQueryRaw<int>("SELECT pg_backend_pid() AS \"Value\"").SingleAsync();
+
+        var issuance = refresh ? client.PostRefreshAsync(original.RefreshToken) : client.PostLoginAsync(username, Password);
+        Task<HttpResponseMessage> deactivation;
+        try
+        {
+            var issuerPid = await WaitForBlockedRequestAsync(holderPid, issuance);
+            deactivation = admin.PutAsJsonAsync($"{Route}/{id}/status", new { is_active = false });
+            await WaitForBlockedRequestAsync(issuerPid, deactivation);
+        }
+        finally
+        {
+            await holder.RollbackAsync();
+        }
+
+        var issued = await (await issuance).ReadTokensAsync();
+        using var disabled = await deactivation;
+        Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
+        Assert.False((await Json(disabled)).GetProperty("is_active").GetBoolean());
+        using var issuedClient = Bearer(issued.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await issuedClient.GetAsync("/api/v1/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostRefreshAsync(issued.RefreshToken)).StatusCode);
+    }
+
+    private async Task<int> WaitForBlockedRequestAsync(int holderPid, Task request)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            var blockedPid = await factory.QueryAsync(db => db.Database.SqlQuery<int>($"""
+                SELECT pid AS "Value" FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock'
+                    AND {holderPid} = ANY(pg_blocking_pids(pid))
+                """).FirstOrDefaultAsync(deadline.Token));
+            if (blockedPid != 0) return blockedPid;
+            Assert.False(request.IsCompleted, "The request completed before PostgreSQL reported it waiting for the expected lock.");
+            await Task.Delay(10, deadline.Token);
+        }
     }
 
     [Fact]

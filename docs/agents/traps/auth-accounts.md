@@ -102,6 +102,14 @@ Test thay `IGoogleIdTokenVerifier` qua DI, không gọi Google. Google và mật
 chỉ thành công mới thu hồi cookie cũ. Web Google có body chỉ `id_token`, dùng `web_session` (không `remember_me`).
 Nền API ACCT-4 SELF-SIGNED; ba giới hạn (liên kết sub, nonce, bật/tắt từng tài khoản) nằm ở drift.
 
+## COMMUNE-INACTIVE — khóa địa bàn khi cấp phiên
+
+Đăng nhập bằng mật khẩu, Google và refresh kiểm trạng thái sau khi xác thực, trong transaction cấp phiên.
+Truy vấn đọc và giữ `FOR SHARE` trên hàng `administrative_unit` kể cả khi địa bàn đang hoạt động.
+Khóa này xung đột với `UPDATE` đổi trạng thái nhưng cho phép các yêu cầu cấp phiên cùng đọc.
+Luôn tạo token trước khi commit transaction và chỉ trả token sau khi commit thành công.
+`FOR KEY SHARE` không chặn cập nhật cột trạng thái. `CommuneAdminTests` kiểm cả hai thứ tự với khóa thật trên PostGIS.
+
 ## ACCT-AVATAR — nền tạm ACCT-5 (09/11/2026)
 
 `ManageOwnProfile` liệt kê cả bốn vai trò cho POST/GET/DELETE `/auth/me/avatar`; GET `/admin/users/{id}/avatar` chỉ
