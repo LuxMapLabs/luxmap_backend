@@ -50,6 +50,9 @@
     <p>Đã sửa race khi cấp phiên theo <a href=".ai/reviews/COMMUNE-INACTIVE-by-river.md">review River</a>.
     Đăng nhập và refresh giữ khóa hàng địa bàn đến lúc commit. Bốn ca đồng thời trên PostGIS kiểm cả hai thứ tự.
     179 test hồi quy backend đạt, gồm bốn ca đồng thời.
+    <p>CI lần đầu của Backend #378 phát hiện ba test migration dùng model mới để seed địa bàn trên schema cũ.
+    Chuyển ba fixture sang <code>OldSchemaCommune</code>. 41 test migration và quản trị địa bàn đạt trên PostGIS local.
+    Commit <code>test(migrations): seed communes using the historical schema</code>.</p>
     Commit <code>fix(auth): serialize session issuance with commune status changes</code>.</p>
     <p class="muted">Bản thử web và Android đã kiểm tại local. Còn triển khai migration khi phát hành.
     Lỗi kiểm tra timestamp FFmpeg tái hiện ở cây gốc.</p>

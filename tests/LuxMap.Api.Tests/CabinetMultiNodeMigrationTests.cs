@@ -34,23 +34,21 @@ public sealed class CabinetMultiNodeMigrationTests(AssetImportFixture fixture)
 
         using (db.EnterUnscopedSystemWriteBackdoor())
         {
-            var commune = new AdministrativeUnit { Name = "Cabinet multi-node migration" };
-            db.Add(commune);
-            await db.SaveChangesAsync();
+            var commune = await OldSchemaCommune.InsertAsync(db, "Cabinet multi-node migration");
             // The DB sits at an older migration: EF would write register columns added later (testing.md), so use SQL.
             var cabinetSql = $"SELECT {PrefixedIds.ElectricalCabinet.DefaultValueSql} AS \"Value\"";
             var cabinetId = await db.Database.SqlQueryRaw<string>(cabinetSql).SingleAsync();
             await db.Database.ExecuteSqlRawAsync(
                 "INSERT INTO electrical_cabinet (cabinet_id, cabinet_name, commune_id, data_source, geom) "
                 + "VALUES ({0}, 'Migration cabinet', {1}, 'simulated', ST_SetSRID(ST_MakePoint(108.8, 12.8), 4326))",
-                cabinetId, commune.CommuneId);
+                cabinetId, commune);
             var cabinet = new { CabinetId = cabinetId };
             var nextSql = $"SELECT {PrefixedIds.IotNode.DefaultValueSql} AS \"Value\"";
             var originalNodeId = await db.Database.SqlQueryRaw<string>(nextSql).SingleAsync();
             await db.Database.ExecuteSqlRawAsync(
                 "INSERT INTO iot_node (node_id, cabinet_id, commune_id, data_source, node_role) VALUES ({0}, {1}, {2}, 'simulated', 'segment_controller')",
-                originalNodeId, cabinet.CabinetId, commune.CommuneId);
-            var original = new IotNode { NodeId = originalNodeId, CabinetId = cabinet.CabinetId, CommuneId = commune.CommuneId };
+                originalNodeId, cabinet.CabinetId, commune);
+            var original = new IotNode { NodeId = originalNodeId, CabinetId = cabinet.CabinetId, CommuneId = commune };
 
             await migrator.MigrateAsync();
             Assert.False(db.Database.HasPendingModelChanges());
@@ -62,7 +60,7 @@ public sealed class CabinetMultiNodeMigrationTests(AssetImportFixture fixture)
             await AssertCabinetIndexAsync(db, unique: true);
             await migrator.MigrateAsync();
 
-            var second = new IotNode { CabinetId = cabinet.CabinetId, CommuneId = commune.CommuneId, DataSource = DataSource.Simulated };
+            var second = new IotNode { CabinetId = cabinet.CabinetId, CommuneId = commune, DataSource = DataSource.Simulated };
             db.Add(second);
             await db.SaveChangesAsync();
             var error = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(previous));

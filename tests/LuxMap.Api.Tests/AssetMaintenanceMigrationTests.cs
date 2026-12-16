@@ -279,18 +279,18 @@ public sealed class AssetMaintenanceMigrationTests(AssetImportFixture fixture)
             key => key.Properties.Any(p => p.Name == nameof(Pole.CommuneId)));
         await migrator.MigrateAsync(previous);
         using var write = db.EnterUnscopedSystemWriteBackdoor();
-        var home = new AdministrativeUnit { Name = "pole-maintenance-home" };
-        var foreign = new AdministrativeUnit { Name = "pole-maintenance-foreign" };
+        var home = await OldSchemaCommune.InsertAsync(db, "pole-maintenance-home");
+        var foreign = await OldSchemaCommune.InsertAsync(db, "pole-maintenance-foreign");
         var user = new AppUser { Username = "pole-maintenance-user", Email = "pole-maintenance@luxmap.local", FullName = "Pole maintenance",
             PasswordAlgorithm = "unused", Role = UserRole.Manager };
-        db.AddRange(home, foreign, user); await db.SaveChangesAsync();
-        var cabinet = await OldSchemaDevice.CabinetAsync(db, home.CommuneId, "pole maintenance schema", DataSource.Field);
-        var pole = new Pole { CommuneId = home.CommuneId, DataSource = DataSource.Field };
+        db.Add(user); await db.SaveChangesAsync();
+        var cabinet = await OldSchemaDevice.CabinetAsync(db, home, "pole maintenance schema", DataSource.Field);
+        var pole = new Pole { CommuneId = home, DataSource = DataSource.Field };
         db.Add(pole); await db.SaveChangesAsync();
         // The current AssetMaintenance model has pole_id; insert old history using only old columns.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO asset_maintenance (asset_kind,cabinet_id,commune_id,performed_at,performed_by,note,data_source)
-            VALUES ('cabinet',{cabinet.CabinetId},{home.CommuneId},now(),{user.UserId},'old visit','field')
+            VALUES ('cabinet',{cabinet.CabinetId},{home},now(),{user.UserId},'old visit','field')
             """);
         await migrator.MigrateAsync();
         Assert.False(db.Database.HasPendingModelChanges());
@@ -315,14 +315,14 @@ public sealed class AssetMaintenanceMigrationTests(AssetImportFixture fixture)
         Task<int> Insert(string kind, string? poleId, string? cabinetId = null, string? nodeId = null, string? commune = null)
             => db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO asset_maintenance (asset_kind,pole_id,cabinet_id,node_id,commune_id,performed_at,performed_by,note,data_source)
-                VALUES ({kind},{poleId},{cabinetId},{nodeId},{commune ?? home.CommuneId},now(),{user.UserId},'pole visit',{(kind == "iot_node" ? "simulated" : "field")})
+                VALUES ({kind},{poleId},{cabinetId},{nodeId},{commune ?? home},now(),{user.UserId},'pole visit',{(kind == "iot_node" ? "simulated" : "field")})
                 """);
         await RefusedSql(() => Insert("pole", null), "23514", "ck_asset_maintenance_target");
         await RefusedSql(() => Insert("pole", pole.PoleId, cabinet.CabinetId), "23514", "ck_asset_maintenance_target");
         await RefusedSql(() => Insert("pole", pole.PoleId, nodeId: "invalid-node"), "23514", "ck_asset_maintenance_target");
         await RefusedSql(() => Insert("cabinet", pole.PoleId, cabinet.CabinetId), "23514", "ck_asset_maintenance_target");
         await RefusedSql(() => Insert("iot_node", pole.PoleId, nodeId: "invalid-node"), "23514", "ck_asset_maintenance_target");
-        await RefusedSql(() => Insert("pole", pole.PoleId, commune: foreign.CommuneId), "23503", "fk_asset_maintenance_pole_pole_id_commune_id");
+        await RefusedSql(() => Insert("pole", pole.PoleId, commune: foreign), "23503", "fk_asset_maintenance_pole_pole_id_commune_id");
         await RefusedSql(() => Insert("pole", "POLE-missing"), "23503", "fk_asset_maintenance_pole_pole_id_commune_id");
         await Insert("pole", pole.PoleId);
         await RefusedSql(() => db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM pole WHERE pole_id = {pole.PoleId}"), "23503", "fk_asset_maintenance_pole_pole_id_commune_id");
