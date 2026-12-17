@@ -215,3 +215,15 @@ Sheet Cột điện hỗ trợ 5 cột mới về sở hữu, chất liệu, chi
 ### Kiểu ô số và tiết diện Khác
 
 Hai cột Chiều cao trụ (m) và Kích thước ngang trụ (mm) phải dùng ô Number. Số dạng chữ (ví dụ "8.50") báo lỗi tại preview, không tạo conflict để người dùng chọn. Số 8.50 và 8.5 được xem như nhau. Với tiết diện Khác và có kích thước ngang, Ghi chú phải mô tả cách đo. Preview xét cả dữ liệu đang lưu khi ô trống/thiếu cột; commit kiểm tra lại. File mẫu tải trên web được đồng bộ tại public/templates/assets-workbook.xlsx, giữ cùng nội dung với mẫu BE.
+
+
+### Nhà sản xuất bóng đèn
+
+Sheet **Bóng đèn** bổ sung cột **Nhà sản xuất** (JSON/khóa chuẩn `manufacturer`), độc lập với **Model đèn**. Không bắt buộc, tối đa 128 ký tự sau trim. Ví dụ: Rạng Đông, Philips.
+
+- Preview nhận cả tiêu đề tiếng Việt `Nhà sản xuất` và khóa `manufacturer`, báo lỗi đúng dòng nếu vượt 128 ký tự; so sánh với DB và đưa thay đổi vào conflict của bóng đèn.
+- Commit lưu manufacturer khi tạo mới, cập nhật hoặc gán mã cho bóng đang có. Trường tuân theo quyết định giữ/cập nhật/thay bóng trong phiên.
+- File cũ thiếu cột hoặc ô trống/toàn khoảng trắng giữ nhà sản xuất hiện có; bóng mới chưa nhập nhận null. Để chủ động xóa dùng API sửa bóng đèn với `manufacturer: null`.
+- GET `/api/v1/assets/export/workbook` xuất nhà sản xuất vào cột mới. File xuất nhập lại qua preview không tạo conflict nếu dữ liệu không đổi.
+- Mẫu BE và `public/templates/assets-workbook.xlsx` trên web đồng bộ cùng file, giữ nguyên các sheet/ghi chú/dropdown cũ và không thêm Text Box trắng.
+- Áp dụng trong luồng POST `/api/v1/assets/import/workbook/preview` → POST `/api/v1/assets/import/workbook/commit`. Không thêm API hoặc migration; entity Fixture và API CRUD đã có manufacturer.

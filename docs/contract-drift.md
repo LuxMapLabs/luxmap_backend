@@ -4064,3 +4064,8 @@ Xem [Nhập tài sản chiếu sáng bằng Excel](ASSET-WORKBOOK-REVIEW.md).
 - **PP-4:** Migration AddPolePhysicalProperties thêm 5 cột và CHECK số dương hữu hạn/tập mã. Đơn vị triển khai apply migration trước bản app. Mẫu BE và file tĩnh trên web đồng bộ, giữ dropdown/ghi chú, không có Text Box trắng che bảng.
 
 Chi tiết và JSON: [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md). Trạng thái chờ review này áp dụng để web và mobile đối chiếu, không ghi nhận đã thông báo ngoài repo.
+
+
+### ASSET-IMPORT-REVIEW bổ sung Nhà sản xuất (17/12/2026)
+
+Sheet Bóng đèn bổ sung cột tùy chọn **Nhà sản xuất** → `manufacturer` (trim, tối đa 128 ký tự). Preview/commit và export hỗ trợ trường đã có trên Fixture/API CRUD; không thêm cột DB hay endpoint. File cũ/ô trống giữ dữ liệu đang có, bóng mới mặc định null. Trường tham gia so sánh/conflict của bóng đèn; xuất rồi preview lại giữ nguyên. Mẫu tải web đồng bộ với mẫu BE, không thay mã giao diện. Trạng thái: đã được chủ tính năng yêu cầu triển khai, **chờ review liên module**, chưa merge. Chi tiết: [ASSET-WORKBOOK-REVIEW.md](ASSET-WORKBOOK-REVIEW.md#nhà-sản-xuất-bóng-đèn).

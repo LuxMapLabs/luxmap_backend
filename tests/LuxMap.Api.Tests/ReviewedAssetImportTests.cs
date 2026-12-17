@@ -265,6 +265,68 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
         Assert.Empty(await Snapshot());
     }
 
+    private static AssetWorkbookFile.Sheet ManufacturerLamp(string? manufacturer, string label = "Nhà sản xuất", string code = "DEN-NSX")
+    {
+        var lamp = Lamp(code, "2025-05-01", "Road X");
+        lamp = lamp with { Columns = [.. lamp.Columns, label] };
+        lamp.Rows[0].Cells[label] = manufacturer;
+        return lamp;
+    }
+
+    private Task<string?> SavedManufacturer() => Fixture.QueryAsync(db => db.Set<Fixture>().IgnoreQueryFilters()
+        .Where(x => x.CommuneId == Commune && x.RemovedDate == null).Select(x => x.Manufacturer).SingleAsync());
+
+    [Fact]
+    public async Task Manufacturer_is_trimmed_compared_and_saved_only_for_the_selected_decision()
+    {
+        using var client = Client();
+        var preview = await Preview(client, [.. Full()[..4], ManufacturerLamp("  Rạng Đông  ")]);
+        using var inserted = await CommitNew(client, preview);
+        await Read(inserted);
+        Assert.Equal("Rạng Đông", await SavedManufacturer());
+        var same = await Preview(client, [ManufacturerLamp("Rạng Đông")]);
+        Assert.Equal("ready", same.GetProperty("status").GetString());
+        var edited = await Preview(client, [ManufacturerLamp("Philips")]);
+        var conflict = Assert.Single(edited.GetProperty("conflicts").EnumerateArray());
+        Assert.Contains(conflict.GetProperty("changed_fields").EnumerateArray(), field => field.GetProperty("field").GetString() == "manufacturer");
+        using var kept = await Commit(client, edited.GetProperty("import_session_id").GetGuid(), conflict.GetProperty("conflict_id").GetString(), "KEEP_EXISTING");
+        await Read(kept);
+        Assert.Equal("Rạng Đông", await SavedManufacturer());
+        edited = await Preview(client, [ManufacturerLamp("Philips")]);
+        conflict = Assert.Single(edited.GetProperty("conflicts").EnumerateArray());
+        using var updated = await Commit(client, edited.GetProperty("import_session_id").GetGuid(), conflict.GetProperty("conflict_id").GetString(), "USE_IMPORTED");
+        await Read(updated);
+        Assert.Equal("Philips", await SavedManufacturer());
+        foreach (var sheet in new[] { ManufacturerLamp(null), ManufacturerLamp("   "), Lamp("DEN-NSX", "2025-05-01", "Road X") })
+        {
+            var unchanged = await Preview(client, [sheet]);
+            Assert.Equal("ready", unchanged.GetProperty("status").GetString());
+            using var committed = await Commit(client, unchanged.GetProperty("import_session_id").GetGuid());
+            await Read(committed);
+            Assert.Equal("Philips", await SavedManufacturer());
+        }
+        var replacement = await Preview(client, [ManufacturerLamp("Osram", code: "DEN-NEW")]);
+        var replace = Assert.Single(replacement.GetProperty("conflicts").EnumerateArray());
+        using var replaced = await Commit(client, replacement.GetProperty("import_session_id").GetGuid(), replace.GetProperty("conflict_id").GetString(), "REPLACE_LAMP");
+        await Read(replaced);
+        Assert.Equal("Osram", await SavedManufacturer());
+        Assert.Equal("Philips", await Fixture.QueryAsync(db => db.Set<Fixture>().IgnoreQueryFilters()
+            .Where(x => x.CommuneId == Commune && x.RemovedDate != null).Select(x => x.Manufacturer).SingleAsync()));
+    }
+
+    [Theory]
+    [InlineData("Nhà sản xuất")]
+    [InlineData("manufacturer")]
+    public async Task Manufacturer_header_aliases_accept_128_characters_and_reject_129_at_preview(string label)
+    {
+        using var client = Client();
+        var valid = await Preview(client, [.. Full()[..4], ManufacturerLamp(new string('A', 128), label)]);
+        Assert.Empty(valid.GetProperty("errors").EnumerateArray());
+        var invalid = await Preview(client, [.. Full()[..4], ManufacturerLamp(new string('A', 129), label)]);
+        Assert.Equal("invalid", invalid.GetProperty("status").GetString());
+        Assert.Contains(invalid.GetProperty("errors").EnumerateArray(), e => e.GetProperty("field").GetString() == "manufacturer" && e.GetProperty("row").GetInt32() == 2);
+    }
+
     private async Task<JsonElement> Preview(HttpClient client, AssetWorkbookFile.Sheet[] sheets)
     {
         using var form = new MultipartFormDataContent();

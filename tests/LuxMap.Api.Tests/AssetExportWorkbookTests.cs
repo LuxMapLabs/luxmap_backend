@@ -48,7 +48,7 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
 
     private Task<int> SeedLampCodes()
         => Fixture.QueryAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE fixture SET lamp_code = CASE WHEN removed_date IS NULL THEN '0008' ELSE '0007' END, lamp_model = 'LED A' WHERE commune_id = {Commune}"));
+            $"UPDATE fixture SET lamp_code = CASE WHEN removed_date IS NULL THEN '0008' ELSE '0007' END, lamp_model = 'LED A', manufacturer = 'Rạng Đông' WHERE commune_id = {Commune}"));
 
     [Fact]
     public async Task Exported_workbook_previews_unchanged_and_marks_only_the_edited_row()
@@ -110,7 +110,7 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
             var templatePart = SheetPart(template, layout.Name);
             var sheet = exportedPart.Worksheet!;
             var original = templatePart.Worksheet!;
-            Assert.NotNull(templatePart.DrawingsPart);
+            Assert.Null(templatePart.DrawingsPart);
             Assert.Null(exportedPart.DrawingsPart);
             Assert.Null(sheet.GetFirstChild<Drawing>());
             Assert.NotNull(templatePart.WorksheetCommentsPart);
@@ -134,6 +134,8 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
         var lamp = Rows(book, Sheet(book, "Bóng đèn")).Single(r => !r.ContainsKey("Ngày tháo"));
         Assert.Equal("0008", lamp["Mã đèn thực tế"].InnerText);
         Assert.Equal("LED A", lamp["Model đèn"].InnerText);
+        Assert.Equal("Rạng Đông", lamp["Nhà sản xuất"].InnerText);
+        Assert.Equal(CellValues.InlineString, lamp["Nhà sản xuất"].DataType!.Value);
         Assert.Equal("grid", lamp["Nguồn điện"].InnerText);
         Assert.Equal(CellValues.Number, lamp["Công suất (W)"].DataType!.Value);
         Assert.Equal(CellValues.Number, lamp["Ngày lắp"].DataType!.Value);
