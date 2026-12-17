@@ -791,6 +791,11 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("cross_section_shape");
 
+                    b.Property<string>("CrossSectionShapeOther")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("cross_section_shape_other");
+
                     b.Property<double?>("CrossSectionSizeMm")
                         .HasColumnType("double precision")
                         .HasColumnName("cross_section_size_mm");
@@ -838,6 +843,11 @@ namespace LuxMap.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("material");
+
+                    b.Property<string>("MaterialOther")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("material_other");
 
                     b.Property<bool>("NearSensitivePoi")
                         .ValueGeneratedOnAdd()
@@ -892,6 +902,8 @@ namespace LuxMap.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_pole_cross_section_shape", "cross_section_shape IS NULL OR cross_section_shape IN ('round','square','polygon','other')");
 
+                            t.HasCheckConstraint("ck_pole_cross_section_shape_other", "cross_section_shape_other IS NULL OR (cross_section_shape IS NOT DISTINCT FROM 'other' AND char_length(btrim(cross_section_shape_other)) BETWEEN 1 AND 128)");
+
                             t.HasCheckConstraint("ck_pole_cross_section_size_mm", "cross_section_size_mm IS NULL OR (cross_section_size_mm > 0 AND cross_section_size_mm < 'Infinity'::double precision)");
 
                             t.HasCheckConstraint("ck_pole_data_source", "\"data_source\" IN ('field', 'public_imagery', 'calibration_rig', 'simulated')");
@@ -905,6 +917,8 @@ namespace LuxMap.Persistence.Migrations
                             t.HasCheckConstraint("ck_pole_managing_unit", "managing_unit IS NULL OR char_length(btrim(managing_unit)) BETWEEN 1 AND 256");
 
                             t.HasCheckConstraint("ck_pole_material", "material IS NULL OR material IN ('reinforced_concrete','wood','steel','other')");
+
+                            t.HasCheckConstraint("ck_pole_material_other", "material_other IS NULL OR (material IS NOT DISTINCT FROM 'other' AND char_length(btrim(material_other)) BETWEEN 1 AND 128)");
 
                             t.HasCheckConstraint("ck_pole_note_length", "char_length(note) <= 1000");
                         });

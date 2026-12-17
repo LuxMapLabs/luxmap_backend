@@ -219,6 +219,14 @@ public sealed partial class AssetImportService
         if (reader.Optional("is_owned") is not null) pole.IsOwned = reader.Flag("is_owned", pole.IsOwned);
         if (reader.Optional("material") is { } material) pole.Material = material;
         if (reader.Optional("cross_section_shape") is { } shape) pole.CrossSectionShape = shape;
+        foreach (var (field, choice) in new[] { ("material_other", pole.Material), ("cross_section_shape_other", pole.CrossSectionShape) })
+        {
+            var text = reader.Optional(field)?.Trim();
+            if (text?.Length > 128 || (choice != "other" && !string.IsNullOrWhiteSpace(text)))
+                throw InvalidReview($"{field} chỉ dùng cho Khác và tối đa 128 ký tự.", field);
+            if (field == "material_other") pole.MaterialOther = choice == "other" ? text ?? pole.MaterialOther : null;
+            else pole.CrossSectionShapeOther = choice == "other" ? text ?? pole.CrossSectionShapeOther : null;
+        }
         if (reader.Optional("height_m") is { } height) pole.HeightM = double.Parse(height, CultureInfo.InvariantCulture);
         if (reader.Optional("cross_section_size_mm") is { } size) pole.CrossSectionSizeMm = double.Parse(size, CultureInfo.InvariantCulture);
     }

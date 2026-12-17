@@ -21,7 +21,7 @@ public sealed partial class AssetImportService
     private sealed record ReviewPlan(IReadOnlyList<Candidate> Candidates, IReadOnlyList<ReviewedImportItem> Items,
         IReadOnlyList<ReviewedImportConflict> Conflicts, IReadOnlyList<ReviewedImportIssue> Errors, string InventoryHash, int Version = 0);
 
-    private const int ReviewPlanVersion = 3;
+    private const int ReviewPlanVersion = 4;
 
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(1);
     private static string TypeOf(ImportKind kind) => kind.ToString().ToLowerInvariant()[..^1];
@@ -290,6 +290,17 @@ public sealed partial class AssetImportService
             case ImportKind.Poles:
                 if (MissingPoleMeasurementNote(row))
                     reader.Fail("note", "Tiết diện Khác có kích thước ngang cần ghi chú mô tả cách đo.");
+                foreach (var (field, choiceKey) in new[] { ("material_other", "material"), ("cross_section_shape_other", "cross_section_shape") })
+                {
+                    var choice = reader.Optional(choiceKey) ?? row.Existing?.Fields.GetValueOrDefault(choiceKey);
+                    var text = reader.Optional(field)?.Trim();
+                    if (text?.Length > 128) reader.Fail(field, "Tối đa 128 ký tự.");
+                    if (choice != "other")
+                    {
+                        if (!string.IsNullOrWhiteSpace(text)) reader.Fail(field, "Chỉ nhập nội dung này khi chọn Khác.");
+                        else if (row.Existing?.Fields.GetValueOrDefault(field) is not null) row.Cells[field] = null;
+                    }
+                }
                 reader.Flag("is_owned", false);
                 foreach (var key in new[] { "height_m", "cross_section_size_mm" })
                     if (reader.Optional(key) is not null) Positive(key, double.MaxValue);

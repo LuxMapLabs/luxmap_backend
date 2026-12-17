@@ -183,6 +183,174 @@ public sealed class PolePhysicalPropertiesTests(AssetImportFixture fixture) : As
         Assert.Contains(invalid.GetProperty("errors").EnumerateArray(), e => e.GetProperty("field").GetString() == "note");
     }
 
+    [Fact]
+    public async Task Other_labels_are_trimmed_returned_preserved_cleared_and_removed_on_standard_choices()
+    {
+        using var client = Client();
+        var body = PhysicalBody("Đo giữa hai mặt đối diện");
+        body["material"] = "other"; body["material_other"] = "  Composite  "; body["cross_section_shape_other"] = "  Lục giác  ";
+        using var created = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var url = created.Headers.Location!.ToString();
+        var detail = await client.GetFromJsonAsync<JsonElement>(url);
+        Assert.Equal("Composite", detail.GetProperty("pole").GetProperty("material_other").GetString());
+        Assert.Equal("Lục giác", detail.GetProperty("pole").GetProperty("cross_section_shape_other").GetString());
+        var id = detail.GetProperty("pole").GetProperty("pole_id").GetString();
+        var map = await client.GetFromJsonAsync<JsonElement>("/api/v1/map/poles/" + id);
+        Assert.Equal("Lục giác", map.GetProperty("cross_section_shape_other").GetString());
+        var list = await client.GetFromJsonAsync<JsonElement>("/api/v1/assets/poles?commune_id=" + Commune);
+        Assert.Equal("Composite", Assert.Single(list.GetProperty("items").EnumerateArray()).GetProperty("material_other").GetString());
+        body.Remove("material_other"); body.Remove("cross_section_shape_other");
+        using var kept = await client.PutAsJsonAsync(url, body);
+        Assert.Equal(HttpStatusCode.NoContent, kept.StatusCode);
+        detail = await client.GetFromJsonAsync<JsonElement>(url);
+        Assert.Equal("Lục giác", detail.GetProperty("pole").GetProperty("cross_section_shape_other").GetString());
+        body["material_other"] = null; body["cross_section_shape_other"] = "   ";
+        using var cleared = await client.PutAsJsonAsync(url, body);
+        Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
+        detail = await client.GetFromJsonAsync<JsonElement>(url);
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("pole").GetProperty("material_other").ValueKind);
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("pole").GetProperty("cross_section_shape_other").ValueKind);
+        body["material_other"] = "Composite"; body["cross_section_shape_other"] = "Lục giác";
+        using var restored = await client.PutAsJsonAsync(url, body);
+        Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
+        body.Remove("material_other"); body.Remove("cross_section_shape_other");
+        body["material"] = "steel"; body["cross_section_shape"] = "polygon";
+        using var standard = await client.PutAsJsonAsync(url, body);
+        Assert.Equal(HttpStatusCode.NoContent, standard.StatusCode);
+        detail = await client.GetFromJsonAsync<JsonElement>(url);
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("pole").GetProperty("material_other").ValueKind);
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("pole").GetProperty("cross_section_shape_other").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("material_other", "material", "steel")]
+    [InlineData("cross_section_shape_other", "cross_section_shape", "round")]
+    public async Task Other_labels_only_accept_text_up_to_128_for_other_choices(string field, string choice, string standard)
+    {
+        using var client = Client();
+        var body = PhysicalBody("Đo cạnh chân trụ"); body["material"] = "other";
+        body[field] = new string('A', 129);
+        using var tooLong = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        var error = await tooLong.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(field, error.GetProperty("error").GetProperty("details").GetProperty("field").GetString());
+        body[field] = 42;
+        using var wrongType = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
+        Assert.Equal(HttpStatusCode.BadRequest, wrongType.StatusCode);
+        body[field] = "Tên riêng"; body[choice] = standard;
+        using var wrongChoice = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
+        Assert.Equal(HttpStatusCode.BadRequest, wrongChoice.StatusCode);
+        body[field] = new string('A', 128); body[choice] = "other";
+        using var allowed = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
+        Assert.Equal(HttpStatusCode.Created, allowed.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_custom_shape_name_does_not_replace_the_required_measurement_note()
+    {
+        using var client = Client(); var body = PhysicalBody(null);
+        body["cross_section_shape_other"] = "Lục giác";
+        using var denied = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
+        Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
+        var error = await denied.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("note", error.GetProperty("error").GetProperty("details").GetProperty("field").GetString());
+        body["cross_section_size_mm"] = null;
+        using var allowed = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
+        Assert.Equal(HttpStatusCode.Created, allowed.StatusCode);
+    }
+
+    private static Dictionary<string, string> PoleCells(byte[] bytes)
+    {
+        using var stream = new MemoryStream(bytes);
+        using var book = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(stream, false);
+        var sheet = book.WorkbookPart!.Workbook!.Sheets!.Elements<DocumentFormat.OpenXml.Spreadsheet.Sheet>().Single(s => s.Name == "Cột điện");
+        var part = (DocumentFormat.OpenXml.Packaging.WorksheetPart)book.WorkbookPart!.GetPartById(sheet.Id!);
+        string Column(DocumentFormat.OpenXml.Spreadsheet.Cell cell) => new(cell.CellReference!.Value!.TakeWhile(char.IsLetter).ToArray());
+        string Text(DocumentFormat.OpenXml.Spreadsheet.Cell cell) => cell.DataType?.Value == DocumentFormat.OpenXml.Spreadsheet.CellValues.SharedString
+            ? book.WorkbookPart.SharedStringTablePart!.SharedStringTable!.Elements<DocumentFormat.OpenXml.Spreadsheet.SharedStringItem>().ElementAt(int.Parse(cell.InnerText)).InnerText : cell.InnerText;
+        var rows = part.Worksheet!.Descendants<DocumentFormat.OpenXml.Spreadsheet.Row>().ToArray();
+        var headers = rows.Single(r => r.RowIndex?.Value == 1).Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>().ToDictionary(Column, Text);
+        return rows.Single(r => r.RowIndex?.Value == 2).Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>()
+            .Where(c => c.InnerText.Length > 0).ToDictionary(c => headers[Column(c)], Text);
+    }
+
+    [Fact]
+    public async Task Excel_other_labels_update_export_roundtrip_and_clear_with_the_parent_choice()
+    {
+        using var client = Client(); var body = PhysicalBody("Đo giữa hai mặt đối diện");
+        body["data_source"] = "public_imagery"; body["material"] = "other";
+        body["material_other"] = "Composite"; body["cross_section_shape_other"] = "Lục giác";
+        using var created = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode); var url = created.Headers.Location!.ToString();
+        var oldFile = new AssetWorkbookFile.Sheet("Cột điện", ["Mã cột"], [(2, Row(("Mã cột", "PHYSICAL-NOTE")))]);
+        var unchanged = await PreviewWorkbook(AssetWorkbookFile.Create(oldFile));
+        Assert.Equal("ready", unchanged.GetProperty("status").GetString());
+        var edited = new AssetWorkbookFile.Sheet("Cột điện", ["Mã cột", "Chất liệu khác", "Hình dạng tiết diện khác"],
+            [(2, Row(("Mã cột", "PHYSICAL-NOTE"), ("Chất liệu khác", "  Gang đúc  "), ("Hình dạng tiết diện khác", "Bát giác")))]);
+        var preview = await PreviewWorkbook(AssetWorkbookFile.Create(edited));
+        var conflict = Assert.Single(preview.GetProperty("conflicts").EnumerateArray());
+        Assert.Contains(conflict.GetProperty("changed_fields").EnumerateArray(), f => f.GetProperty("field").GetString() == "material_other");
+        using var committed = await client.PostAsJsonAsync("/api/v1/assets/import/workbook/commit", new {
+            import_session_id = preview.GetProperty("import_session_id").GetGuid(),
+            decisions = new[] { new { conflict_id = conflict.GetProperty("conflict_id").GetString(), action = "USE_IMPORTED" } },
+        });
+        Assert.Equal(HttpStatusCode.OK, committed.StatusCode);
+        var bytes = await client.GetByteArrayAsync("/api/v1/assets/export/workbook?commune_id=" + Commune);
+        var cells = PoleCells(bytes);
+        Assert.Equal("Gang đúc", cells["Chất liệu khác"]); Assert.Equal("Bát giác", cells["Hình dạng tiết diện khác"]);
+        var roundtrip = await PreviewWorkbook(bytes);
+        Assert.Equal("ready", roundtrip.GetProperty("status").GetString());
+        var standard = new AssetWorkbookFile.Sheet("Cột điện", ["Mã cột", "Chất liệu trụ", "Hình dạng tiết diện trụ"],
+            [(2, Row(("Mã cột", "PHYSICAL-NOTE"), ("Chất liệu trụ", "Thép"), ("Hình dạng tiết diện trụ", "Đa giác")))]);
+        preview = await PreviewWorkbook(AssetWorkbookFile.Create(standard));
+        conflict = Assert.Single(preview.GetProperty("conflicts").EnumerateArray());
+        Assert.Contains(conflict.GetProperty("changed_fields").EnumerateArray(), f => f.GetProperty("field").GetString() == "material_other" && f.GetProperty("incoming").ValueKind == JsonValueKind.Null);
+        using var switched = await client.PostAsJsonAsync("/api/v1/assets/import/workbook/commit", new {
+            import_session_id = preview.GetProperty("import_session_id").GetGuid(),
+            decisions = new[] { new { conflict_id = conflict.GetProperty("conflict_id").GetString(), action = "USE_IMPORTED" } },
+        });
+        Assert.Equal(HttpStatusCode.OK, switched.StatusCode);
+        var detail = await client.GetFromJsonAsync<JsonElement>(url);
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("pole").GetProperty("material_other").ValueKind);
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("pole").GetProperty("cross_section_shape_other").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("Chất liệu trụ", "Chất liệu khác", "material_other", "Thép")]
+    [InlineData("Hình dạng tiết diện trụ", "Hình dạng tiết diện khác", "cross_section_shape_other", "Tròn")]
+    public async Task Preview_validates_custom_label_length_and_effective_choice(string choice, string label, string field, string standard)
+    {
+        AssetWorkbookFile.Sheet Sheet(string selected, string text) => new("Cột điện", ["Mã cột", "Vị trí cột", choice, label],
+            [(2, Row(("Mã cột", "NEW-OTHER-LABEL"), ("Vị trí cột", "POINT(106.49 10.97)"), (choice, selected), (label, text)))]);
+        var good = await PreviewWorkbook(AssetWorkbookFile.Create(Sheet("Khác", new string('A', 128))));
+        Assert.Empty(good.GetProperty("errors").EnumerateArray());
+        foreach (var sheet in new[] { Sheet("Khác", new string('A', 129)), Sheet(standard, "Nội dung khác") })
+        {
+            var invalid = await PreviewWorkbook(AssetWorkbookFile.Create(sheet));
+            Assert.Equal("invalid", invalid.GetProperty("status").GetString());
+            Assert.Contains(invalid.GetProperty("errors").EnumerateArray(), e => e.GetProperty("field").GetString() == field);
+        }
+    }
+
+    [Fact]
+    public async Task Database_rejects_custom_labels_when_the_parent_choice_is_null_or_standard()
+    {
+        using var client = Client(); var body = PhysicalBody("Đo giữa hai mặt đối diện");
+        body["material"] = "other"; body["material_other"] = "Composite"; body["cross_section_shape_other"] = "Lục giác";
+        using var created = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        await Fixture.QueryAsync(async db => {
+            var material = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE pole SET material = NULL WHERE commune_id = {Commune} AND external_ref = 'PHYSICAL-NOTE'"));
+            Assert.Equal("23514", material.SqlState); Assert.Equal("ck_pole_material_other", material.ConstraintName);
+            var shape = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE pole SET cross_section_shape = 'round' WHERE commune_id = {Commune} AND external_ref = 'PHYSICAL-NOTE'"));
+            Assert.Equal("23514", shape.SqlState); Assert.Equal("ck_pole_cross_section_shape_other", shape.ConstraintName);
+            return true;
+        });
+    }
+
     [Theory]
     [InlineData("Chiều cao trụ (m)", -1)]
     [InlineData("Kích thước ngang trụ (mm)", 0)]

@@ -82,9 +82,10 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
                     ("feeder_source", x.FeederSource is { } fs ? WireEnum.Name(fs) : null), ("geom_wkt", x.Geom?.AsText()),
                     ("near_sensitive_poi", x.NearSensitivePoi ? "true" : "false"), ("note", x.Note), ("install_date", x.InstallDate),
                     ("managing_unit", x.ManagingUnit), ("is_owned", x.IsOwned ? "Có" : "Không"),
-                    ("material", PolePhysicalWorkbook.Display("material", x.Material)), ("height_m", x.HeightM),
+                    ("material", PolePhysicalWorkbook.Display("material", x.Material)), ("material_other", x.MaterialOther), ("height_m", x.HeightM),
                     ("cross_section_size_mm", x.CrossSectionSizeMm),
-                    ("cross_section_shape", PolePhysicalWorkbook.Display("cross_section_shape", x.CrossSectionShape)))).ToList(),
+                    ("cross_section_shape", PolePhysicalWorkbook.Display("cross_section_shape", x.CrossSectionShape)),
+                    ("cross_section_shape_other", x.CrossSectionShapeOther))).ToList(),
             [ImportKind.Fixtures] = fixtures.Where(x => Include("fixtures", x.FixtureId, x.CommuneId, x.LampCode,
                     string.IsNullOrWhiteSpace(x.LampCode) ? "Bộ đèn thiếu mã đèn thực tế." :
                     poleRefs.GetValueOrDefault(x.PoleId) is null ? "Cột của bộ đèn thiếu mã kiểm kê hoặc ngoài phạm vi." : null))

@@ -211,6 +211,12 @@ public sealed class PoleConfiguration : IEntityTypeConfiguration<Pole>
         builder.Property(pole => pole.NearSensitivePoi).HasDefaultValue(false);
         builder.Property(pole => pole.IsOwned).HasDefaultValue(false);
         builder.Property(pole => pole.Material).HasMaxLength(32);
+        builder.Property(pole => pole.MaterialOther).HasMaxLength(128);
+        builder.Property(pole => pole.CrossSectionShapeOther).HasMaxLength(128);
+        builder.ToTable(t => {
+            t.HasCheckConstraint("ck_pole_material_other", "material_other IS NULL OR (material IS NOT DISTINCT FROM 'other' AND char_length(btrim(material_other)) BETWEEN 1 AND 128)");
+            t.HasCheckConstraint("ck_pole_cross_section_shape_other", "cross_section_shape_other IS NULL OR (cross_section_shape IS NOT DISTINCT FROM 'other' AND char_length(btrim(cross_section_shape_other)) BETWEEN 1 AND 128)");
+        });
         builder.Property(pole => pole.CrossSectionShape).HasMaxLength(16);
         builder.ToTable(t => {
             t.HasCheckConstraint("ck_pole_material", "material IS NULL OR material IN ('reinforced_concrete','wood','steel','other')");

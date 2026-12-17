@@ -91,6 +91,7 @@ public sealed class JsonElementFieldSchemaFilter : ISchemaFilter
                 ("is_owned", JsonSchemaType.Boolean, (string?)null), ("material", JsonSchemaType.String, (string?)null),
                 ("height_m", JsonSchemaType.Number, "double"), ("cross_section_size_mm", JsonSchemaType.Number, "double"),
                 ("cross_section_shape", JsonSchemaType.String, (string?)null),
+                ("material_other", JsonSchemaType.String, (string?)null), ("cross_section_shape_other", JsonSchemaType.String, (string?)null),
                 ("rated_capacity_kva", JsonSchemaType.Number, "double"), ("maintenance_interval_months", JsonSchemaType.Integer, "int32"),
             })
             {
@@ -102,6 +103,7 @@ public sealed class JsonElementFieldSchemaFilter : ISchemaFilter
                 if (name is "height_m" or "cross_section_size_mm") field.ExclusiveMinimum = "0";
                 if (name == "material") { field.Enum = [.. PolePhysicalInput.Materials.Select(v => (JsonNode)JsonValue.Create(v)!), null!]; field.Description += " Values: reinforced_concrete, wood, steel, other."; }
                 if (name == "cross_section_shape") { field.Enum = [.. PolePhysicalInput.Shapes.Select(v => (JsonNode)JsonValue.Create(v)!), null!]; field.Description += " Values: round, square, polygon, other. Size at base of body excluding foundation: diameter / side / across flats in mm. When other and size is set, note must describe how it was measured. Validated on the final POST/PUT state, including preserved fields."; }
+                if (name is "material_other" or "cross_section_shape_other") { field.MaxLength = 128; field.Description += " Optional custom label, trimmed, only when the corresponding material/shape is other. Changing to a standard choice clears it automatically. It does not replace the required measurement note."; }
                 if (name == "managing_unit") { field.MaxLength = 256; field.Description += " Trimmed; blank clears."; }
                 if (name == "maintenance_interval_months") { field.Minimum = "1"; field.Maximum = "120"; }
                 if (name == "rated_capacity_kva") { field.ExclusiveMinimum = "0"; field.Description += " Finite and strictly positive."; }
