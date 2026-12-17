@@ -39,6 +39,18 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="card" id="survey-weekly-cutoff">
+    <strong>Chốt lịch khảo sát lúc 17:00 thứ Năm · 17/12/2026</strong>
+    <p><span class="tag t-next">Chờ tích hợp</span> Thay đổi lịch sau mốc chốt áp dụng từ kỳ sau.
+    Nếu job chưa chạy, backend sinh phiếu và thông báo của tuần đã chốt từ cấu hình cũ trước khi lưu thay đổi.
+    Đổi người cho ca đã giao tại chi tiết phiếu.</p>
+    <p>File: <code>SurveyRecurringService.cs</code>, <code>SurveyRecurringGenerateJob.cs</code>,
+    OpenAPI, ghi chú contract và test PostGIS.
+    Commit <code>fix(work-orders): freeze recurring surveys at the Thursday cutoff</code>.</p>
+    <p>40 test lịch định kỳ và thông báo đạt. Phá thử việc phát hành trước khi sửa/xóa làm ba test
+    sau giờ chốt thất bại, khôi phục cho chạy qua. Không cần migration.</p>
+  </div>
+
   <div class="card" id="gis-repair-photos">
     <strong>Ảnh sau nghiệm thu trên GIS · 16/12/2026</strong>
     <p><span class="tag t-done">Bản thử local</span> Chi tiết cột trả ảnh sau sửa theo sự cố đã nghiệm thu và phạm vi đọc phiếu.</p>

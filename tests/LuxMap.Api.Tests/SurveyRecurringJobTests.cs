@@ -91,6 +91,68 @@ public partial class WorkOrderTests
     }
 
     [Fact]
+    public async Task Recurring_edit_after_cutoff_before_job_keeps_the_frozen_assignee_and_note()
+    {
+        await WithRecurringHost(async (client, clock, services) =>
+        {
+            var schedule = await NewRecurring(client, day: 1, assigned: users["a"].UserId, note: "Kế hoạch đã chốt");
+            var route = "/" + schedule.GetProperty("schedule_id").GetString();
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T09:59:59Z", CultureInfo.InvariantCulture));
+            await RunRecurring(services, clock);
+            Assert.Empty(await RecurringOrders());
+
+            clock.Advance(TimeSpan.FromMinutes(5).Add(TimeSpan.FromSeconds(1)));
+            var changed = await RecurringSend(client, "PATCH", route,
+                new { assigned_to = users["b"].UserId, note = "Kế hoạch kỳ sau" }, 200, published: 1);
+            Assert.Equal("2025-11-17", changed.GetProperty("starts_on_week").GetString());
+
+            clock.Advance(TimeSpan.FromMinutes(5));
+            await RunRecurring(services, clock);
+            var first = Assert.Single(await RecurringOrders());
+            Assert.Equal(new DateOnly(2025, 11, 10), first.ScheduledDate);
+            Assert.Equal(users["a"].UserId, first.AssignedTo);
+            Assert.Equal("Kế hoạch đã chốt", first.Note);
+            var notice = await Db(db => db.Set<Notification>().IgnoreQueryFilters().SingleAsync(n => n.EntityId == first.WorkOrderId));
+            Assert.Equal(NotificationType.WorkOrderAssigned, notice.Type);
+            Assert.Equal(users["a"].UserId, notice.RecipientUserId);
+            Assert.Equal([first.WorkOrderId], Groups(await AgendaOf("a", "?night_of=2025-11-10")).SelectMany(OrderIds));
+
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-13T10:00:00Z", CultureInfo.InvariantCulture));
+            await RunRecurring(services, clock);
+            var orders = await RecurringOrders();
+            Assert.Equal(2, orders.Count);
+            var next = orders[1];
+            Assert.Equal(new DateOnly(2025, 11, 17), next.ScheduledDate);
+            Assert.Equal(users["b"].UserId, next.AssignedTo);
+            Assert.Equal("Kế hoạch kỳ sau", next.Note);
+        });
+    }
+
+    [Theory]
+    [InlineData("PATCH", "2025-11-06T09:59:59Z", 0)]
+    [InlineData("DELETE", "2025-11-06T09:59:59Z", 0)]
+    [InlineData("PATCH", "2025-11-06T10:00:00Z", 1)]
+    [InlineData("DELETE", "2025-11-06T10:00:00Z", 1)]
+    public async Task Recurring_pause_or_delete_only_preserves_the_next_week_once_cutoff_has_passed(
+        string method, string at, int published)
+    {
+        await WithRecurringHost(async (client, clock, services) =>
+        {
+            var schedule = await NewRecurring(client, day: 1, assigned: users["a"].UserId);
+            var route = "/" + schedule.GetProperty("schedule_id").GetString();
+            clock.SetUtcNow(DateTimeOffset.Parse(at, CultureInfo.InvariantCulture));
+            var delete = method == "DELETE";
+            await RecurringSend(client, method, route, delete ? null : new { is_active = false }, delete ? 204 : 200,
+                published: published);
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:10:00Z", CultureInfo.InvariantCulture));
+            await RunRecurring(services, clock);
+            var orders = await RecurringOrders();
+            Assert.Equal(published, orders.Count);
+            if (published == 1) Assert.Equal(new DateOnly(2025, 11, 10), orders[0].ScheduledDate);
+        });
+    }
+
+    [Fact]
     public async Task Recurring_two_concurrent_jobs_commit_only_one_order_receipt_audit_and_notice()
     {
         await WithRecurringHost(async (client, clock, services) =>

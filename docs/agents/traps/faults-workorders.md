@@ -395,6 +395,9 @@ rơi vào `NO_SEGMENT` (`A_silent_device_raises_one_node_offline_fault…` canh 
 Mốc Thứ Năm 17:00, tuần T2–CN và cửa sổ sinh phiếu chỉ qua `SurveyScheduleCalendar`, với giờ địa phương
 của `WorkOrderAgendaOptions.TimeZone`; không dùng `NightOf` (ca đêm) để tính ngày lịch của job.
 `StageSurvey` chỉ stage: API tự save; job thêm occurrence rồi save **cùng phiếu / segment / audit / notification**.
+SURVEY-WEEKLY-CUTOFF: job và PATCH/DELETE phải khóa cùng hàng lịch và đọc lại sau khóa.
+PATCH/DELETE sinh các ca đã chốt từ cấu hình cũ trước khi stage thay đổi, kể cả đang chờ lượt job sau 17:00.
+Mỗi ca và thay đổi lịch dùng SaveChanges riêng trong cùng transaction để giữ đúng một audit event mỗi lần lưu.
 PK occurrence chống đua, bắt đúng tên constraint và rollback transaction trước mọi truy vấn tiếp.
 Không xoá occurrence khi huỷ phiếu; nếu xoá thì job sinh lại. Kiểm survey cùng tuyến/**cùng ngày** không thay cho receipt.
 Đừng nới lại thành cùng tuần (SURVEY-SCHED-2): lịch nhiều thứ trên một tuyến sẽ lặng lẽ chỉ còn một phiếu mỗi tuần.
