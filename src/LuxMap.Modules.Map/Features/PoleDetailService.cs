@@ -55,7 +55,7 @@ public sealed class PoleDetailService(
                 p.PoleId, p.SegmentId, p.CommuneId, p.Geom, p.FeederId,
                 SegmentName = db.Set<RoadSegment>().Where(s => s.SegmentId == p.SegmentId)
                     .Select(s => s.SegmentName).FirstOrDefault(),
-                p.Note, p.IsOwned, p.Material, p.HeightM, p.CrossSectionSizeMm, p.CrossSectionShape,
+                p.Note, p.IsOwned, p.Material, p.MaterialOther, p.HeightM, p.CrossSectionSizeMm, p.CrossSectionShape, p.CrossSectionShapeOther,
             })
             .SingleOrDefaultAsync(ct)
             ?? throw new LuxMapException(ErrorCodes.PoleNotFound, HttpStatusCode.NotFound,
@@ -113,9 +113,11 @@ public sealed class PoleDetailService(
             PoleId = pole.PoleId,
             IsOwned = pole.IsOwned,
             Material = pole.Material,
+            MaterialOther = pole.MaterialOther,
             HeightM = pole.HeightM,
             CrossSectionSizeMm = pole.CrossSectionSizeMm,
             CrossSectionShape = pole.CrossSectionShape,
+            CrossSectionShapeOther = pole.CrossSectionShapeOther,
 
             LastMaintainedAt = maintained?.LastMaintainedAt,
             LastMaintenanceSource = maintained?.Source,

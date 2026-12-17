@@ -475,7 +475,7 @@ public sealed class AssetCrudService(
             ManagingUnit = AssetRegisterInput.Unit(request.ManagingUnit),
         };
 
-        PolePhysicalInput.Apply(pole, request.IsOwned, request.Material, request.HeightM, request.CrossSectionSizeMm, request.CrossSectionShape, pole.Note);
+        PolePhysicalInput.Apply(pole, request.IsOwned, request.Material, request.HeightM, request.CrossSectionSizeMm, request.CrossSectionShape, pole.Note, request.MaterialOther, request.CrossSectionShapeOther);
         dbContext.Set<Pole>().Add(pole);
         Touch(pole);
         await dbContext.SaveChangesAsync(ct);
@@ -768,7 +768,7 @@ public sealed class AssetCrudService(
         var managingUnit = AssetRegisterInput.Unit(request.ManagingUnit, pole.ManagingUnit);
         var (sent, note) = PoleNoteInput.Read(request.Note);
         // Check the final state, including omitted PUT fields, before changing the tracked pole.
-        PolePhysicalInput.Apply(pole, request.IsOwned, request.Material, request.HeightM, request.CrossSectionSizeMm, request.CrossSectionShape, sent ? note : pole.Note);
+        PolePhysicalInput.Apply(pole, request.IsOwned, request.Material, request.HeightM, request.CrossSectionSizeMm, request.CrossSectionShape, sent ? note : pole.Note, request.MaterialOther, request.CrossSectionShapeOther);
         pole.InstallDate = installDate;
         pole.ManagingUnit = managingUnit;
         pole.ExternalRef = request.ExternalRef;
@@ -1431,9 +1431,11 @@ public sealed class AssetCrudService(
             ManagingUnit = pole.ManagingUnit,
             IsOwned = pole.IsOwned,
             Material = pole.Material,
+            MaterialOther = pole.MaterialOther,
             HeightM = pole.HeightM,
             CrossSectionSizeMm = pole.CrossSectionSizeMm,
             CrossSectionShape = pole.CrossSectionShape,
+            CrossSectionShapeOther = pole.CrossSectionShapeOther,
 
             ExternalRef = pole.ExternalRef,
             SegmentId = pole.SegmentId,

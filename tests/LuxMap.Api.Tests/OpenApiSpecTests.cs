@@ -29,6 +29,22 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
     }
 
     [Fact]
+    public void Pole_custom_other_labels_have_nullable_string_schemas_and_128_character_limits()
+    {
+        foreach (var name in new[] { "CreatePoleRequest", "UpdatePoleRequest" })
+        foreach (var field in new[] { "material_other", "cross_section_shape_other" })
+        {
+            var property = Schema(name).GetProperty("properties").GetProperty(field);
+            Assert.Equal("string", property.GetProperty("type").GetString());
+            Assert.True(property.GetProperty("nullable").GetBoolean());
+            Assert.Equal(128, property.GetProperty("maxLength").GetInt32());
+        }
+        foreach (var name in new[] { "PoleListItem", "PoleMapDetail" })
+        foreach (var field in new[] { "material_other", "cross_section_shape_other" })
+            Assert.True(Schema(name).GetProperty("properties").TryGetProperty(field, out _));
+    }
+
+    [Fact]
     public void Pole_physical_validation_rules_are_published_for_json_and_workbook_clients()
     {
         foreach (var name in new[] { "CreatePoleRequest", "UpdatePoleRequest", "SetPoleNoteRequest" })

@@ -4069,3 +4069,16 @@ Chi tiết và JSON: [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md). Trạ
 ### ASSET-IMPORT-REVIEW bổ sung Nhà sản xuất (17/12/2026)
 
 Sheet Bóng đèn bổ sung cột tùy chọn **Nhà sản xuất** → `manufacturer` (trim, tối đa 128 ký tự). Preview/commit và export hỗ trợ trường đã có trên Fixture/API CRUD; không thêm cột DB hay endpoint. File cũ/ô trống giữ dữ liệu đang có, bóng mới mặc định null. Trường tham gia so sánh/conflict của bóng đèn; xuất rồi preview lại giữ nguyên. Mẫu tải web đồng bộ với mẫu BE, không thay mã giao diện. Trạng thái: đã được chủ tính năng yêu cầu triển khai, **chờ review liên module**, chưa merge. Chi tiết: [ASSET-WORKBOOK-REVIEW.md](ASSET-WORKBOOK-REVIEW.md#nhà-sản-xuất-bóng-đèn).
+
+
+### ASSET-POLE-PHYSICAL bổ sung tên Khác (17/12/2026)
+
+**Trạng thái:** chủ tính năng đã đồng ý kế hoạch triển khai, chờ review liên module, chưa merge phần bổ sung này.
+
+- POST/PUT `/api/v1/assets/poles[/{poleId}]` thêm `material_other` và `cross_section_shape_other`, nullable string, trim, tối đa 128 ký tự. Cả hai không bắt buộc. POST vắng/null = null; PUT vắng giữ khi lựa chọn tương ứng vẫn other, null/chuỗi trắng xóa.
+- Tên có nội dung chỉ hợp lệ khi material/cross_section_shape tương ứng là other; sai trả 400 VALIDATION_FAILED (`details.field` tên trường). Đổi lựa chọn sang loại chuẩn/null tự xóa tên đang có nếu không gửi nội dung mới.
+- GET `/assets/poles` trong items, `/assets/poles/{poleId}` trong pole, `/map/poles/{poleId}` cấp gốc thêm hai trường. Không mở rộng map layer/sync. Quyền và phân trang không đổi.
+- Tên tiết diện không thay ghi chú cách đo. Other + có kích thước cần note, kích thước null không bắt buộc note.
+- Workbook Cột điện thêm **Chất liệu khác**, **Hình dạng tiết diện khác**, hỗ trợ preview/commit/export, file cũ và ô trống giữ dữ liệu khi vẫn other; chuyển loại chuẩn tự xóa tên cũ và tạo diff. Preview trước phiên bản quy tắc mới phải tạo lại.
+- Migration `AddPoleOtherDescriptions` thêm hai cột nullable với CHECK chỉ có tên khi lựa chọn other, không backfill. Apply trước bản ứng dụng.
+- Web chỉ đồng bộ `public/templates/assets-workbook.xlsx`; việc hiển thị ô nhập có điều kiện là hướng dẫn tích hợp, chưa sửa mã giao diện. Chi tiết: [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md#tên-tự-nhập-cho-lựa-chọn-khác).

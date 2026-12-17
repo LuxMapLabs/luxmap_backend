@@ -11,7 +11,8 @@ public static class PolePhysicalInput
     public static readonly IReadOnlyList<string> Shapes = ["round", "square", "polygon", "other"];
 
     public static void Apply(Pole pole, JsonElement owned, JsonElement material, JsonElement height,
-        JsonElement size, JsonElement shape, string? effectiveNote)
+        JsonElement size, JsonElement shape, string? effectiveNote,
+        JsonElement materialOther = default, JsonElement shapeOther = default)
     {
         var nextOwned = owned.ValueKind switch {
             JsonValueKind.Undefined => pole.IsOwned,
@@ -23,12 +24,16 @@ public static class PolePhysicalInput
         var nextHeight = Positive(height, pole.HeightM, "height_m");
         var nextSize = Positive(size, pole.CrossSectionSizeMm, "cross_section_size_mm");
         var nextShape = Choice(shape, pole.CrossSectionShape, "cross_section_shape", Shapes);
+        var nextMaterialOther = OtherText(materialOther, pole.MaterialOther, nextMaterial, "material_other");
+        var nextShapeOther = OtherText(shapeOther, pole.CrossSectionShapeOther, nextShape, "cross_section_shape_other");
         ValidateMeasurementNote(nextShape, nextSize, effectiveNote);
         pole.IsOwned = nextOwned;
         pole.Material = nextMaterial;
+        pole.MaterialOther = nextMaterialOther;
         pole.HeightM = nextHeight;
         pole.CrossSectionSizeMm = nextSize;
         pole.CrossSectionShape = nextShape;
+        pole.CrossSectionShapeOther = nextShapeOther;
     }
 
     public static bool MissingMeasurementNote(string? shape, bool hasSize, string? note)
@@ -38,6 +43,17 @@ public static class PolePhysicalInput
     {
         if (MissingMeasurementNote(shape, size.HasValue, note))
             throw PoleNoteInput.Invalid("note must describe the measurement method when cross_section_shape is other and cross_section_size_mm is set.");
+    }
+
+    public static string? OtherText(JsonElement value, string? current, string? choice, string field)
+    {
+        var sent = value.ValueKind != JsonValueKind.Undefined;
+        var text = sent ? OptionalJson.Text(value, field)?.Trim() : current;
+        if (text?.Length > 128) throw OptionalJson.Invalid(field);
+        if (string.IsNullOrWhiteSpace(text)) text = null;
+        if (choice == "other") return text;
+        if (sent && text is not null) throw OptionalJson.Invalid(field);
+        return null;
     }
 
     private static string? Choice(JsonElement value, string? current, string field, IReadOnlyList<string> choices)

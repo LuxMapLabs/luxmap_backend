@@ -210,7 +210,7 @@ Backend xác nhận và ghi các dòng đã chọn trong một giao dịch. Khi 
 
 ## Thuộc tính trụ bổ sung
 
-Sheet Cột điện hỗ trợ 5 cột mới về sở hữu, chất liệu, chiều cao và tiết diện. Xem [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md) để biết mã JSON, đơn vị đo, quy tắc giữ dữ liệu và ví dụ. Preview/commit so sánh và lưu các trường này. File cũ thiếu cột vẫn dùng được.
+Sheet Cột điện hỗ trợ 7 cột về sở hữu, chất liệu, chiều cao, tiết diện và tên tự nhập cho lựa chọn Khác. Xem [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md) để biết mã JSON, đơn vị đo, quy tắc giữ dữ liệu và ví dụ. Preview/commit so sánh và lưu các trường này. File cũ thiếu cột vẫn dùng được.
 
 ### Kiểu ô số và tiết diện Khác
 
@@ -227,3 +227,12 @@ Sheet **Bóng đèn** bổ sung cột **Nhà sản xuất** (JSON/khóa chuẩn 
 - GET `/api/v1/assets/export/workbook` xuất nhà sản xuất vào cột mới. File xuất nhập lại qua preview không tạo conflict nếu dữ liệu không đổi.
 - Mẫu BE và `public/templates/assets-workbook.xlsx` trên web đồng bộ cùng file, giữ nguyên các sheet/ghi chú/dropdown cũ và không thêm Text Box trắng.
 - Áp dụng trong luồng POST `/api/v1/assets/import/workbook/preview` → POST `/api/v1/assets/import/workbook/commit`. Không thêm API hoặc migration; entity Fixture và API CRUD đã có manufacturer.
+
+
+### Chất liệu khác và hình dạng tiết diện khác
+
+Sheet **Cột điện** có hai cột tùy chọn **Chất liệu khác** (`material_other`) và **Hình dạng tiết diện khác** (`cross_section_shape_other`), trim và tối đa 128 ký tự. Ví dụ: Composite, Lục giác.
+
+Chỉ nhập nội dung khi cột lựa chọn tương ứng là **Khác** (hoặc mã `other`). Preview xét lựa chọn sau khi kết hợp dữ liệu đang lưu với file, báo lỗi đúng cột nếu không phù hợp. Commit kiểm tra lại. Ô trống/thiếu cột giữ tên đang có khi vẫn chọn Khác. Nếu đổi lựa chọn sang loại chuẩn, tên cũ tự xóa và xuất hiện trong changed_fields của preview. Các trụ mới chưa nhập tên nhận null.
+
+Tên tiết diện như Lục giác không thay cho cách đo trong Ghi chú: Khác + kích thước có giá trị vẫn cần ghi chú đo; kích thước null thì không bắt buộc. Export điền hai cột này và hỗ trợ xuất → preview lại. Mẫu BE và web cùng file, không thêm Text Box trắng. Không sửa code giao diện FE.

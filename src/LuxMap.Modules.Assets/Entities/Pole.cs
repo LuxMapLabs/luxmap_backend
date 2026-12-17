@@ -106,9 +106,11 @@ public class Pole : ICommuneScoped, IExternallyReferenced, IUpdateStamped
 
     public bool IsOwned { get; set; }
     public string? Material { get; set; }
+    public string? MaterialOther { get; set; }
     public double? HeightM { get; set; }
     public double? CrossSectionSizeMm { get; set; }
     public string? CrossSectionShape { get; set; }
+    public string? CrossSectionShapeOther { get; set; }
 
 
 

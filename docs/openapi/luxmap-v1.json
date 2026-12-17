@@ -1573,7 +1573,7 @@
         "tags": [
           "AssetImport"
         ],
-        "description": "Pole height_m and cross_section_size_mm require Excel Number cells, not text such as 8.50. Numeric 8.50 equals stored 8.5. Errors identify sheet, row and field. Fixture manufacturer (Nhà sản xuất) is optional, trimmed, at most 128 characters. Missing/blank preserves an existing value. The effective pole state combines nonblank workbook values with stored values. cross_section_shape=other with a size requires note describing how it was measured, even when GPS exists.",
+        "description": "Pole height_m and cross_section_size_mm require Excel Number cells, not text such as 8.50. Numeric 8.50 equals stored 8.5. Errors identify sheet, row and field. Fixture manufacturer (Nhà sản xuất) is optional, trimmed, at most 128 characters. Missing/blank preserves an existing value. The effective pole state combines nonblank workbook values with stored values. cross_section_shape=other with a size requires note describing how it was measured, even when GPS exists. material_other and cross_section_shape_other are optional trimmed custom labels (max 128), only for other. Standard choices clear old labels; labels do not replace the measurement note.",
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -25059,6 +25059,12 @@
             "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: reinforced_concrete, wood, steel, other.",
             "nullable": true
           },
+          "material_other": {
+            "maxLength": 128,
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Optional custom label, trimmed, only when the corresponding material/shape is other. Changing to a standard choice clears it automatically. It does not replace the required measurement note.",
+            "nullable": true
+          },
           "height_m": {
             "minimum": 0,
             "exclusiveMinimum": true,
@@ -25085,6 +25091,12 @@
             ],
             "type": "string",
             "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: round, square, polygon, other. Size at base of body excluding foundation: diameter / side / across flats in mm. When other and size is set, note must describe how it was measured. Validated on the final POST/PUT state, including preserved fields.",
+            "nullable": true
+          },
+          "cross_section_shape_other": {
+            "maxLength": 128,
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Optional custom label, trimmed, only when the corresponding material/shape is other. Changing to a standard choice clears it automatically. It does not replace the required measurement note.",
             "nullable": true
           },
           "install_date": {
@@ -28972,6 +28984,10 @@
             "type": "string",
             "nullable": true
           },
+          "material_other": {
+            "type": "string",
+            "nullable": true
+          },
           "height_m": {
             "type": "number",
             "format": "double",
@@ -28983,6 +28999,10 @@
             "nullable": true
           },
           "cross_section_shape": {
+            "type": "string",
+            "nullable": true
+          },
+          "cross_section_shape_other": {
             "type": "string",
             "nullable": true
           },
@@ -29253,6 +29273,10 @@
             "type": "string",
             "nullable": true
           },
+          "material_other": {
+            "type": "string",
+            "nullable": true
+          },
           "height_m": {
             "type": "number",
             "format": "double",
@@ -29264,6 +29288,10 @@
             "nullable": true
           },
           "cross_section_shape": {
+            "type": "string",
+            "nullable": true
+          },
+          "cross_section_shape_other": {
             "type": "string",
             "nullable": true
           },
@@ -33347,6 +33375,12 @@
             "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: reinforced_concrete, wood, steel, other.",
             "nullable": true
           },
+          "material_other": {
+            "maxLength": 128,
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Optional custom label, trimmed, only when the corresponding material/shape is other. Changing to a standard choice clears it automatically. It does not replace the required measurement note.",
+            "nullable": true
+          },
           "height_m": {
             "minimum": 0,
             "exclusiveMinimum": true,
@@ -33373,6 +33407,12 @@
             ],
             "type": "string",
             "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: round, square, polygon, other. Size at base of body excluding foundation: diameter / side / across flats in mm. When other and size is set, note must describe how it was measured. Validated on the final POST/PUT state, including preserved fields.",
+            "nullable": true
+          },
+          "cross_section_shape_other": {
+            "maxLength": 128,
+            "type": "string",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Optional custom label, trimmed, only when the corresponding material/shape is other. Changing to a standard choice clears it automatically. It does not replace the required measurement note.",
             "nullable": true
           },
           "install_date": {
