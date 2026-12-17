@@ -296,8 +296,8 @@ SUMMARY = {
     ("get", "/api/v1/work-orders/suggestions/items"): "[SELF-SIGNED — SS-1…SS-5] Cảnh báo phân trang: ready / in_work_order / blocked, phiếu hiện có và loại việc gợi ý; GET không tạo phiếu",
     ("get", "/api/v1/survey-schedules/recurring"): "[SELF-SIGNED — SURVEY-SCHED-1] Danh sách lịch khảo sát định kỳ theo tuần (lọc commune_id, phân trang); mỗi dòng có starts_on_week và first_occurrence_date",
     ("post", "/api/v1/survey-schedules/recurring"): "[SELF-SIGNED — SURVEY-SCHED-1] Tạo lịch lặp theo tuần cho một tuyến + thứ (1=T2…7=CN); mốc chốt 17:00 Thứ Năm quyết định starts_on_week; 201 kèm first_occurrence_date",
-    ("patch", "/api/v1/survey-schedules/recurring/{id}"): "[SELF-SIGNED — SURVEY-SCHED-1] Bật/tắt is_active, đổi assigned_to hoặc note (không đổi tuyến/thứ); bật lại tính lại starts_on_week",
-    ("delete", "/api/v1/survey-schedules/recurring/{id}"): "[SELF-SIGNED — SURVEY-SCHED-1] Xoá lịch và biên nhận đã sinh; phiếu đã sinh giữ nguyên. 204",
+    ("patch", "/api/v1/survey-schedules/recurring/{id}"): "[SELF-SIGNED — SURVEY-SCHED-1] Đổi is_active, assigned_to hoặc note; áp dụng từ kỳ đang mở. Nếu job chưa sinh các ca đã chốt, phát hành ca từ lịch cũ trước khi lưu",
+    ("delete", "/api/v1/survey-schedules/recurring/{id}"): "[SELF-SIGNED — SURVEY-SCHED-1] Phát hành các ca đã chốt còn chờ, rồi xoá lịch và biên nhận. Giữ phiếu đã sinh. 204",
     # POLE-PHOTO-AI, PP-1…PP-10 — Mỹ SELF-SIGNED 15/10/2026, nền tạm; WP5/WP6 chưa báo.
     ("post", "/api/v1/work-orders/{id}/pole-photos"): "[TẠM — POLE-PHOTO] Người được giao tải JPEG một cột: AI on/off/inconclusive; 201 mới / 200 replay. Chỉ đổi trạng thái khi Quản lý xác nhận",
     ("get", "/api/v1/work-orders/{id}/pole-photos"): "[TẠM — POLE-PHOTO] Ảnh đã lưu theo phiếu, lọc pole_id, phân trang; không suy luận lại",

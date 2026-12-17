@@ -1,13 +1,16 @@
 using System.Globalization;
+using System.Net.Http.Json;
 using LuxMap.Modules.WorkOrders;
 using LuxMap.Modules.WorkOrders.Jobs;
 using LuxMap.Modules.WorkOrders.Entities;
 using LuxMap.Modules.Identity.Entities;
+using LuxMap.Modules.Assets.Entities;
 using LuxMap.Modules.Notifications.Entities;
 using LuxMap.Persistence.Audit;
 using LuxMap.Persistence.Jobs;
 using LuxMap.Shared.Contracts.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -16,7 +19,8 @@ namespace LuxMap.Api.Tests;
 
 public partial class WorkOrderTests
 {
-    private static async Task RunRecurring(IServiceProvider services, FakeTimeProvider clock, string? correlation = null, RecurringLog? logger = null)
+    private static async Task RunRecurring(IServiceProvider services, FakeTimeProvider clock, string? correlation = null,
+        RecurringLog? logger = null, bool expectError = false)
     {
         logger ??= new RecurringLog();
         var job = new SurveyRecurringGenerateJob(services.GetRequiredService<JobContextFactory>(),
@@ -24,7 +28,8 @@ public partial class WorkOrderTests
         Assert.Equal("survey_recurring_generate", job.Name);
         Assert.Equal(TimeSpan.FromMinutes(15), job.Interval);
         await job.RunAsync(clock.GetUtcNow().UtcDateTime, correlation ?? "job:survey_recurring_generate:" + Guid.NewGuid().ToString("N"), default);
-        Assert.DoesNotContain(logger.Levels, level => level >= LogLevel.Error);
+        if (expectError) Assert.Contains(LogLevel.Error, logger.Levels);
+        else Assert.DoesNotContain(logger.Levels, level => level >= LogLevel.Error);
     }
 
     private Task<List<WorkOrder>> RecurringOrders() => Db(db => db.Set<WorkOrder>().IgnoreQueryFilters()
@@ -88,6 +93,205 @@ public partial class WorkOrderTests
             Assert.Single(await RecurringOrders());
             Assert.Equal(0, await Db(db => db.Set<SurveyRecurringOccurrence>().IgnoreQueryFilters().CountAsync(x => x.ScheduleId == id)));
         });
+    }
+
+    [Fact]
+    public async Task Recurring_edit_after_cutoff_before_job_keeps_the_frozen_assignee_and_note()
+    {
+        await WithRecurringHost(async (client, clock, services) =>
+        {
+            var schedule = await NewRecurring(client, day: 1, assigned: users["a"].UserId, note: "Kế hoạch đã chốt");
+            var route = "/" + schedule.GetProperty("schedule_id").GetString();
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T09:59:59Z", CultureInfo.InvariantCulture));
+            await RunRecurring(services, clock);
+            Assert.Empty(await RecurringOrders());
+
+            clock.Advance(TimeSpan.FromMinutes(5).Add(TimeSpan.FromSeconds(1)));
+            var changed = await RecurringSend(client, "PATCH", route,
+                new { assigned_to = users["b"].UserId, note = "Kế hoạch kỳ sau" }, 200, published: 1);
+            Assert.Equal("2025-11-17", changed.GetProperty("starts_on_week").GetString());
+
+            clock.Advance(TimeSpan.FromMinutes(5));
+            await RunRecurring(services, clock);
+            var first = Assert.Single(await RecurringOrders());
+            Assert.Equal(new DateOnly(2025, 11, 10), first.ScheduledDate);
+            Assert.Equal(users["a"].UserId, first.AssignedTo);
+            Assert.Equal("Kế hoạch đã chốt", first.Note);
+            var notice = await Db(db => db.Set<Notification>().IgnoreQueryFilters().SingleAsync(n => n.EntityId == first.WorkOrderId));
+            Assert.Equal(NotificationType.WorkOrderAssigned, notice.Type);
+            Assert.Equal(users["a"].UserId, notice.RecipientUserId);
+            Assert.Equal([first.WorkOrderId], Groups(await AgendaOf("a", "?night_of=2025-11-10")).SelectMany(OrderIds));
+
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-13T10:00:00Z", CultureInfo.InvariantCulture));
+            await RunRecurring(services, clock);
+            var orders = await RecurringOrders();
+            Assert.Equal(2, orders.Count);
+            var next = orders[1];
+            Assert.Equal(new DateOnly(2025, 11, 17), next.ScheduledDate);
+            Assert.Equal(users["b"].UserId, next.AssignedTo);
+            Assert.Equal("Kế hoạch kỳ sau", next.Note);
+        });
+    }
+
+    [Theory]
+    [InlineData("PATCH", "2025-11-06T09:59:59Z", 0)]
+    [InlineData("DELETE", "2025-11-06T09:59:59Z", 0)]
+    [InlineData("PATCH", "2025-11-06T10:00:00Z", 1)]
+    [InlineData("DELETE", "2025-11-06T10:00:00Z", 1)]
+    public async Task Recurring_pause_or_delete_only_preserves_the_next_week_once_cutoff_has_passed(
+        string method, string at, int published)
+    {
+        await WithRecurringHost(async (client, clock, services) =>
+        {
+            var schedule = await NewRecurring(client, day: 1, assigned: users["a"].UserId);
+            var route = "/" + schedule.GetProperty("schedule_id").GetString();
+            clock.SetUtcNow(DateTimeOffset.Parse(at, CultureInfo.InvariantCulture));
+            var delete = method == "DELETE";
+            await RecurringSend(client, method, route, delete ? null : new { is_active = false }, delete ? 204 : 200,
+                published: published);
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:10:00Z", CultureInfo.InvariantCulture));
+            await RunRecurring(services, clock);
+            var orders = await RecurringOrders();
+            Assert.Equal(published, orders.Count);
+            if (published == 1) Assert.Equal(new DateOnly(2025, 11, 10), orders[0].ScheduledDate);
+        });
+    }
+
+    [Theory]
+    [InlineData("PATCH")]
+    [InlineData("DELETE")]
+    public async Task Recurring_job_and_manager_serialize_publication_on_the_schedule_row(string method)
+    {
+        await WithRecurringHost(async (client, clock, services) =>
+        {
+            var schedule = await NewRecurring(client, day: 1, assigned: users["a"].UserId);
+            var id = schedule.GetProperty("schedule_id").GetString()!;
+            var route = $"{RecurringRoute}/{id}";
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:05:00Z", CultureInfo.InvariantCulture));
+            await using var holder = services.GetRequiredService<JobContextFactory>().Open(home);
+            await using var transaction = await holder.Database.BeginTransactionAsync();
+            await holder.Database.ExecuteSqlAsync(
+                $"SELECT 1 FROM survey_recurring_schedule WHERE schedule_id = {id} FOR NO KEY UPDATE");
+
+            var job = RunRecurring(services, clock);
+            var edit = method == "PATCH" ? client.PatchAsJsonAsync(route, new { assigned_to = users["b"].UserId })
+                : client.DeleteAsync(route);
+            try
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                while (true)
+                {
+                    var waiters = await Db(db => db.Database.SqlQuery<int>($"""
+                        SELECT count(*)::int AS "Value" FROM pg_stat_activity
+                        WHERE datname = current_database() AND wait_event_type = 'Lock'
+                          AND query LIKE 'SELECT 1 FROM survey_recurring_schedule WHERE schedule_id = % FOR UPDATE'
+                        """).SingleAsync(deadline.Token));
+                    if (waiters == 2) break;
+                    Assert.False(job.IsCompleted || edit.IsCompleted, "Both callers must wait for the explicit schedule lock.");
+                    await Task.Delay(10, deadline.Token);
+                }
+                Assert.Empty(await RecurringOrders());
+            }
+            finally
+            {
+                await transaction.RollbackAsync();
+            }
+
+            await job;
+            using var response = await edit;
+            Assert.Equal(method == "PATCH" ? 200 : 204, (int)response.StatusCode);
+            var published = Assert.Single(await RecurringOrders());
+            Assert.Equal(new DateOnly(2025, 11, 10), published.ScheduledDate);
+            Assert.Equal(users["a"].UserId, published.AssignedTo);
+            Assert.Equal(1, await Db(db => db.Set<Notification>().IgnoreQueryFilters()
+                .CountAsync(x => x.EntityId == published.WorkOrderId)));
+        });
+    }
+
+    [Theory]
+    [InlineData("PATCH")]
+    [InlineData("DELETE")]
+    public async Task Recurring_publication_failure_rolls_back_the_order_notice_audit_and_edit(string method)
+    {
+        await WithRecurringHost(async (client, clock, _) =>
+        {
+            var schedule = await NewRecurring(client, day: 1, assigned: users["a"].UserId);
+            var route = "/" + schedule.GetProperty("schedule_id").GetString();
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:05:00Z", CultureInfo.InvariantCulture));
+            await RecurringSend(client, method, route, method == "PATCH" ? new { is_active = false } : null,
+                500, "INTERNAL_ERROR");
+            Assert.Empty(await RecurringOrders());
+            Assert.Equal(0, await Receipts());
+            Assert.Equal(0, await Db(db => db.Set<Notification>().IgnoreQueryFilters().CountAsync(n => n.CommuneId == home)));
+            var result = await RecurringSend(client, "GET", "?commune_id=" + home, null, 200);
+            Assert.True(Assert.Single(result.GetProperty("items").EnumerateArray()).GetProperty("is_active").GetBoolean());
+        }, interceptor: new RejectSavedRecurringOrder());
+    }
+
+    [Fact]
+    public async Task Recurring_job_rolls_back_an_earlier_order_when_the_later_save_fails()
+    {
+        await WithRecurringHost(async (client, clock, services) =>
+        {
+            await NewRecurring(client, day: 7, assigned: users["a"].UserId, note: "recurring-job-rollback-test");
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-13T10:05:00Z", CultureInfo.InvariantCulture));
+            var correlation = "recurring-job-rollback-" + Guid.NewGuid().ToString("N");
+
+            // At this cutoff, Sunday 16/11 and Sunday 23/11 are both eligible. Reject only the
+            // second insert tagged by this fixture, after the first has staged notice and audit.
+            await Db(db => db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE work_order ADD CONSTRAINT recurring_test_reject_later_order
+                CHECK (note IS DISTINCT FROM 'recurring-job-rollback-test' OR scheduled_date <> DATE '2025-11-23') NOT VALID
+                """));
+            try
+            {
+                await RunRecurring(services, clock, correlation, expectError: true);
+                Assert.Empty(await RecurringOrders());
+                Assert.Equal(0, await Receipts());
+                Assert.Equal(0, await Db(db => db.Set<Notification>().IgnoreQueryFilters().CountAsync(n => n.CommuneId == home)));
+                Assert.Equal(0, await Db(db => db.Set<AuditEvent>().IgnoreQueryFilters().CountAsync(x => x.CorrelationId == correlation)));
+            }
+            finally
+            {
+                await Db(db => db.Database.ExecuteSqlRawAsync("ALTER TABLE work_order DROP CONSTRAINT recurring_test_reject_later_order"));
+            }
+            await RunRecurring(services, clock);
+            Assert.Equal(2, (await RecurringOrders()).Count);
+        });
+    }
+
+    [Fact]
+    public async Task Recurring_publication_from_a_multi_commune_manager_uses_the_same_poles_as_the_job()
+    {
+        await WithRecurringHost(async (client, clock, _) =>
+        {
+            var schedule = await NewRecurring(client, day: 1, assigned: users["a"].UserId);
+            await Db(async db =>
+            {
+                using var system = db.EnterUnscopedSystemWriteBackdoor();
+                var road = await db.Set<RoadSegment>().IgnoreQueryFilters().SingleAsync(r => r.SegmentId == segment);
+                road.RoadClass = RoadClass.InterCommune;
+                return await db.SaveChangesAsync();
+            });
+            await PlantPole(0.2, road: segment, commune: foreign);
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:05:00Z", CultureInfo.InvariantCulture));
+
+            await RecurringSend(client, "PATCH", "/" + schedule.GetProperty("schedule_id").GetString(),
+                new { assigned_to = users["a"].UserId, note = "Next week only" }, 200, published: 1);
+            Assert.Equal(users["a"].UserId, Assert.Single(await RecurringOrders()).AssignedTo);
+            await NewRecurring(client, day: 2, assigned: users["a"].UserId);
+        }, communes: [home, foreign]);
+    }
+
+    private sealed class RejectSavedRecurringOrder : SaveChangesInterceptor
+    {
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context!.ChangeTracker.Entries<SurveyRecurringOccurrence>().Any())
+                throw new DbUpdateException("Injected failure after writing the recurring order and its receipt.");
+            return base.SavedChangesAsync(eventData, result, cancellationToken);
+        }
     }
 
     [Fact]

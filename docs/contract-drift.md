@@ -788,6 +788,15 @@ Rollback bằng cách hoàn tác commit ứng dụng. Không đổi schema; các
 
 
 
+### SURVEY-WEEKLY-CUTOFF — chốt kế hoạch trước khi lưu thay đổi (17/12/2026)
+
+Áp dụng tuần Thứ Hai–Chủ Nhật và mốc 17:00 thứ Năm giờ Việt Nam. Bổ sung quy tắc thực thi của SURVEY-SCHED-1, giữ nguyên hình dạng API và schema DB.
+
+- Job và PATCH/DELETE khóa cùng hàng lịch. Nếu mốc chốt đã đến mà job chưa sinh phiếu, PATCH/DELETE sinh các ca đã chốt từ cấu hình cũ trước khi lưu. Phiếu, thông báo, biên nhận và thay đổi lịch commit cùng giao dịch. Mỗi SaveChanges có đúng một sự kiện audit.
+- Sửa kỹ sư, ghi chú, tạm dừng hay xóa lịch sau mốc chốt chỉ ảnh hưởng từ kỳ kế hoạch còn mở. PATCH cấu hình đang chạy trả `starts_on_week` và `first_occurrence_date` theo cấu hình vừa lưu khi có thay đổi. Tuần đã chốt dùng phiếu thật. Quản lý đổi người cho ca đã giao qua chi tiết phiếu như hiện tại.
+- Ví dụ 17:05 ngày 17/12 sửa An thành Bình: phiếu 21/12 vẫn giao An, lịch mới áp dụng từ tuần 28/12. Lần chạy lúc 17:10 thấy biên nhận và không sinh lại. Phiếu khảo sát thủ công cùng tuyến/ngày tiếp tục thay thế ca định kỳ theo SURVEY-SCHED-2. Bật lại lịch tính kỳ mở tại thời điểm bật.
+- Android tiếp tục dùng thông báo giao phiếu trong app. Mốc chốt không thêm giới hạn cho nút Bắt đầu.
+
 ### SURVEY-SCHED-1 — lịch khảo sát định kỳ theo tuần (09/11/2026)
 
 | Trường | Nội dung |

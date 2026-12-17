@@ -20840,7 +20840,7 @@
           "manager"
         ],
         "x-luxmap-client": "shared",
-        "summary": "[SELF-SIGNED — SURVEY-SCHED-1] Bật/tắt is_active, đổi assigned_to hoặc note (không đổi tuyến/thứ); bật lại tính lại starts_on_week",
+        "summary": "[SELF-SIGNED — SURVEY-SCHED-1] Đổi is_active, assigned_to hoặc note; áp dụng từ kỳ đang mở. Nếu job chưa sinh các ca đã chốt, phát hành ca từ lịch cũ trước khi lưu",
         "operationId": "patchSurveySchedulesRecurringId",
         "x-luxmap-status": "implemented"
       },
@@ -20888,7 +20888,7 @@
           "manager"
         ],
         "x-luxmap-client": "shared",
-        "summary": "[SELF-SIGNED — SURVEY-SCHED-1] Xoá lịch và biên nhận đã sinh; phiếu đã sinh giữ nguyên. 204",
+        "summary": "[SELF-SIGNED — SURVEY-SCHED-1] Phát hành các ca đã chốt còn chờ, rồi xoá lịch và biên nhận. Giữ phiếu đã sinh. 204",
         "operationId": "deleteSurveySchedulesRecurringId",
         "x-luxmap-status": "implemented"
       }

@@ -25,18 +25,23 @@ internal static class WorkOrderAssignees
                 new Dictionary<string, object?> { ["assigned_to"] = assigned });
     }
 
-    internal static async Task RequireSurveyAssignee(LuxMapDbContext db, string assigned, string[] ids, CancellationToken ct)
+    internal static async Task RequireSurveyAssignee(LuxMapDbContext db, string assigned, string[] ids, CancellationToken ct,
+        string? publicationCommune = null)
     {
-        foreach (var commune in await SurveyCommunes(db, ids, ct))
+        foreach (var commune in await SurveyCommunes(db, ids, ct, publicationCommune))
             await RequireAssignee(db, assigned, commune, ct);
     }
 
-    internal static async Task<string[]> SurveyCommunes(LuxMapDbContext db, string[] ids, CancellationToken ct, bool includeReferencedRoad = false)
+    internal static async Task<string[]> SurveyCommunes(LuxMapDbContext db, string[] ids, CancellationToken ct, string? publicationCommune = null)
     {
         var roadQuery = db.Set<RoadSegment>().AsNoTracking();
         var poleQuery = db.Set<Pole>().AsNoTracking();
-        // Jobs may read the referenced inter-commune road, but Q7 still limits poles to the assigning commune.
-        if (includeReferencedRoad) roadQuery = roadQuery.IgnoreQueryFilters();
+        // The job and an edit-triggered publication must use the same pole scope for an inter-commune road.
+        if (publicationCommune is not null)
+        {
+            roadQuery = roadQuery.IgnoreQueryFilters();
+            poleQuery = poleQuery.Where(x => x.CommuneId == publicationCommune);
+        }
         var roads = await roadQuery.Where(x => ids.Contains(x.SegmentId)).Select(x => x.CommuneId).ToArrayAsync(ct);
         if (roads.Length != ids.Length)
             throw new LuxMapException("ASSET_NOT_FOUND", HttpStatusCode.NotFound, "Asset not found.");

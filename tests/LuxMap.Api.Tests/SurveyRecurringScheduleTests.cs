@@ -7,9 +7,11 @@ using LuxMap.Modules.Identity.Auth;
 using LuxMap.Modules.Assets.Entities;
 using LuxMap.Shared.Contracts.Enums;
 using LuxMap.Modules.WorkOrders.Entities;
+using LuxMap.Persistence;
 using LuxMap.Persistence.Audit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
@@ -22,7 +24,7 @@ public partial class WorkOrderTests
     private const string RecurringRoute = "/api/v1/survey-schedules/recurring";
 
     private async Task WithRecurringHost(Func<HttpClient, FakeTimeProvider, IServiceProvider, Task> test,
-        string who = "manager", string instant = "2025-11-04T03:00:00Z", string[]? communes = null)
+        string who = "manager", string instant = "2025-11-04T03:00:00Z", string[]? communes = null, IInterceptor? interceptor = null)
     {
         using var realClient = factory.CreateClient();
         var tokens = await (await realClient.PostLoginAsync(users[who].Username, factory.AccountPassword)).ReadTokensAsync();
@@ -31,6 +33,8 @@ public partial class WorkOrderTests
         {
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(clock);
+            if (interceptor is not null)
+                services.AddDbContext<LuxMapDbContext>((_, options) => options.AddInterceptors(interceptor));
         }));
         using var client = host.CreateClient();
         client.DefaultRequestHeaders.Authorization = new("Bearer", communes is null ? tokens.AccessToken
@@ -39,7 +43,7 @@ public partial class WorkOrderTests
     }
 
     private async Task<JsonElement> RecurringSend(HttpClient client, string method, string suffix, object? body,
-        int expected, string? code = null)
+        int expected, string? code = null, int published = 0)
     {
         var correlation = "recurring-" + Guid.NewGuid().ToString("N");
         using var request = new HttpRequestMessage(new HttpMethod(method), RecurringRoute + suffix);
@@ -52,8 +56,9 @@ public partial class WorkOrderTests
         if (expected >= 400 || method == "GET") Assert.Empty(events);
         else
         {
-            var audit = Assert.Single(events);
-            Assert.Equal(AuditEntityType.SurveyRecurringSchedule, audit.EntityType);
+            Assert.Equal(1 + published, events.Length);
+            var audit = Assert.Single(events, x => x.EntityType == AuditEntityType.SurveyRecurringSchedule);
+            Assert.Equal(published, events.Count(x => x.EntityType == AuditEntityType.WorkOrder && x.ActorKind == AuditActorKind.System));
             Assert.Equal(users["manager"].UserId, audit.ActorUserId);
         }
         if (expected == 204) { Assert.Empty(text); return default; }
@@ -67,7 +72,7 @@ public partial class WorkOrderTests
             day_of_week = day, assigned_to = assigned, note }, 201);
 
     [Fact]
-    public async Task Recurring_create_patch_reenable_and_delete_have_one_audit_and_correct_calendar()
+    public async Task Recurring_create_patch_reenable_and_delete_audit_each_change_and_use_the_effective_week()
     {
         await WithRecurringHost(async (client, clock, _) =>
         {
@@ -90,11 +95,11 @@ public partial class WorkOrderTests
             Assert.Equal(users["b"].UserId, enabled.GetProperty("assigned_to").GetString());
             Assert.Equal(JsonValueKind.Null, enabled.GetProperty("note").ValueKind);
             clock.Advance(TimeSpan.FromDays(30));
-            var unchanged = await RecurringSend(client, "PATCH", "/" + id, new { is_active = true, assigned_to = (string?)null }, 200);
-            Assert.Equal("2025-11-17", unchanged.GetProperty("starts_on_week").GetString());
-            Assert.Equal(JsonValueKind.Null, unchanged.GetProperty("assigned_to").ValueKind);
+            var updated = await RecurringSend(client, "PATCH", "/" + id, new { is_active = true, assigned_to = (string?)null }, 200, published: 1);
+            Assert.Equal("2025-12-15", updated.GetProperty("starts_on_week").GetString());
+            Assert.Equal(JsonValueKind.Null, updated.GetProperty("assigned_to").ValueKind);
             var list = await RecurringSend(client, "GET", "?commune_id=" + home, null, 200);
-            Assert.Equal("2025-11-19", Assert.Single(list.GetProperty("items").EnumerateArray()).GetProperty("first_occurrence_date").GetString());
+            Assert.Equal("2025-12-17", Assert.Single(list.GetProperty("items").EnumerateArray()).GetProperty("first_occurrence_date").GetString());
             await RecurringSend(client, "DELETE", "/" + id, null, 204);
             await RecurringSend(client, "DELETE", "/" + id, null, 404, "SURVEY_SCHEDULE_NOT_FOUND");
         });
