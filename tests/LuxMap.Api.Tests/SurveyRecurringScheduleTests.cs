@@ -7,9 +7,11 @@ using LuxMap.Modules.Identity.Auth;
 using LuxMap.Modules.Assets.Entities;
 using LuxMap.Shared.Contracts.Enums;
 using LuxMap.Modules.WorkOrders.Entities;
+using LuxMap.Persistence;
 using LuxMap.Persistence.Audit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
@@ -22,7 +24,7 @@ public partial class WorkOrderTests
     private const string RecurringRoute = "/api/v1/survey-schedules/recurring";
 
     private async Task WithRecurringHost(Func<HttpClient, FakeTimeProvider, IServiceProvider, Task> test,
-        string who = "manager", string instant = "2025-11-04T03:00:00Z", string[]? communes = null)
+        string who = "manager", string instant = "2025-11-04T03:00:00Z", string[]? communes = null, IInterceptor? interceptor = null)
     {
         using var realClient = factory.CreateClient();
         var tokens = await (await realClient.PostLoginAsync(users[who].Username, factory.AccountPassword)).ReadTokensAsync();
@@ -31,6 +33,8 @@ public partial class WorkOrderTests
         {
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(clock);
+            if (interceptor is not null)
+                services.AddDbContext<LuxMapDbContext>((_, options) => options.AddInterceptors(interceptor));
         }));
         using var client = host.CreateClient();
         client.DefaultRequestHeaders.Authorization = new("Bearer", communes is null ? tokens.AccessToken

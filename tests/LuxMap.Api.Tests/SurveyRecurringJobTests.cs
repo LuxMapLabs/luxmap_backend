@@ -1,13 +1,16 @@
 using System.Globalization;
+using System.Net.Http.Json;
 using LuxMap.Modules.WorkOrders;
 using LuxMap.Modules.WorkOrders.Jobs;
 using LuxMap.Modules.WorkOrders.Entities;
 using LuxMap.Modules.Identity.Entities;
+using LuxMap.Modules.Assets.Entities;
 using LuxMap.Modules.Notifications.Entities;
 using LuxMap.Persistence.Audit;
 using LuxMap.Persistence.Jobs;
 using LuxMap.Shared.Contracts.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -150,6 +153,110 @@ public partial class WorkOrderTests
             Assert.Equal(published, orders.Count);
             if (published == 1) Assert.Equal(new DateOnly(2025, 11, 10), orders[0].ScheduledDate);
         });
+    }
+
+    [Theory]
+    [InlineData("PATCH")]
+    [InlineData("DELETE")]
+    public async Task Recurring_job_and_manager_serialize_publication_on_the_schedule_row(string method)
+    {
+        await WithRecurringHost(async (client, clock, services) =>
+        {
+            var schedule = await NewRecurring(client, day: 1, assigned: users["a"].UserId);
+            var id = schedule.GetProperty("schedule_id").GetString()!;
+            var route = $"{RecurringRoute}/{id}";
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:05:00Z", CultureInfo.InvariantCulture));
+            await using var holder = services.GetRequiredService<JobContextFactory>().Open(home);
+            await using var transaction = await holder.Database.BeginTransactionAsync();
+            await holder.Database.ExecuteSqlAsync(
+                $"SELECT 1 FROM survey_recurring_schedule WHERE schedule_id = {id} FOR NO KEY UPDATE");
+
+            var job = RunRecurring(services, clock);
+            var edit = method == "PATCH" ? client.PatchAsJsonAsync(route, new { assigned_to = users["b"].UserId })
+                : client.DeleteAsync(route);
+            try
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                while (true)
+                {
+                    var waiters = await Db(db => db.Database.SqlQuery<int>($"""
+                        SELECT count(*)::int AS "Value" FROM pg_stat_activity
+                        WHERE datname = current_database() AND wait_event_type = 'Lock'
+                          AND query LIKE 'SELECT 1 FROM survey_recurring_schedule WHERE schedule_id = % FOR UPDATE'
+                        """).SingleAsync(deadline.Token));
+                    if (waiters == 2) break;
+                    Assert.False(job.IsCompleted || edit.IsCompleted, "Both callers must wait for the explicit schedule lock.");
+                    await Task.Delay(10, deadline.Token);
+                }
+                Assert.Empty(await RecurringOrders());
+            }
+            finally
+            {
+                await transaction.RollbackAsync();
+            }
+
+            await job;
+            using var response = await edit;
+            Assert.Equal(method == "PATCH" ? 200 : 204, (int)response.StatusCode);
+            var published = Assert.Single(await RecurringOrders());
+            Assert.Equal(new DateOnly(2025, 11, 10), published.ScheduledDate);
+            Assert.Equal(users["a"].UserId, published.AssignedTo);
+            Assert.Equal(1, await Db(db => db.Set<Notification>().IgnoreQueryFilters()
+                .CountAsync(x => x.EntityId == published.WorkOrderId)));
+        });
+    }
+
+    [Theory]
+    [InlineData("PATCH")]
+    [InlineData("DELETE")]
+    public async Task Recurring_publication_failure_rolls_back_the_order_notice_audit_and_edit(string method)
+    {
+        await WithRecurringHost(async (client, clock, _) =>
+        {
+            var schedule = await NewRecurring(client, day: 1, assigned: users["a"].UserId);
+            var route = "/" + schedule.GetProperty("schedule_id").GetString();
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:05:00Z", CultureInfo.InvariantCulture));
+            await RecurringSend(client, method, route, method == "PATCH" ? new { is_active = false } : null,
+                500, "INTERNAL_ERROR");
+            Assert.Empty(await RecurringOrders());
+            Assert.Equal(0, await Receipts());
+            Assert.Equal(0, await Db(db => db.Set<Notification>().IgnoreQueryFilters().CountAsync(n => n.CommuneId == home)));
+            var result = await RecurringSend(client, "GET", "?commune_id=" + home, null, 200);
+            Assert.True(Assert.Single(result.GetProperty("items").EnumerateArray()).GetProperty("is_active").GetBoolean());
+        }, interceptor: new RejectSavedRecurringOrder());
+    }
+
+    [Fact]
+    public async Task Recurring_publication_from_a_multi_commune_manager_uses_the_same_poles_as_the_job()
+    {
+        await WithRecurringHost(async (client, clock, _) =>
+        {
+            var schedule = await NewRecurring(client, day: 1, assigned: users["a"].UserId);
+            await Db(async db =>
+            {
+                using var system = db.EnterUnscopedSystemWriteBackdoor();
+                var road = await db.Set<RoadSegment>().IgnoreQueryFilters().SingleAsync(r => r.SegmentId == segment);
+                road.RoadClass = RoadClass.InterCommune;
+                return await db.SaveChangesAsync();
+            });
+            await PlantPole(0.2, road: segment, commune: foreign);
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:05:00Z", CultureInfo.InvariantCulture));
+
+            await RecurringSend(client, "PATCH", "/" + schedule.GetProperty("schedule_id").GetString(),
+                new { note = "Next week only" }, 200, published: 1);
+            Assert.Equal(users["a"].UserId, Assert.Single(await RecurringOrders()).AssignedTo);
+        }, communes: [home, foreign]);
+    }
+
+    private sealed class RejectSavedRecurringOrder : SaveChangesInterceptor
+    {
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context!.ChangeTracker.Entries<SurveyRecurringOccurrence>().Any())
+                throw new DbUpdateException("Injected failure after writing the recurring order and its receipt.");
+            return base.SavedChangesAsync(eventData, result, cancellationToken);
+        }
     }
 
     [Fact]

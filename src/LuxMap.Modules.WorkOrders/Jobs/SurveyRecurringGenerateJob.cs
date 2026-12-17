@@ -93,7 +93,7 @@ public sealed class SurveyRecurringGenerateJob(JobContextFactory contexts, WorkO
         var road = await db.Set<RoadSegment>().IgnoreQueryFilters().AsNoTracking().SingleAsync(x => x.SegmentId == schedule.SegmentId, ct);
         var eligible = await WorkOrderAssignees.EligibleUsers(db, commune).AsNoTracking()
             .Select(u => new DispatchEngineer(u.UserId, u.FullName, commune)).ToListAsync(ct);
-        var required = await WorkOrderAssignees.SurveyCommunes(db, [road.SegmentId], ct, includeReferencedRoad: true);
+        var required = await WorkOrderAssignees.SurveyCommunes(db, [road.SegmentId], ct, publicationCommune: commune);
         foreach (var requiredCommune in required)
         {
             var ids = await WorkOrderAssignees.EligibleUsers(db, requiredCommune).Select(u => u.UserId).ToArrayAsync(ct);
