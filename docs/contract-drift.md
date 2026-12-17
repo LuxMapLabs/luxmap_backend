@@ -4056,11 +4056,11 @@ Xem [Nhập tài sản chiếu sáng bằng Excel](ASSET-WORKBOOK-REVIEW.md).
 | `material` | string/null: reinforced_concrete, wood, steel, other | POST vắng/null = null. PUT vắng giữ, null xóa. |
 | `height_m` | number/null | Mét, hữu hạn > 0. POST vắng/null = null. PUT vắng giữ, null xóa. |
 | `cross_section_size_mm` | number/null | mm, hữu hạn > 0. Đo chân thân trụ không tính đế móng: tròn = đường kính ngoài, vuông = cạnh, đa giác = khoảng cách hai mặt đối diện. POST vắng/null = null. PUT vắng giữ, null xóa. |
-| `cross_section_shape` | string/null: round, square, polygon, other | POST vắng/null = null. PUT vắng giữ, null xóa. `other` + có kích thước ngang bắt buộc note mô tả cách đo. |
+| `cross_section_shape` | string/null: round, square, polygon, other | POST vắng/null = null. PUT vắng giữ, null xóa. `other` + có kích thước ngang bắt buộc cross_section_shape_other mô tả hình dạng và cách đo. |
 
-- **PP-1:** Kiểm tra điều kiện ghi chú trên dữ liệu cuối sau cập nhật. null/rỗng/toàn khoảng trắng bị từ chối, kể cả trụ có GPS. POST/PUT/PUT note trả 400 VALIDATION_FAILED (`details.field=note`). BE kiểm tra có nội dung, không suy luận ý nghĩa văn bản.
+- **PP-1 (cập nhật 17/12/2026):** Kiểm tra mô tả cách đo trong cross_section_shape_other trên dữ liệu cuối POST/PUT. Other + có kích thước thì null/rỗng/toàn khoảng trắng bị từ chối, kể cả có GPS; trả 400 VALIDATION_FAILED (`details.field=cross_section_shape_other`). PUT note độc lập. BE kiểm tra có nội dung, không suy luận ý nghĩa văn bản.
 - **PP-2:** Excel sheet Cột điện có năm cột tiếng Việt tương ứng. Có/Không, Bê tông cốt thép/Gỗ/Thép/Khác, Tròn/Vuông/Đa giác/Khác được chuẩn hóa thành mã JSON. Hai số đo phải là ô Number, ô chữ như "8.50" bị báo lỗi preview đúng sheet/dòng/trường. Số 8.50 và 8.5 không tạo diff.
-- **PP-3:** Ô trống/thiếu cột giữ dữ liệu trụ đang có; trụ mới mặc định false/null. Preview kết hợp dữ liệu file với giá trị hiện có để xét điều kiện note. Commit kiểm tra lại trong giao dịch; preview trước quy tắc mới phải tạo lại.
+- **PP-3:** Ô trống/thiếu cột giữ dữ liệu trụ đang có; trụ mới mặc định false/null. Preview kết hợp dữ liệu file với giá trị hiện có để xét điều kiện cross_section_shape_other. Commit kiểm tra lại trong giao dịch; preview trước quy tắc mới phải tạo lại.
 - **PP-4:** Migration AddPolePhysicalProperties thêm 5 cột và CHECK số dương hữu hạn/tập mã. Đơn vị triển khai apply migration trước bản app. Mẫu BE và file tĩnh trên web đồng bộ, giữ dropdown/ghi chú, không có Text Box trắng che bảng.
 
 Chi tiết và JSON: [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md). Trạng thái chờ review này áp dụng để web và mobile đối chiếu, không ghi nhận đã thông báo ngoài repo.
@@ -4078,7 +4078,14 @@ Sheet Bóng đèn bổ sung cột tùy chọn **Nhà sản xuất** → `manufac
 - POST/PUT `/api/v1/assets/poles[/{poleId}]` thêm `material_other` và `cross_section_shape_other`, nullable string, trim, tối đa 128 ký tự. Cả hai không bắt buộc. POST vắng/null = null; PUT vắng giữ khi lựa chọn tương ứng vẫn other, null/chuỗi trắng xóa.
 - Tên có nội dung chỉ hợp lệ khi material/cross_section_shape tương ứng là other; sai trả 400 VALIDATION_FAILED (`details.field` tên trường). Đổi lựa chọn sang loại chuẩn/null tự xóa tên đang có nếu không gửi nội dung mới.
 - GET `/assets/poles` trong items, `/assets/poles/{poleId}` trong pole, `/map/poles/{poleId}` cấp gốc thêm hai trường. Không mở rộng map layer/sync. Quyền và phân trang không đổi.
-- Tên tiết diện không thay ghi chú cách đo. Other + có kích thước cần note, kích thước null không bắt buộc note.
+- Theo cập nhật 17/12/2026, cross_section_shape_other chứa tên tiết diện và cách đo; other + có kích thước bắt buộc trường này, kích thước null không bắt buộc. note dành cho vị trí/hiện trường.
 - Workbook Cột điện thêm **Chất liệu khác**, **Hình dạng tiết diện khác**, hỗ trợ preview/commit/export, file cũ và ô trống giữ dữ liệu khi vẫn other; chuyển loại chuẩn tự xóa tên cũ và tạo diff. Preview trước phiên bản quy tắc mới phải tạo lại.
 - Migration `AddPoleOtherDescriptions` thêm hai cột nullable với CHECK chỉ có tên khi lựa chọn other, không backfill. Apply trước bản ứng dụng.
 - Web chỉ đồng bộ `public/templates/assets-workbook.xlsx`; việc hiển thị ô nhập có điều kiện là hướng dẫn tích hợp, chưa sửa mã giao diện. Chi tiết: [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md#tên-tự-nhập-cho-lựa-chọn-khác).
+
+
+### ASSET-POLE-PHYSICAL — tách ghi chú vị trí và mô tả cách đo (17/12/2026)
+
+Chủ tính năng đã duyệt kế hoạch thay đổi; chờ review tích hợp, chưa merge phần này. Điều kiện other + có kích thước chuyển hoàn toàn từ note sang cross_section_shape_other ở POST/PUT trụ và Excel preview/commit. Lỗi mới chỉ đúng `cross_section_shape_other`; giới hạn 128 ký tự và quy tắc PUT giữ khi thiếu/null xóa không đổi. Kích thước null không bắt buộc mô tả.
+
+PUT `/assets/poles/{poleId}/note` không kiểm tra cách đo. Giữ rule ghi chú vị trí hiện có, gồm Excel yêu cầu ghi chú cho trụ mới chưa GPS. Không tự chuyển dữ liệu note cũ, không migration. Các hồ sơ cũ thiếu mô tả sẽ cần bổ sung khi cập nhật thông số/import. Các phiên preview cũ cần tạo lại. Mẫu BE/web sửa hướng dẫn cột, không đổi code giao diện. Xem [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md).

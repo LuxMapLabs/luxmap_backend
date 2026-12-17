@@ -53,8 +53,8 @@ public sealed partial class AssetImportService
             }
 
             foreach (var row in included.Select(x => x.Row).Where(x => x.Kind == ImportKind.Poles))
-                if (MissingPoleMeasurementNote(row))
-                    throw InvalidReview($"Dòng {row.Row}: Tiết diện Khác có kích thước ngang cần ghi chú mô tả cách đo.", "note");
+                if (MissingPoleMeasurementDescription(row))
+                    throw InvalidReview($"Dòng {row.Row}: Tiết diện Khác có kích thước ngang cần nhập tên hình dạng và cách đo vào Hình dạng tiết diện khác.", "cross_section_shape_other");
             await ValidateReviewedRoutesAsync(included.Select(x => x.Row), session.CommuneId, ct);
             foreach (var group in included.GroupBy(x => x.Row.Kind))
             {

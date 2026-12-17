@@ -21,7 +21,7 @@ public sealed partial class AssetImportService
     private sealed record ReviewPlan(IReadOnlyList<Candidate> Candidates, IReadOnlyList<ReviewedImportItem> Items,
         IReadOnlyList<ReviewedImportConflict> Conflicts, IReadOnlyList<ReviewedImportIssue> Errors, string InventoryHash, int Version = 0);
 
-    private const int ReviewPlanVersion = 4;
+    private const int ReviewPlanVersion = 5;
 
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(1);
     private static string TypeOf(ImportKind kind) => kind.ToString().ToLowerInvariant()[..^1];
@@ -233,11 +233,11 @@ public sealed partial class AssetImportService
         };
     }
 
-    private static bool MissingPoleMeasurementNote(Candidate row)
+    private static bool MissingPoleMeasurementDescription(Candidate row)
     {
         string? Final(string key) => row.Cells.GetValueOrDefault(key) ?? row.Existing?.Fields.GetValueOrDefault(key);
-        return LuxMap.Modules.Assets.Crud.PolePhysicalInput.MissingMeasurementNote(
-            Final("cross_section_shape"), Final("cross_section_size_mm") is not null, Final("note"));
+        return LuxMap.Modules.Assets.Crud.PolePhysicalInput.MissingMeasurementDescription(
+            Final("cross_section_shape"), Final("cross_section_size_mm") is not null, Final("cross_section_shape_other"));
     }
 
     private static void ValidateReviewRow(Candidate row, CommuneBoundaryGuard.Outline outline, string dataSource, List<ReviewedImportIssue> output)
@@ -288,8 +288,8 @@ public sealed partial class AssetImportService
                     reader.Fail("length_m", "Tuyến có hình tuyến cần chiều dài.");
                 break;
             case ImportKind.Poles:
-                if (MissingPoleMeasurementNote(row))
-                    reader.Fail("note", "Tiết diện Khác có kích thước ngang cần ghi chú mô tả cách đo.");
+                if (MissingPoleMeasurementDescription(row))
+                    reader.Fail("cross_section_shape_other", "Tiết diện Khác có kích thước ngang cần nhập tên hình dạng và cách đo vào Hình dạng tiết diện khác.");
                 foreach (var (field, choiceKey) in new[] { ("material_other", "material"), ("cross_section_shape_other", "cross_section_shape") })
                 {
                     var choice = reader.Optional(choiceKey) ?? row.Existing?.Fields.GetValueOrDefault(choiceKey);

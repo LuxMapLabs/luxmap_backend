@@ -79,43 +79,50 @@ public sealed class PolePhysicalPropertiesTests(AssetImportFixture fixture) : As
         ["geom_wkt"] = "POINT(106.49 10.97)", ["note"] = note,
         ["external_ref"] = "PHYSICAL-NOTE", ["height_m"] = 8.5,
         ["cross_section_shape"] = "other", ["cross_section_size_mm"] = 200,
+        ["cross_section_shape_other"] = "Lục giác, đo giữa hai mặt đối diện tại chân trụ",
     };
 
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public async Task Other_section_with_size_requires_measurement_note_even_with_gps(string? note)
+    public async Task Other_section_with_size_requires_shape_description_even_when_location_note_and_gps_exist(string? description)
     {
-        using var client = Client();
-        using var response = await client.PostAsJsonAsync("/api/v1/assets/poles", PhysicalBody(note));
+        using var client = Client(); var body = PhysicalBody("Trụ cạnh cổng trường");
+        body["cross_section_shape_other"] = description;
+        using var response = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var error = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("note", error.GetProperty("error").GetProperty("details").GetProperty("field").GetString());
+        Assert.Equal("cross_section_shape_other", error.GetProperty("error").GetProperty("details").GetProperty("field").GetString());
     }
 
     [Fact]
-    public async Task Put_checks_final_state_and_the_note_endpoint_cannot_clear_a_required_note()
+    public async Task Put_checks_final_description_state_while_location_note_is_independent()
     {
-        using var client = Client();
-        var body = PhysicalBody("Đo ngang chân thân trụ, không tính đế móng");
+        using var client = Client(); var body = PhysicalBody("Trụ cạnh cổng trường");
         using var created = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var url = created.Headers.Location!.ToString();
-        body.Remove("note"); body.Remove("cross_section_shape"); body.Remove("cross_section_size_mm");
+        body.Remove("cross_section_shape"); body.Remove("cross_section_size_mm"); body.Remove("cross_section_shape_other");
+        body["note"] = null;
         using var preserved = await client.PutAsJsonAsync(url, body);
         Assert.Equal(HttpStatusCode.NoContent, preserved.StatusCode);
-        foreach (var note in new string?[] { null, "   " })
+        foreach (var note in new string?[] { null, "   ", "Ghi chú hiện trường mới" })
         {
-            body["note"] = note;
+            using var changedNote = await client.PutAsJsonAsync(url + "/note", new { note });
+            Assert.Equal(HttpStatusCode.OK, changedNote.StatusCode);
+        }
+        foreach (var description in new string?[] { null, "   " })
+        {
+            body["cross_section_shape_other"] = description;
             using var denied = await client.PutAsJsonAsync(url, body);
             Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
-            using var deniedNote = await client.PutAsJsonAsync(url + "/note", new { note });
-            Assert.Equal(HttpStatusCode.BadRequest, deniedNote.StatusCode);
+            var error = await denied.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("cross_section_shape_other", error.GetProperty("error").GetProperty("details").GetProperty("field").GetString());
         }
         var unchanged = await client.GetFromJsonAsync<JsonElement>(url);
-        Assert.Equal("Đo ngang chân thân trụ, không tính đế móng", unchanged.GetProperty("pole").GetProperty("note").GetString());
-        body["note"] = null; body["cross_section_shape"] = "round";
+        Assert.Equal("Lục giác, đo giữa hai mặt đối diện tại chân trụ", unchanged.GetProperty("pole").GetProperty("cross_section_shape_other").GetString());
+        body.Remove("cross_section_shape_other"); body["cross_section_shape"] = "round";
         using var round = await client.PutAsJsonAsync(url, body);
         Assert.Equal(HttpStatusCode.NoContent, round.StatusCode);
         body["cross_section_shape"] = "other";
@@ -124,6 +131,11 @@ public sealed class PolePhysicalPropertiesTests(AssetImportFixture fixture) : As
         body["cross_section_size_mm"] = null;
         using var withoutSize = await client.PutAsJsonAsync(url, body);
         Assert.Equal(HttpStatusCode.NoContent, withoutSize.StatusCode);
+        // Legacy records may lack the new description; editing only their location note remains allowed.
+        await Fixture.QueryAsync(async db => { await db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE pole SET cross_section_size_mm = 200, cross_section_shape_other = NULL WHERE commune_id = {Commune} AND external_ref = 'PHYSICAL-NOTE'"); return true; });
+        using var legacyNote = await client.PutAsJsonAsync(url + "/note", new { note = (string?)null });
+        Assert.Equal(HttpStatusCode.OK, legacyNote.StatusCode);
     }
 
     [Theory]
@@ -134,6 +146,7 @@ public sealed class PolePhysicalPropertiesTests(AssetImportFixture fixture) : As
         using var client = Client();
         var body = PhysicalBody("Đo ngang chân trụ");
         body["cross_section_shape"] = "round";
+        body.Remove("cross_section_shape_other");
         body["data_source"] = "public_imagery";
         body[key] = 8.5;
         using var created = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
@@ -151,16 +164,17 @@ public sealed class PolePhysicalPropertiesTests(AssetImportFixture fixture) : As
     }
 
     [Fact]
-    public async Task Preview_requires_note_for_new_and_existing_other_sections_with_size()
+    public async Task Preview_requires_shape_description_for_new_and_existing_other_sections_with_size()
     {
-        AssetWorkbookFile.Sheet Sheet(string code, string? note) => new("Cột điện",
-            ["Mã cột", "Vị trí cột", "Hình dạng tiết diện trụ", "Kích thước ngang trụ (mm)", "Ghi chú"],
+        AssetWorkbookFile.Sheet Sheet(string code, string? description, string? locationNote = null) => new("Cột điện",
+            ["Mã cột", "Vị trí cột", "Hình dạng tiết diện trụ", "Kích thước ngang trụ (mm)", "Hình dạng tiết diện khác", "Ghi chú"],
             [(2, Row(("Mã cột", code), ("Vị trí cột", "POINT(106.49 10.97)"),
-                ("Hình dạng tiết diện trụ", "Khác"), ("Kích thước ngang trụ (mm)", 200), ("Ghi chú", note)))]);
-        var invalid = await PreviewWorkbook(AssetWorkbookFile.Create(Sheet("NEW-OTHER", null)));
+                ("Hình dạng tiết diện trụ", "Khác"), ("Kích thước ngang trụ (mm)", 200),
+                ("Hình dạng tiết diện khác", description), ("Ghi chú", locationNote)))]);
+        var invalid = await PreviewWorkbook(AssetWorkbookFile.Create(Sheet("NEW-OTHER", null, "Trụ cạnh cổng trường")));
         Assert.Equal("invalid", invalid.GetProperty("status").GetString());
-        Assert.Contains(invalid.GetProperty("errors").EnumerateArray(), e => e.GetProperty("field").GetString() == "note");
-        var valid = await PreviewWorkbook(AssetWorkbookFile.Create(Sheet("NEW-OTHER", "Đo ngang tại chân trụ")));
+        Assert.Contains(invalid.GetProperty("errors").EnumerateArray(), e => e.GetProperty("field").GetString() == "cross_section_shape_other");
+        var valid = await PreviewWorkbook(AssetWorkbookFile.Create(Sheet("NEW-OTHER", "Lục giác, đo ngang giữa hai mặt đối diện")));
         Assert.Empty(valid.GetProperty("errors").EnumerateArray());
         using var client = Client();
         using var committed = await client.PostAsJsonAsync("/api/v1/assets/import/workbook/commit", new {
@@ -171,16 +185,30 @@ public sealed class PolePhysicalPropertiesTests(AssetImportFixture fixture) : As
         Assert.Equal(HttpStatusCode.OK, committed.StatusCode);
         var retained = await PreviewWorkbook(AssetWorkbookFile.Create(Sheet("NEW-OTHER", null)));
         Assert.Equal("ready", retained.GetProperty("status").GetString());
-        // Simulate old data created before this validation, then verify effective values on a partial import.
         await Fixture.QueryAsync(async db => {
-            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE pole SET note = NULL WHERE commune_id = {Commune} AND external_ref = 'NEW-OTHER'");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE pole SET cross_section_shape_other = NULL WHERE commune_id = {Commune} AND external_ref = 'NEW-OTHER'");
             return true;
         });
         var partial = new AssetWorkbookFile.Sheet("Cột điện", ["Mã cột", "Chiều cao trụ (m)"],
             [(2, Row(("Mã cột", "NEW-OTHER"), ("Chiều cao trụ (m)", 9)))]);
         invalid = await PreviewWorkbook(AssetWorkbookFile.Create(partial));
         Assert.Equal("invalid", invalid.GetProperty("status").GetString());
+        Assert.Contains(invalid.GetProperty("errors").EnumerateArray(), e => e.GetProperty("field").GetString() == "cross_section_shape_other");
+    }
+
+    [Fact]
+    public async Task A_new_unlocated_pole_still_requires_a_location_note_in_excel()
+    {
+        var sheet = new AssetWorkbookFile.Sheet("Cột điện",
+            ["Mã cột", "Hình dạng tiết diện trụ", "Kích thước ngang trụ (mm)", "Hình dạng tiết diện khác", "Ghi chú"],
+            [(2, Row(("Mã cột", "NO-GPS"), ("Hình dạng tiết diện trụ", "Khác"), ("Kích thước ngang trụ (mm)", 200),
+                ("Hình dạng tiết diện khác", "Lục giác, đo giữa hai mặt đối diện")))]);
+        var invalid = await PreviewWorkbook(AssetWorkbookFile.Create(sheet));
+        Assert.Equal("invalid", invalid.GetProperty("status").GetString());
         Assert.Contains(invalid.GetProperty("errors").EnumerateArray(), e => e.GetProperty("field").GetString() == "note");
+        sheet.Rows[0].Cells["Ghi chú"] = "Trụ cạnh cổng trường";
+        var valid = await PreviewWorkbook(AssetWorkbookFile.Create(sheet));
+        Assert.Empty(valid.GetProperty("errors").EnumerateArray());
     }
 
     [Fact]
@@ -205,6 +233,7 @@ public sealed class PolePhysicalPropertiesTests(AssetImportFixture fixture) : As
         Assert.Equal(HttpStatusCode.NoContent, kept.StatusCode);
         detail = await client.GetFromJsonAsync<JsonElement>(url);
         Assert.Equal("Lục giác", detail.GetProperty("pole").GetProperty("cross_section_shape_other").GetString());
+        body["cross_section_size_mm"] = null;
         body["material_other"] = null; body["cross_section_shape_other"] = "   ";
         using var cleared = await client.PutAsJsonAsync(url, body);
         Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
@@ -247,17 +276,19 @@ public sealed class PolePhysicalPropertiesTests(AssetImportFixture fixture) : As
     }
 
     [Fact]
-    public async Task A_custom_shape_name_does_not_replace_the_required_measurement_note()
+    public async Task A_shape_description_with_size_allows_null_note_and_missing_description_requires_null_size()
     {
         using var client = Client(); var body = PhysicalBody(null);
-        body["cross_section_shape_other"] = "Lục giác";
-        using var denied = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
-        Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
-        var error = await denied.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("note", error.GetProperty("error").GetProperty("details").GetProperty("field").GetString());
-        body["cross_section_size_mm"] = null;
+        body["cross_section_shape_other"] = "Lục giác, đo giữa hai mặt đối diện";
         using var allowed = await client.PostAsJsonAsync("/api/v1/assets/poles", body);
         Assert.Equal(HttpStatusCode.Created, allowed.StatusCode);
+        var url = allowed.Headers.Location!.ToString();
+        body["cross_section_shape_other"] = null;
+        using var denied = await client.PutAsJsonAsync(url, body);
+        Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
+        body["cross_section_size_mm"] = null;
+        using var noSize = await client.PutAsJsonAsync(url, body);
+        Assert.Equal(HttpStatusCode.NoContent, noSize.StatusCode);
     }
 
     private static Dictionary<string, string> PoleCells(byte[] bytes)
@@ -378,7 +409,7 @@ public sealed class PolePhysicalInputTests
         using var doc = JsonDocument.Parse(json);
         JsonElement Value(string key) => field == key ? doc.RootElement : default;
         Assert.Throws<LuxMap.Shared.Http.LuxMapException>(() => PolePhysicalInput.Apply(pole,
-            Value("is_owned"), Value("material"), Value("height_m"), Value("cross_section_size_mm"), Value("cross_section_shape"), pole.Note));
+            Value("is_owned"), Value("material"), Value("height_m"), Value("cross_section_size_mm"), Value("cross_section_shape")));
         Assert.True(pole.IsOwned); Assert.Equal("steel", pole.Material); Assert.Equal(8, pole.HeightM);
     }
 }

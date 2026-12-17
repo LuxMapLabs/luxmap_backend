@@ -40,7 +40,7 @@ public sealed class AssetImportController(AssetImportService service) : Controll
     /// <summary>Reviews an asset workbook against the commune inventory.</summary>
     /// <remarks>Pole height_m and cross_section_size_mm must use numeric Excel cells (not text such as "8.50").
     /// Numeric 8.50 and stored 8.5 compare equal. When the resulting pole has cross_section_shape=other and a size,
-    /// note must describe the measurement method, including when GPS is present. Errors identify sheet, row and field.</remarks>
+    /// cross_section_shape_other must describe the shape and measurement method, including when GPS is present. Errors identify sheet, row and field.</remarks>
     [HttpPost("workbook/preview")]
     [RequestSizeLimit(MaxUploadBytes)]
     [ProducesResponseType<ReviewedImportPreview>(StatusCodes.Status200OK)]
@@ -61,7 +61,7 @@ public sealed class AssetImportController(AssetImportService service) : Controll
     }
 
     /// <summary>Commits the selected asset changes from a reviewed workbook.</summary>
-    /// <remarks>Rechecks the required measurement note for other pole sections with a size before saving.
+    /// <remarks>Rechecks the required cross_section_shape_other description for other pole sections with a size before saving.
     /// Preview sessions made before these validation rules must be recreated (IMPORT_PREVIEW_STALE).</remarks>
     [HttpPost("workbook/commit")]
     [ProducesResponseType<ReviewedImportResult>(StatusCodes.Status200OK)]
