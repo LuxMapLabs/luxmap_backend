@@ -25,9 +25,10 @@ internal static class WorkOrderAssignees
                 new Dictionary<string, object?> { ["assigned_to"] = assigned });
     }
 
-    internal static async Task RequireSurveyAssignee(LuxMapDbContext db, string assigned, string[] ids, CancellationToken ct)
+    internal static async Task RequireSurveyAssignee(LuxMapDbContext db, string assigned, string[] ids, CancellationToken ct,
+        string? publicationCommune = null)
     {
-        foreach (var commune in await SurveyCommunes(db, ids, ct))
+        foreach (var commune in await SurveyCommunes(db, ids, ct, publicationCommune))
             await RequireAssignee(db, assigned, commune, ct);
     }
 

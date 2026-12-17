@@ -19,7 +19,8 @@ namespace LuxMap.Api.Tests;
 
 public partial class WorkOrderTests
 {
-    private static async Task RunRecurring(IServiceProvider services, FakeTimeProvider clock, string? correlation = null, RecurringLog? logger = null)
+    private static async Task RunRecurring(IServiceProvider services, FakeTimeProvider clock, string? correlation = null,
+        RecurringLog? logger = null, bool expectError = false)
     {
         logger ??= new RecurringLog();
         var job = new SurveyRecurringGenerateJob(services.GetRequiredService<JobContextFactory>(),
@@ -27,7 +28,8 @@ public partial class WorkOrderTests
         Assert.Equal("survey_recurring_generate", job.Name);
         Assert.Equal(TimeSpan.FromMinutes(15), job.Interval);
         await job.RunAsync(clock.GetUtcNow().UtcDateTime, correlation ?? "job:survey_recurring_generate:" + Guid.NewGuid().ToString("N"), default);
-        Assert.DoesNotContain(logger.Levels, level => level >= LogLevel.Error);
+        if (expectError) Assert.Contains(LogLevel.Error, logger.Levels);
+        else Assert.DoesNotContain(logger.Levels, level => level >= LogLevel.Error);
     }
 
     private Task<List<WorkOrder>> RecurringOrders() => Db(db => db.Set<WorkOrder>().IgnoreQueryFilters()
@@ -227,6 +229,38 @@ public partial class WorkOrderTests
     }
 
     [Fact]
+    public async Task Recurring_job_rolls_back_an_earlier_order_when_the_later_save_fails()
+    {
+        await WithRecurringHost(async (client, clock, services) =>
+        {
+            await NewRecurring(client, day: 7, assigned: users["a"].UserId, note: "recurring-job-rollback-test");
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-13T10:05:00Z", CultureInfo.InvariantCulture));
+            var correlation = "recurring-job-rollback-" + Guid.NewGuid().ToString("N");
+
+            // At this cutoff, Sunday 16/11 and Sunday 23/11 are both eligible. Reject only the
+            // second insert tagged by this fixture, after the first has staged notice and audit.
+            await Db(db => db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE work_order ADD CONSTRAINT recurring_test_reject_later_order
+                CHECK (note IS DISTINCT FROM 'recurring-job-rollback-test' OR scheduled_date <> DATE '2025-11-23') NOT VALID
+                """));
+            try
+            {
+                await RunRecurring(services, clock, correlation, expectError: true);
+                Assert.Empty(await RecurringOrders());
+                Assert.Equal(0, await Receipts());
+                Assert.Equal(0, await Db(db => db.Set<Notification>().IgnoreQueryFilters().CountAsync(n => n.CommuneId == home)));
+                Assert.Equal(0, await Db(db => db.Set<AuditEvent>().IgnoreQueryFilters().CountAsync(x => x.CorrelationId == correlation)));
+            }
+            finally
+            {
+                await Db(db => db.Database.ExecuteSqlRawAsync("ALTER TABLE work_order DROP CONSTRAINT recurring_test_reject_later_order"));
+            }
+            await RunRecurring(services, clock);
+            Assert.Equal(2, (await RecurringOrders()).Count);
+        });
+    }
+
+    [Fact]
     public async Task Recurring_publication_from_a_multi_commune_manager_uses_the_same_poles_as_the_job()
     {
         await WithRecurringHost(async (client, clock, _) =>
@@ -243,8 +277,9 @@ public partial class WorkOrderTests
             clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:05:00Z", CultureInfo.InvariantCulture));
 
             await RecurringSend(client, "PATCH", "/" + schedule.GetProperty("schedule_id").GetString(),
-                new { note = "Next week only" }, 200, published: 1);
+                new { assigned_to = users["a"].UserId, note = "Next week only" }, 200, published: 1);
             Assert.Equal(users["a"].UserId, Assert.Single(await RecurringOrders()).AssignedTo);
+            await NewRecurring(client, day: 2, assigned: users["a"].UserId);
         }, communes: [home, foreign]);
     }
 

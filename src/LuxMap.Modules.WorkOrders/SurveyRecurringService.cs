@@ -69,7 +69,7 @@ public sealed class SurveyRecurringService(LuxMapDbContext db, ICurrentActorAcce
     {
         if (assigned is null) return;
         await WorkOrderAssignees.RequireAssignee(db, assigned, commune, ct);
-        await WorkOrderAssignees.RequireSurveyAssignee(db, assigned, [segment], ct);
+        await WorkOrderAssignees.RequireSurveyAssignee(db, assigned, [segment], ct, publicationCommune: commune);
     }
 
     private static string? Note(string? value)
