@@ -448,7 +448,7 @@ public partial class WorkOrderTests
             var json = await Preview(client, new { task_kinds = new[] { "pole_gps_update" }, commune_id = home });
             var shift = Assert.Single(json.GetProperty("proposals").EnumerateArray());
             Assert.Equal([ready, rig, released], Strings(shift, "pole_ids"));
-            Assert.Equal(("Cập nhật vị trí 3 cột - WO test road", segment, 3), (shift.GetProperty("title").GetString(),
+            Assert.Equal(("Cập nhật vị trí và trạng thái đèn 3 cột - WO test road", segment, 3), (shift.GetProperty("title").GetString(),
                 shift.GetProperty("segment_id").GetString(), shift.GetProperty("pole_count").GetInt32()));
             Assert.Equal(JsonValueKind.Null, shift.GetProperty("max_severity").ValueKind);
             // No fault in this commune: its engineers must be read for the poles alone.
