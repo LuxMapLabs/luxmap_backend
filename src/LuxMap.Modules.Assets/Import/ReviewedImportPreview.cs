@@ -251,6 +251,7 @@ public sealed partial class AssetImportService
         if (row.Kind == ImportKind.Fixtures && row.Code.Length > 64) reader.Fail(CodeColumn(row.Kind), "Mã tối đa 64 ký tự.");
         foreach (var column in new[] { "segment_name", "cabinet_name", "feeder_name", "managing_unit" })
             if (reader.Optional(column)?.Length > 256) reader.Fail(column, "Tối đa 256 ký tự.");
+        if (reader.Optional("manufacturer")?.Length > 128) reader.Fail("manufacturer", "Nhà sản xuất tối đa 128 ký tự.");
         if (reader.Optional("lamp_model")?.Length > 128) reader.Fail("lamp_model", "Model tối đa 128 ký tự.");
         if (reader.Optional("note")?.Length > 1000) reader.Fail("note", "Ghi chú tối đa 1000 ký tự.");
         foreach (var key in new[] { "cabinet_source", "feeder_source" })

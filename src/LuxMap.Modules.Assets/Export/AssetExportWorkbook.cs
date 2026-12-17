@@ -88,7 +88,7 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
             [ImportKind.Fixtures] = fixtures.Where(x => Include("fixtures", x.FixtureId, x.CommuneId, x.LampCode,
                     string.IsNullOrWhiteSpace(x.LampCode) ? "Bộ đèn thiếu mã đèn thực tế." :
                     poleRefs.GetValueOrDefault(x.PoleId) is null ? "Cột của bộ đèn thiếu mã kiểm kê hoặc ngoài phạm vi." : null))
-                .Select(x => Values(("pole_external_ref", poleRefs[x.PoleId]), ("lamp_code", x.LampCode), ("lamp_model", x.LampModel),
+                .Select(x => Values(("pole_external_ref", poleRefs[x.PoleId]), ("lamp_code", x.LampCode), ("lamp_model", x.LampModel), ("manufacturer", x.Manufacturer),
                     ("fixture_type", WireEnum.Name(x.FixtureType)), ("power_source", WireEnum.Name(x.PowerSource)), ("lamp_watt", x.LampWatt),
                     ("install_date", x.InstallDate), ("removed_date", x.RemovedDate), ("warranty_expiry", x.WarrantyExpiry),
                     ("note", x.Note), ("rated_lifetime_hours", x.RatedLifetimeHours))).ToList(),

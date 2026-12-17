@@ -45,7 +45,7 @@ public sealed partial class AssetImportService
             ("geom_wkt", x.Geom), ("near_sensitive_poi", x.NearSensitivePoi), ("note", x.Note),
             ("data_source", WireEnum.Name(x.DataSource)), ("install_date", x.InstallDate), ("managing_unit", x.ManagingUnit), ("is_owned", x.IsOwned), ("material", x.Material), ("height_m", x.HeightM), ("cross_section_size_mm", x.CrossSectionSizeMm), ("cross_section_shape", x.CrossSectionShape))));
         var lamps = fixtures.Select(x => Record(ImportKind.Fixtures, x.FixtureId, x.LampCode, x.UpdatedAt,
-            ("lamp_code", x.LampCode), ("lamp_model", x.LampModel), ("pole_external_ref", Link(poleCodes, x.PoleId)),
+            ("lamp_code", x.LampCode), ("lamp_model", x.LampModel), ("manufacturer", x.Manufacturer), ("pole_external_ref", Link(poleCodes, x.PoleId)),
             ("pole_id", x.PoleId), ("fixture_type", WireEnum.Name(x.FixtureType)), ("power_source", WireEnum.Name(x.PowerSource)),
             ("data_source", WireEnum.Name(x.DataSource)), ("lamp_watt", x.LampWatt), ("lamp_count", x.LampCount),
             ("install_date", x.InstallDate), ("removed_date", x.RemovedDate), ("warranty_expiry", x.WarrantyExpiry),

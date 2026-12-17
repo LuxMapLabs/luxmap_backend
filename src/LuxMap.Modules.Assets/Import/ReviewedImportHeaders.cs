@@ -26,7 +26,7 @@ internal static class ReviewedImportHeaders
             ("Kích thước ngang trụ (mm)", "cross_section_size_mm"), ("Hình dạng tiết diện trụ", "cross_section_shape")),
         [ImportKind.Fixtures] = Map(
             ("Gắn trên cột", "pole_external_ref"), ("Mã đèn", "lamp_code"), ("Mã đèn thực tế", "lamp_code"),
-            ("Model đèn", "lamp_model"), ("Loại đèn", "fixture_type"), ("Nguồn điện", "power_source"),
+            ("Model đèn", "lamp_model"), ("Nhà sản xuất", "manufacturer"), ("Loại đèn", "fixture_type"), ("Nguồn điện", "power_source"),
             ("Công suất (W)", "lamp_watt"), ("Ngày lắp", "install_date"), ("Ngày tháo", "removed_date"),
             ("Hết bảo hành", "warranty_expiry"), ("Ghi chú", "note"), ("Tuổi thọ danh định (giờ)", "rated_lifetime_hours")),
     };
@@ -40,7 +40,7 @@ internal static class ReviewedImportHeaders
         {
             ImportKind.Cabinets => new[] { "install_date", "managing_unit", "rated_capacity_kva", "maintenance_interval_months" },
             ImportKind.Poles => ["install_date", "managing_unit", "is_owned", "material", "height_m", "cross_section_size_mm", "cross_section_shape"],
-            ImportKind.Fixtures => ["lamp_code", "lamp_model", "rated_lifetime_hours"],
+            ImportKind.Fixtures => ["lamp_code", "lamp_model", "rated_lifetime_hours", "manufacturer"],
             _ => [],
         };
         var required = layout.Kind == ImportKind.Fixtures

@@ -170,6 +170,8 @@ public sealed partial class AssetImportService
             var fixture = id is null ? new Fixture { PoleId = targetPoleId, CommuneId = commune } : fixtures[id];
             fixture.LampCode = row.Code;
             if (row.Cells.TryGetValue("lamp_model", out var model)) fixture.LampModel = model;
+            if (row.Cells.TryGetValue("manufacturer", out var manufacturer) && !string.IsNullOrWhiteSpace(manufacturer))
+                fixture.Manufacturer = LuxMap.Modules.Assets.Crud.FixtureInput.Text(manufacturer, 128, "manufacturer");
 
             if (action != "ASSIGN_CODE_TO_EXISTING")
             {

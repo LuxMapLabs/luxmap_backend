@@ -2017,7 +2017,7 @@
         "tags": [
           "AssetImport"
         ],
-        "description": "Pole height_m and cross_section_size_mm require Excel Number cells, not text such as 8.50. Numeric 8.50 equals stored 8.5. Errors identify sheet, row and field. The effective pole state combines nonblank workbook values with stored values. cross_section_shape=other with a size requires note describing how it was measured, even when GPS exists.",
+        "description": "Pole height_m and cross_section_size_mm require Excel Number cells, not text such as 8.50. Numeric 8.50 equals stored 8.5. Errors identify sheet, row and field. Fixture manufacturer (Nhà sản xuất) is optional, trimmed, at most 128 characters. Missing/blank preserves an existing value. The effective pole state combines nonblank workbook values with stored values. cross_section_shape=other with a size requires note describing how it was measured, even when GPS exists.",
         "requestBody": {
           "content": {
             "multipart/form-data": {
