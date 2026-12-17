@@ -214,7 +214,7 @@ Sheet Cột điện hỗ trợ 7 cột về sở hữu, chất liệu, chiều c
 
 ### Kiểu ô số và tiết diện Khác
 
-Hai cột Chiều cao trụ (m) và Kích thước ngang trụ (mm) phải dùng ô Number. Số dạng chữ (ví dụ "8.50") báo lỗi tại preview, không tạo conflict để người dùng chọn. Số 8.50 và 8.5 được xem như nhau. Với tiết diện Khác và có kích thước ngang, Ghi chú phải mô tả cách đo. Preview xét cả dữ liệu đang lưu khi ô trống/thiếu cột; commit kiểm tra lại. File mẫu tải trên web được đồng bộ tại public/templates/assets-workbook.xlsx, giữ cùng nội dung với mẫu BE.
+Hai cột Chiều cao trụ (m) và Kích thước ngang trụ (mm) phải dùng ô Number. Số dạng chữ (ví dụ "8.50") báo lỗi tại preview, không tạo conflict để người dùng chọn. Số 8.50 và 8.5 được xem như nhau. Với tiết diện Khác và có kích thước ngang, Hình dạng tiết diện khác phải có tên hình dạng và cách đo. Ghi chú dành cho vị trí/hiện trường. Preview xét cả dữ liệu đang lưu khi ô trống/thiếu cột; commit kiểm tra lại. File mẫu tải trên web được đồng bộ tại public/templates/assets-workbook.xlsx, giữ cùng nội dung với mẫu BE.
 
 
 ### Nhà sản xuất bóng đèn
@@ -235,4 +235,11 @@ Sheet **Cột điện** có hai cột tùy chọn **Chất liệu khác** (`mate
 
 Chỉ nhập nội dung khi cột lựa chọn tương ứng là **Khác** (hoặc mã `other`). Preview xét lựa chọn sau khi kết hợp dữ liệu đang lưu với file, báo lỗi đúng cột nếu không phù hợp. Commit kiểm tra lại. Ô trống/thiếu cột giữ tên đang có khi vẫn chọn Khác. Nếu đổi lựa chọn sang loại chuẩn, tên cũ tự xóa và xuất hiện trong changed_fields của preview. Các trụ mới chưa nhập tên nhận null.
 
-Tên tiết diện như Lục giác không thay cho cách đo trong Ghi chú: Khác + kích thước có giá trị vẫn cần ghi chú đo; kích thước null thì không bắt buộc. Export điền hai cột này và hỗ trợ xuất → preview lại. Mẫu BE và web cùng file, không thêm Text Box trắng. Không sửa code giao diện FE.
+Khác + kích thước có giá trị bắt buộc nhập tên hình dạng và cách đo ngay trong Hình dạng tiết diện khác, ví dụ Lục giác, đo giữa hai mặt đối diện. Kích thước null thì trường này không bắt buộc. Ghi chú vị trí được xử lý độc lập, không dùng để đáp ứng điều kiện cách đo. Export điền hai cột này và hỗ trợ xuất → preview lại. Mẫu BE và web cùng file, không thêm Text Box trắng. Không sửa code giao diện FE.
+
+
+### Lỗi mô tả cách đo thuộc Hình dạng tiết diện khác
+
+Preview trả lỗi `field=cross_section_shape_other` tại đúng dòng khi chọn Khác và có kích thước nhưng thiếu mô tả. Ô trống/thiếu cột giữ mô tả đang lưu; nếu dữ liệu cũ cũng thiếu thì yêu cầu bổ sung. Commit kiểm tra lại và từ chối lưu dòng vi phạm. Không tự sao chép Ghi chú vị trí vào mô tả hình dạng. Preview trước quy tắc này phải làm lại.
+
+Giữ quy tắc Ghi chú cho trụ mới chưa GPS để kỹ sư tìm vị trí. Quy tắc này tách biệt với mô tả hình dạng và cách đo.

@@ -10,9 +10,13 @@ Các trường lưu trên Pole, độc lập với bóng đèn Fixture.
 | height_m | number/null | Chiều cao mét, số hữu hạn > 0 |
 | cross_section_size_mm | number/null | Kích thước ngang mm, số hữu hạn > 0 |
 | cross_section_shape | string/null | round, square, polygon, other |
-| cross_section_shape_other | string/null | Tên tiết diện tự nhập khi cross_section_shape=other, tối đa 128 ký tự |
+| cross_section_shape_other | string/null | Tên tiết diện và cách đo khi cross_section_shape=other, tối đa 128 ký tự |
 
-Kích thước ngang đo tại chân thân trụ, không tính đế móng. Trụ tròn đo đường kính ngoài, trụ vuông đo cạnh, trụ đa giác đo khoảng cách hai mặt đối diện. Với other, nếu có cross_section_size_mm, bắt buộc note có nội dung mô tả cách đo sau khi trim. Kiểm tra cả khi có GPS. POST và PUT trả 400 VALIDATION_FAILED với details.field=note khi vi phạm. PUT kiểm tra trạng thái cuối sau khi giữ các trường không được gửi. API PUT /assets/poles/{poleId}/note cũng không cho xóa ghi chú đang bắt buộc.
+Kích thước ngang đo tại chân thân trụ, không tính đế móng. Trụ tròn đo đường kính ngoài, trụ vuông đo cạnh, trụ đa giác đo khoảng cách hai mặt đối diện.
+
+Nếu `cross_section_shape=other` và có `cross_section_size_mm`, bắt buộc `cross_section_shape_other` có nội dung tên hình dạng và cách đo sau khi trim. Kiểm tra cả khi có GPS, trên trạng thái cuối sau cập nhật. Thiếu trả 400 VALIDATION_FAILED với `details.field=cross_section_shape_other`.
+
+`note` dành cho ghi chú vị trí/hiện trường và không dùng để đáp ứng điều kiện cách đo. Có mô tả hợp lệ trong trường mới thì `note` có thể null. API PUT `/assets/poles/{poleId}/note` hoạt động độc lập, kể cả hồ sơ cũ chưa có mô tả. Quy tắc vị trí hiện có vẫn giữ, như Excel yêu cầu ghi chú cho trụ mới chưa có GPS.
 
 ## API
 
@@ -61,7 +65,7 @@ Contract và trạng thái duyệt: [ASSET-POLE-PHYSICAL trong contract-drift.md
 - POST vắng/null mặc định null. PUT bỏ khóa giữ tên đang có khi lựa chọn tương ứng vẫn là other; null hoặc chuỗi trắng xóa tên.
 - Chỉ cho nhập tên có nội dung khi lựa chọn tương ứng là other. Nếu gửi tên cùng material=steel hoặc shape=round, API trả 400 VALIDATION_FAILED với details.field tương ứng.
 - Chuyển từ other sang lựa chọn chuẩn hoặc null tự xóa tên tương ứng khi không gửi tên mới (hoặc gửi null). Không cần gửi thêm request xóa tên.
-- Tên tự nhập không thay thế `note`. Tiết diện other + có kích thước vẫn bắt buộc note mô tả cách đo. Kích thước null thì không bắt buộc note, kể cả đã nhập Lục giác.
+- `cross_section_shape_other` chứa tên hình dạng và cách đo. Khi other + có kích thước, trường này bắt buộc. Kích thước null thì không bắt buộc; `note` chỉ là ghi chú vị trí, không liên quan điều kiện này.
 - GET danh sách trụ và chi tiết inventory trả tên cùng các thông số trụ, chi tiết map trả ở cấp gốc. Không thêm vào map layer/sync.
 
 ```json
@@ -69,12 +73,19 @@ Contract và trạng thái duyệt: [ASSET-POLE-PHYSICAL trong contract-drift.md
   "material": "other",
   "material_other": "Composite",
   "cross_section_shape": "other",
-  "cross_section_shape_other": "Lục giác",
+  "cross_section_shape_other": "Lục giác, đo khoảng cách giữa hai mặt đối diện tại chân trụ",
   "cross_section_size_mm": 200,
-  "note": "Đo khoảng cách giữa hai mặt đối diện tại chân thân trụ"
+  "note": null
 }
 ```
 
-Excel sheet Cột điện thêm **Chất liệu khác** và **Hình dạng tiết diện khác**. Hai cột không bắt buộc. Thiếu cột/ô trống giữ tên cũ khi vẫn chọn Khác, trụ mới mặc định null. Chuyển lựa chọn trong file sang loại chuẩn tự xóa tên cũ; preview thể hiện cả thay đổi xóa tự động. Preview/commit kiểm tra lựa chọn cuối cùng, độ dài và quy tắc ghi chú. File xuất có hai cột này và nhập lại không tạo conflict nếu dữ liệu không đổi. Các preview phiên bản cũ phải tạo lại (IMPORT_PREVIEW_STALE).
+Excel sheet Cột điện thêm **Chất liệu khác** và **Hình dạng tiết diện khác**. Chất liệu khác không bắt buộc. Hình dạng tiết diện khác bắt buộc khi Khác + có kích thước; không bắt buộc khi kích thước null. Thiếu cột/ô trống giữ tên cũ khi vẫn chọn Khác, trụ mới mặc định null. Chuyển lựa chọn trong file sang loại chuẩn tự xóa tên cũ; preview thể hiện cả thay đổi xóa tự động. Preview/commit kiểm tra lựa chọn cuối cùng, độ dài và quy tắc mô tả cách đo trong cross_section_shape_other. File xuất có hai cột này và nhập lại không tạo conflict nếu dữ liệu không đổi. Các preview phiên bản cũ phải tạo lại (IMPORT_PREVIEW_STALE).
 
 Migration `AddPoleOtherDescriptions` bổ sung hai cột nullable và ràng buộc chỉ cho lưu tên với lựa chọn other. Dữ liệu cũ không tự gán tên. Mẫu web đồng bộ cùng mẫu BE; hướng dẫn giao diện là phần tích hợp sau, đợt này chỉ sửa file Excel của FE.
+
+
+## Chuyển quy tắc cách đo sang Hình dạng tiết diện khác (17/12/2026)
+
+Không thay schema DB và không tự chép note sang trường mới, vì note cũ có thể mô tả vị trí. Các hồ sơ other + có kích thước nhưng thiếu mô tả sẽ cần bổ sung khi sửa thông số hoặc import cập nhật. Sửa riêng ghi chú vị trí vẫn được. Preview cũ phải tạo lại (IMPORT_PREVIEW_STALE).
+
+FE đặt nhãn/hint cho ô Hình dạng tiết diện khác: “Nhập tên hình dạng và cách đo, ví dụ Lục giác, đo giữa hai mặt đối diện tại chân trụ”. BE kiểm tra có nội dung và giới hạn 128 ký tự, không đánh giá ý nghĩa văn bản. Lỗi hiển thị tại cross_section_shape_other. Đợt này chỉ đồng bộ mẫu Excel của web, không đổi mã giao diện.
