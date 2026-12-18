@@ -1858,6 +1858,12 @@
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
         <td>18/12/2026</td>
+        <td><code>TIE-WAIT-1</code> (PR #393): CI còn một test kỳ vọng ID nhỏ hơn khi tải tuần bằng nhau nhưng một người đã có lịch Chủ nhật trước. Cập nhật kỳ vọng theo quy tắc người chờ lâu nhất, giữ kiểm tra ranh giới tuần và ID khi bằng lịch sử. Test định kỳ phân biệt ngày gần nhất với ngày xa nhất. 125 test liên quan qua; phá thử sai ranh giới tuần và đổi MAX thành MIN đều đỏ đúng test.</td>
+        <td><code>WorkOrderAutoDispatchTests.cs</code>, <code>SurveyRecurringJobTests.cs</code></td>
+        <td><code>test(work-orders): align dispatch expectations with waiting time</code></td>
+      </tr>
+      <tr>
+        <td>18/12/2026</td>
         <td><code>APH-2</code> (drift, SELF-SIGNED): Quản lý chọn / bỏ chọn ảnh chính của cột và tủ; item ảnh có <code>is_cover</code>; <code>cover_photo</code> mặc định đổi sang ảnh mới nhất. Migration <code>AddAssetPhotoCover</code>. Chưa báo WP5.</td>
         <td><code>AssetPhotoService.cs</code>, <code>AssetPhotoReader.cs</code>, hai controller ảnh, migration, test, drift, hai OpenAPI</td>
         <td><code>feat(assets): let a manager choose the cover photo</code></td>

@@ -439,9 +439,9 @@ public partial class WorkOrderTests
         await WithRecurringHost(async (client, clock, services) =>
         {
             await NewRecurring(client);
-            // Both idle in the target week; only history before it differs, and the lower ID worked more recently.
+            // Both idle in the target week. The lower ID has both the oldest and newest history: only the newest counts.
             foreach (var (name, date) in new[] { ("lower", new DateOnly(2025, 11, 7)), ("higher", new DateOnly(2025, 11, 3)),
-                         ("higher", new DateOnly(2025, 10, 1)) })
+                         ("lower", new DateOnly(2025, 10, 1)) })
             {
                 var order = await Plant(WorkOrderStatus.Assigned, assigned: Eng(name).UserId);
                 await SetDates(order, date, date);
