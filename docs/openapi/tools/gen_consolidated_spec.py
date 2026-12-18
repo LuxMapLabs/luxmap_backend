@@ -324,6 +324,7 @@ SUMMARY = {
     ("post", "/api/v1/assets/iot-nodes/{nodeId}/credential"): "[TẠM — LIGHT-CTRL] Cấp / xoay bí mật thiết bị — trả ĐÚNG MỘT LẦN; bí mật cũ hết hiệu lực ngay",
     # CABINET — trụ / tủ điện tổng, drift CAB-1…CAB-8 + CAB-MN-1…CAB-MN-5 (SELF-SIGNED, nền tạm tới FW).
     ("get", "/api/v1/assets/cabinets"): "[TẠM — CABINET] Danh sách trụ điện tổng — location, feeder_ids[], iot_node_ids[]; iot_node_id | null giữ tương thích (CAB-MN-2)",
+    ("put", "/api/v1/assets/poles/{poleId}/retirement"): "[TẠM — POLE-RETIRE] Ngừng sử dụng cột, giữ lịch sử; sự cố mở/phiếu chưa kết thúc/báo cáo công dân pending → 409 POLE_IN_USE; 204 idempotent, không khôi phục (drift PR-1…PR-7)",
     ("put", "/api/v1/assets/cabinets/{cabinetId}/retirement"): "[TẠM — CABINET-RETIRE] Ngừng sử dụng tủ; còn mạch, thiết bị hoặc phiếu bảo dưỡng chưa nhả → 409 CABINET_IN_USE; lặp lại không đổi; 204 (drift CR-1/CR-2)",
     ("delete", "/api/v1/assets/cabinets/{cabinetId}/retirement"): "[TẠM — CABINET-RETIRE] Khôi phục tủ đã ngừng; 204, lặp lại không đổi; mã đã có tủ khác dùng → 409 EXTERNAL_REF_TAKEN (drift CR-1/CR-7)",
     ("get", "/api/v1/assets/cabinets/{cabinetId}"): "[TẠM — CABINET] Một trụ + geom_wkt + created_at; ngoài phạm vi xã → 404",

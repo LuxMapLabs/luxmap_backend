@@ -120,7 +120,7 @@ public sealed class CabinetTopologyService(LuxMapDbContext db)
             .ToListAsync(ct);
 
         var feederIds = feeders.Select(feeder => feeder.FeederId).ToArray();
-        var poles = await db.Set<Pole>().AsNoTracking()
+        var poles = await db.Set<Pole>().AsNoTracking().Where(p => p.RetiredAt == null)
             .Where(pole => pole.FeederId != null && feederIds.Contains(pole.FeederId))
             .Select(pole => new { pole.PoleId, FeederId = pole.FeederId!, pole.SegmentId, pole.Geom, pole.FeederSource, pole.CreatedAt })
             .ToListAsync(ct);

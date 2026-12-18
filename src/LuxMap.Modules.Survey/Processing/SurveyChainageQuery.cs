@@ -91,7 +91,7 @@ public static class SurveyChainageQuery
         CROSS JOIN LATERAL (SELECT ST_LineInterpolatePoint(projected.route, greatest(0, position.fraction - 0.00001)) AS a,
             ST_LineInterpolatePoint(projected.route, least(1, position.fraction + 0.00001)) AS b) tangent
         WHERE r.segment_id = ANY({segments}) AND r.commune_id = ANY({communes})
-          AND p.commune_id = ANY({communes}) AND p.data_source = {source}
+          AND p.retired_at IS NULL AND p.commune_id = ANY({communes}) AND p.data_source = {source}
           AND ST_Distance(ST_Transform(r.geom,3405), ST_Transform(p.geom,3405)) <= {o.RouteCorridorM}
         ORDER BY r.segment_id, chainage_m, length(p.pole_id), p.pole_id
         """).ToArrayAsync(ct);

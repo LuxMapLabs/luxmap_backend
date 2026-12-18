@@ -25,9 +25,10 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
 
     public async Task<byte[]> WriteAsync(IReadOnlyList<string>? communes, CancellationToken ct)
     {
-        async Task<List<T>> Load<T>(string id) where T : class, ICommuneScoped
+        async Task<List<T>> Load<T>(string id, bool activeCodesOnly = false) where T : class, ICommuneScoped
         {
             var query = db.Set<T>().AsNoTracking();
+            if (activeCodesOnly) query = query.HoldingTheirCode();
             if (communes is not null) query = query.Where(x => communes.Contains(x.CommuneId));
             var rows = await query.OrderBy(x => x.CommuneId).ThenBy(x => EF.Property<DateTime>(x, "CreatedAt"))
                 .ThenBy(x => EF.Property<string>(x, id).Length).ThenBy(x => EF.Property<string>(x, id))
@@ -41,8 +42,8 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
         var segments = await Load<RoadSegment>("SegmentId");
         var cabinets = (await Load<ElectricalCabinet>("CabinetId")).Where(c => c.RetiredAt == null).ToList();
         var feeders = await Load<Feeder>("FeederId");
-        var poles = await Load<Pole>("PoleId");
-        var fixtures = await Load<Fixture>("FixtureId");
+        var poles = await Load<Pole>("PoleId", activeCodesOnly: true);
+        var fixtures = await Load<Fixture>("FixtureId", activeCodesOnly: true);
         // Parent lookups stay scoped. A missing parent code is never obtained through a filter bypass.
         var segmentRefs = segments.ToDictionary(segment => (segment.CommuneId, segment.SegmentId), segment => segment.ExternalRef);
         var cabinetIds = feeders.Where(f => f.CabinetId != null).Select(f => f.CabinetId!).ToArray();

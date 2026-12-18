@@ -644,3 +644,14 @@ và không để lỗi thành 500. Snapshot audit trước/sau ẩn giữ cả c
   chi tiết, lịch sử và phiếu cũ vẫn phải đọc được tủ đã ngừng.
 - **Mã tủ đã ngừng được dùng lại** (CR-6): hai tủ có thể cùng `external_ref`. Mọi chỗ tra tủ theo mã đi qua `HoldingTheirCode()`, nếu không
   `ToDictionary` theo mã sẽ vỡ hoặc ghi đè vào tủ đã ngừng.
+
+
+## POLE-RETIRE — cột đã ngừng sử dụng
+
+- Không query filter toàn cục: hiện trạng tự lọc `RetiredAt == null`, lịch sử đọc như trước. Audit đọc/ghi chi tiết:
+  `docs/pole-retirement.md`. Mã cột/bộ đèn tra hiện trạng bằng `HoldingTheirCode()`; mã lịch sử không unique.
+- Thêm bảng có pole_id nhận ghi mới → thêm trigger cùng migration và đường batch skip có lý do. Guard cùng tên constraint
+  `pole_not_retired`; sync phải chuyển lỗi từng op, không đẩy cả mẻ ra middleware.
+- Retirement giữ khoá pole, không lấy khoá WO/fault trong port blocker (tránh đảo thứ tự WO → pole). Trigger attachment lấy FOR SHARE;
+  các lookup blocker chỉ đọc. WorkOrders dùng chung CoveredPoles để không bỏ sót đích GPS, cả tuyến và sự cố có tuyến khác.
+- Tính độ phủ cũ từ GIS snapshot vẫn giữ; công bố mới bỏ cột đã ngừng, không xoá/viết lại run cũ.

@@ -570,13 +570,13 @@ public sealed class LightingCommandService(
             communeId = await db.Set<Feeder>().Where(feeder => feeder.FeederId == feederId)
                 .Select(feeder => feeder.CommuneId).FirstOrDefaultAsync(ct) ?? throw NotFound("feeder");
             feeders = [feederId];
-            scope = db.Set<Pole>().Where(pole => pole.FeederId == feederId);
+            scope = db.Set<Pole>().Where(p => p.RetiredAt == null).Where(pole => pole.FeederId == feederId);
         }
         else
         {
             communeId = await db.Set<RoadSegment>().Where(segment => segment.SegmentId == segmentId)
                 .Select(segment => segment.CommuneId).FirstOrDefaultAsync(ct) ?? throw NotFound("segment");
-            scope = db.Set<Pole>().Where(pole => pole.SegmentId == segmentId);
+            scope = db.Set<Pole>().Where(p => p.RetiredAt == null).Where(pole => pole.SegmentId == segmentId);
             feeders = [.. (await scope.Where(pole => pole.FeederId != null).Select(pole => pole.FeederId!).Distinct().ToListAsync(ct))
                 .OrderBy(id => id.Length).ThenBy(id => id, StringComparer.Ordinal)];
         }
@@ -624,7 +624,7 @@ public sealed class LightingCommandService(
         var switched = relays.Select(relay => relay.FeederId).ToArray();
         var left = excluded.Select(exclusion => exclusion.FeederId).ToArray();
         var uncontrollable = await scope.CountAsync(pole => pole.FeederId == null || left.Contains(pole.FeederId), ct);
-        var affectedPoles = db.Set<Pole>().Where(pole => pole.FeederId != null && switched.Contains(pole.FeederId));
+        var affectedPoles = db.Set<Pole>().Where(p => p.RetiredAt == null).Where(pole => pole.FeederId != null && switched.Contains(pole.FeederId));
         var unassigned = await affectedPoles.CountAsync(pole => pole.SegmentId == null, ct);
         var affected = (await affectedPoles.Select(pole => pole.SegmentId).Where(id => id != null)
                 .Distinct().ToListAsync(ct)).OfType<string>()

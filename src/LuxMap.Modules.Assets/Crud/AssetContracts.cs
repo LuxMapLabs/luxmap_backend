@@ -846,6 +846,7 @@ public sealed record PoleLocationResponse(
 /// <summary>One pole read on its own — the list row plus what only a detail view needs.</summary>
 public sealed record PoleDetail
 {
+    public DateTime? RetiredAt { get; init; }
     public IReadOnlyList<PoleAssetPhotoItem> AssetPhotos { get; init; } = [];
 
     public required PoleListItem Pole { get; init; }

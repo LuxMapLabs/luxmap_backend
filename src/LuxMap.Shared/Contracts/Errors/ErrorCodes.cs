@@ -117,6 +117,10 @@ public static class ErrorCodes
     /// why it is a 409 and not a 403. The composite foreign key planned in
     /// <c>docs/contract-drift.md</c> (D-10) will raise the same refusal from the database.
     /// </remarks>
+    /// <summary>Open faults, unfinished orders or pending citizen reports still hold this pole.</summary>
+    public const string PoleInUse = "POLE_IN_USE";
+    public const string PoleRetired = "POLE_RETIRED";
+
     /// <summary>A feeder, device or open maintenance order still holds the cabinet, so it cannot be retired.</summary>
     public const string CabinetInUse = "CABINET_IN_USE";
 

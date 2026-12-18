@@ -392,6 +392,20 @@ public sealed class AssetsController(
         return NoContent();
     }
 
+    /// <summary>Retires a pole; open faults, unfinished orders and pending citizen reports refuse with 409 POLE_IN_USE.</summary>
+    [HttpPut("poles/{poleId}/retirement")]
+    [Authorize(Policy = LuxMapPolicies.ManageAssets)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RetirePoleAsync(string poleId, CancellationToken ct)
+    {
+        await service.RetirePoleAsync(poleId, ct);
+        return NoContent();
+    }
+
     /// <summary>
     /// Deletes a pole outright. <b>204</b>, or <b>409</b> when a foreign key refuses.
     /// </summary>

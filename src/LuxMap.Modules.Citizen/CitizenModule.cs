@@ -16,6 +16,7 @@ public sealed class CitizenModule : ILuxMapModule
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
+        services.AddScoped<LuxMap.Modules.Assets.IPoleRetirementBlockers, PoleRetirementBlockers>();
         services.AddScoped<QrCodeService>();
         services.AddScoped<IPoleQrCodes>(provider => provider.GetRequiredService<QrCodeService>());
 

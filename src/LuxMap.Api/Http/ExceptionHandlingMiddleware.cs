@@ -43,6 +43,12 @@ public sealed class ExceptionHandlingMiddleware(
                 "That cabinet has been retired. Restore it before attaching a feeder, device or work order.",
                 new Dictionary<string, object?>(), correlation);
         }
+        catch (Exception refused) when ((refused as PostgresException ?? refused.InnerException as PostgresException)
+            is { ConstraintName: "pole_not_retired" })
+        {
+            await WriteAsync(context, HttpStatusCode.Conflict, ErrorCodes.PoleRetired,
+                "That pole has been retired. Select a pole still in service.", new Dictionary<string, object?>(), correlation);
+        }
         catch (Exception unexpected)
         {
             logger.LogError(

@@ -88,7 +88,7 @@ public sealed class MapQueryService(LuxMapDbContext dbContext, TimeProvider cloc
     public Task<FeatureCollection<PoleProperties>> PolesOnSegmentsAsync(
         IReadOnlyCollection<string> segmentIds, IReadOnlyCollection<string> extraPoleIds, CancellationToken ct)
         => ProjectPolesAsync(dbContext.Set<Pole>().AsNoTracking()
-            .Where(pole => segmentIds.Contains(pole.SegmentId) || extraPoleIds.Contains(pole.PoleId))
+            .Where(pole => (pole.RetiredAt == null && segmentIds.Contains(pole.SegmentId)) || extraPoleIds.Contains(pole.PoleId))
             .OrderBy(pole => pole.CreatedAt).ThenBy(pole => pole.PoleId.Length).ThenBy(pole => pole.PoleId), ct);
 
     /// <summary>The given segments, in the order asked — the offline bundle's segment layer (BE-43).</summary>
@@ -228,7 +228,7 @@ public sealed class MapQueryService(LuxMapDbContext dbContext, TimeProvider cloc
                 segment.LengthM,
                 segment.Geom,
 
-                PoleCount = dbContext.Set<Pole>().Count(pole => pole.SegmentId == segment.SegmentId),
+                PoleCount = dbContext.Set<Pole>().Where(p => p.RetiredAt == null).Count(pole => pole.SegmentId == segment.SegmentId),
 
                 // ONE cause for the whole road, not N lamp faults — the output of CV-15's spatial
                 // clustering. Nothing writes segment_outage yet, so this is false everywhere today.
@@ -243,7 +243,7 @@ public sealed class MapQueryService(LuxMapDbContext dbContext, TimeProvider cloc
                 ControllerNodeIds = dbContext.Set<IotNode>()
                     .Where(node => dbContext.Set<FeederControl>().Any(control =>
                         control.NodeId == node.NodeId
-                        && dbContext.Set<Pole>().Any(pole =>
+                        && dbContext.Set<Pole>().Where(p => p.RetiredAt == null).Any(pole =>
                             pole.SegmentId == segment.SegmentId && pole.FeederId == control.FeederId)))
                     .OrderBy(node => node.CreatedAt)
                     .ThenBy(node => node.NodeId.Length)
@@ -300,7 +300,7 @@ public sealed class MapQueryService(LuxMapDbContext dbContext, TimeProvider cloc
                     .ToList(),
 
                 SegmentIds = dbContext.Set<RoadSegment>()
-                    .Where(segment => dbContext.Set<Pole>().Any(pole =>
+                    .Where(segment => dbContext.Set<Pole>().Where(p => p.RetiredAt == null).Any(pole =>
                         pole.SegmentId == segment.SegmentId
                         && dbContext.Set<FeederControl>().Any(control =>
                             control.NodeId == placed.Node.NodeId && control.FeederId == pole.FeederId)))
@@ -484,7 +484,7 @@ public sealed class MapQueryService(LuxMapDbContext dbContext, TimeProvider cloc
         // ⚠️ Intersects(envelope), not X/Y comparisons: this is the form that reaches ix_pole_geom.
         var poles = dbContext.Set<Pole>().AsNoTracking()
             // A pole with no position yet (POLE-GEOM-NULL G-7) is NULL here and drops out — it has no place on a map.
-            .Where(pole => pole.Geom!.Intersects(envelope));
+            .Where(pole => pole.RetiredAt == null && pole.Geom!.Intersects(envelope));
 
         poles = WithDataSource(poles, query.DataSource, pole => pole.DataSource);
 

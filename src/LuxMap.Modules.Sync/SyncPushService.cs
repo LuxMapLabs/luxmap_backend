@@ -130,6 +130,15 @@ public sealed class SyncPushService(
                     rejected.Add(new(key, wireType, Error(error)));
                 }
             }
+            catch (Exception error) when ((error as PostgresException ?? error.InnerException as PostgresException)
+                is { ConstraintName: "pole_not_retired" })
+            {
+                // One offline operation must not roll back unrelated operations in this batch.
+                await ResetAsync(ct);
+                rejected.Add(new(key, wireType, new(ErrorCodes.PoleRetired,
+                    "That pole has been retired; this operation was skipped.",
+                    new Dictionary<string, object?> { ["reason"] = "pole_retired" })));
+            }
             catch (DbUpdateException error) when (error.InnerException is PostgresException
                 { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "pk_sync_operation" })
             {

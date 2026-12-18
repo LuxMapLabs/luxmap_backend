@@ -76,7 +76,7 @@ public sealed partial class AssetImportService
         if (rows.Count == 0) return;
         var refs = rows.Keys.ToArray();
         // Upserts have been saved inside the transaction: DB and file neighbours now share one query path.
-        var positions = await dbContext.Set<Pole>().AsNoTracking()
+        var positions = await dbContext.Set<Pole>().AsNoTracking().Where(p => p.RetiredAt == null)
             .Where(p => p.CommuneId == commune && refs.Contains(p.ExternalRef!) && p.Geom != null)
             .ToListAsync(ct);
         foreach (var batch in positions.Chunk(100))
@@ -102,7 +102,7 @@ public sealed partial class AssetImportService
             var box = point.Factory.ToGeometry(envelope);
             box.SRID = SpatialConstants.Srid;
             var row = rows[position.ExternalRef!];
-            var nearest = dbContext.Set<Pole>().AsNoTracking()
+            var nearest = dbContext.Set<Pole>().AsNoTracking().Where(p => p.RetiredAt == null)
                 .Where(p => p.CommuneId == commune && p.PoleId != position.PoleId
                     && p.ExternalRef != position.ExternalRef && p.Geom != null && p.Geom.Intersects(box))
                 .Select(p => new NearbyPole { Row = row, Reference = p.ExternalRef, Id = p.PoleId, Distance = SpatialFunctions.DistanceMeters(p.Geom!, point) })

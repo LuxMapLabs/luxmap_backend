@@ -621,6 +621,10 @@ namespace LuxMap.Persistence.Migrations
                         .HasDefaultValueSql("luxmap_format_id('FIX', nextval('fixture_id_seq'), 4)")
                         .HasAnnotation("LuxMap:PrefixedIdSequence", "fixture_id_seq");
 
+                    b.Property<bool>("CodeReleased")
+                        .HasColumnType("boolean")
+                        .HasColumnName("code_released");
+
                     b.Property<string>("CommuneId")
                         .IsRequired()
                         .HasColumnType("text")
@@ -735,7 +739,7 @@ namespace LuxMap.Persistence.Migrations
                     b.HasIndex("CommuneId", "LampCode")
                         .IsUnique()
                         .HasDatabaseName("ix_fixture_commune_id_lamp_code")
-                        .HasFilter("lamp_code IS NOT NULL");
+                        .HasFilter("lamp_code IS NOT NULL AND NOT code_released");
 
                     b.HasIndex("PoleId", "Slot")
                         .IsUnique()
@@ -853,6 +857,10 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("note");
 
+                    b.Property<DateTime?>("RetiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("retired_at");
+
                     b.Property<string>("SegmentId")
                         .HasColumnType("text")
                         .HasColumnName("segment_id");
@@ -887,7 +895,7 @@ namespace LuxMap.Persistence.Migrations
                     b.HasIndex("CommuneId", "ExternalRef")
                         .IsUnique()
                         .HasDatabaseName("ux_pole_commune_external_ref")
-                        .HasFilter("external_ref IS NOT NULL");
+                        .HasFilter("external_ref IS NOT NULL AND retired_at IS NULL");
 
                     b.HasIndex("FeederId", "CommuneId")
                         .HasDatabaseName("ix_pole_feeder_id_commune_id");

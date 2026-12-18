@@ -100,7 +100,7 @@ public sealed partial class StatisticsService
     private IQueryable<AssetWarrantyRow> AssetWarrantyRows(AssetWarrantyQuery query)
     {
         var fixtures = from f in db.Set<Fixture>().AsNoTracking().Where(f => f.RemovedDate == null)
-                       join p in db.Set<Pole>() on f.PoleId equals p.PoleId
+                       join p in db.Set<Pole>().Where(p => p.RetiredAt == null) on f.PoleId equals p.PoleId
                        select new AssetWarrantyRow
                        {
                            Kind = 0, Id = f.FixtureId, Name = p.ExternalRef, PoleId = p.PoleId,

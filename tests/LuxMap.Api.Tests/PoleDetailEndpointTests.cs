@@ -67,6 +67,7 @@ public sealed class PoleDetailEndpointTests(AssetImportFixture fixture)
             "open_faults", "recent_frames", "repair_photos", "note", "asset_photos", "power_state",
             "stationary_luminance_baseline", "stationary_luminance_history",
             "last_maintained_at", "last_maintenance_work_order_id", "last_maintenance_source",
+            "retired_at",
         }.ToHashSet(StringComparer.Ordinal), keys);
 
         Assert.Equal(poleId, body.GetProperty("pole_id").GetString());

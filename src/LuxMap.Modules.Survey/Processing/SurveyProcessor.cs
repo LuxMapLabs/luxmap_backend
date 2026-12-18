@@ -147,7 +147,7 @@ public sealed class SurveyProcessor(NpgsqlDataSource dataSource, ModuleAssemblyC
             UNION SELECT r.commune_id FROM work_order_segment w JOIN road_segment r USING (segment_id)
               WHERE w.work_order_id = {selected.WorkOrderId}
             UNION SELECT p.commune_id FROM work_order_segment w JOIN pole p USING (segment_id)
-              JOIN survey_sweep s ON s.sweep_id = {selected.SweepId} AND p.data_source = s.data_source
+              JOIN survey_sweep s ON s.sweep_id = {selected.SweepId} AND p.data_source = s.data_source AND p.retired_at IS NULL
               WHERE w.work_order_id = {selected.WorkOrderId}
             """).ToArrayAsync(ct);
         scope.Scope = CommuneScope.ForCommunes(communes);
@@ -264,6 +264,17 @@ public sealed class SurveyProcessor(NpgsqlDataSource dataSource, ModuleAssemblyC
             };
             db.Add(pass);
             observations.AddRange(result.Pass.Observations.Select(p => CreateObservation(pass, run, sweep, p, media)));
+        }
+        var observationPoleIds = observations.Select(x => x.PoleId).Distinct().Order(StringComparer.Ordinal).ToArray();
+        foreach (var poleId in observationPoleIds)
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM pole WHERE pole_id = {poleId} FOR SHARE", ct);
+        // The job currently has its finite discovery scope; no global query-filter bypass is needed.
+        var retiredPoleIds = await db.Set<LuxMap.Modules.Assets.Entities.Pole>().Where(p => observationPoleIds.Contains(p.PoleId)
+            && p.RetiredAt != null).Select(p => p.PoleId).ToArrayAsync(ct);
+        if (retiredPoleIds.Length > 0)
+        {
+            logger.LogInformation("Survey {SweepId}: skipped retired poles {PoleIds} before writing observations.", sweep.SweepId, retiredPoleIds);
+            observations.RemoveAll(x => retiredPoleIds.Contains(x.PoleId));
         }
         // BE-27: told once, in the anchor commune's save. Managers must hold every commune of the job,
         // the same set a review needs; a retry is not news.

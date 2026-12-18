@@ -127,6 +127,39 @@ public sealed class SurveyPublicationTests(AssetImportFixture factory) : IAsyncL
     }
 
     [Fact]
+    public async Task A_retired_pole_stays_in_the_old_run_but_is_skipped_when_publishing_and_in_new_survey_candidates()
+    {
+        var capture = await Plant(1, state: "off");
+        string snapshot;
+        await using (var db = Db())
+        {
+            snapshot = await db.Set<SurveyProcessingRun>().Where(r => r.RunId == capture.Run).Select(r => r.GisSnapshot).SingleAsync();
+            // Isolate publication from the HTTP blocker's separate tests: the old run already exists at retirement.
+            using var seed = db.EnterUnscopedSystemWriteBackdoor();
+            var pole = await db.Set<Pole>().SingleAsync(p => p.PoleId == poles[0]);
+            pole.RetiredAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+        }
+        await Accept(capture);
+        await using (var db = Db())
+        {
+            Assert.False(await db.Set<LuminanceHistory>().AnyAsync(h => h.PoleId == poles[0]));
+            Assert.False(await db.Set<LuminanceBaseline>().AnyAsync(h => h.PoleId == poles[0]));
+            Assert.False(await db.Set<PoleCurrentStatus>().AnyAsync(h => h.PoleId == poles[0]));
+            Assert.False(await db.Set<Fault>().AnyAsync(h => h.PoleId == poles[0]));
+            Assert.True(await db.Set<Fault>().AnyAsync(h => h.PoleId == poles[1]));
+            Assert.Equal(2, await db.Set<PoleObservation>().CountAsync(o => o.RunId == capture.Run));
+            Assert.Equal(snapshot, await db.Set<SurveyProcessingRun>().Where(r => r.RunId == capture.Run).Select(r => r.GisSnapshot).SingleAsync());
+            var audits = await db.Set<AuditEvent>().Where(e => e.EntityId == capture.Id).ToArrayAsync();
+            Assert.Contains(audits, e => e.AfterState?.Contains("pole_retired", StringComparison.Ordinal) == true);
+            var candidates = await LuxMap.Modules.Survey.Processing.SurveyChainageQuery.Poles(db, [road], [a, b], "simulated",
+                new LuxMap.Modules.Survey.Processing.SurveyProcessingOptions(), default);
+            Assert.DoesNotContain(candidates, p => p.PoleId == poles[0]);
+            Assert.Contains(candidates, p => p.PoleId == poles[1]);
+        }
+    }
+
+    [Fact]
     public async Task Accept_publishes_all_communes_audits_faults_and_preserves_the_order_then_retry_is_idempotent()
     {
         var c = await Plant(1, state: "off"); var operation = Guid.NewGuid();

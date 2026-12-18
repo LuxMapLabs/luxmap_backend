@@ -121,6 +121,19 @@ public sealed class SyncTests(AssetImportFixture factory) : IAsyncLifetime
 
     /// <summary>POLE-GEOM-NULL GN-4: the engineer must see the pole that still waits for a position.</summary>
     [Fact]
+    public async Task Retired_pole_operations_are_skipped_without_aborting_unrelated_offline_operations()
+    {
+        var retirement = await clients["manager"].PutAsync($"/api/v1/assets/poles/{pole1}/retirement", null);
+        Assert.Equal(HttpStatusCode.NoContent, retirement.StatusCode);
+        var batch = await PushAsync("a",
+            Op("fault_report", new { pole_id = pole1, fault_type = "lamp_out", note = "Late report from an offline engineer" }),
+            Op("lux_reading", new { pole_id = pole2, measured_at = DateTime.UtcNow, lux_value = 12.5, data_source = "simulated" }));
+        Assert.Equal("POLE_RETIRED", Assert.Single(batch.GetProperty("rejected").EnumerateArray())
+            .GetProperty("error").GetProperty("code").GetString());
+        Assert.Equal("lux_reading", Assert.Single(batch.GetProperty("applied").EnumerateArray()).GetProperty("op_type").GetString());
+    }
+
+    [Fact]
     public async Task The_bundle_carries_a_pole_without_a_position_as_a_feature_with_null_geometry()
     {
         var unlocated = await Db(async db =>
