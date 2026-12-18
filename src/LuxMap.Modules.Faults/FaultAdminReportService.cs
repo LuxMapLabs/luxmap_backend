@@ -52,10 +52,9 @@ public sealed class FaultAdminReportService(LuxMapDbContext db, ICurrentActorAcc
         if (deliveries.Count > 0) return Result(id, deliveries);
 
         if (fault.SourceChannel != SourceChannel.Iot || (fault.FaultType != FaultType.IotHardwareFault && fault.IotAnomalyCode != "telemetry_stale") ||
-            string.IsNullOrWhiteSpace(fault.IotAnomalyCode) || !FaultStatusSets.IsOpen(fault.FaultStatus) ||
-            fault.RecoveredAt is not null)
+            string.IsNullOrWhiteSpace(fault.IotAnomalyCode) || !await CanRequestInspectionAsync(fault, ct))
             throw new LuxMapException("FAULT_ADMIN_REPORT_NOT_ALLOWED", HttpStatusCode.Conflict,
-                "Chỉ báo Admin được khi sự cố phần cứng IoT còn mở và chưa phục hồi.");
+                "Chỉ báo Admin được với sự cố phần cứng IoT còn mở hoặc đã được hệ thống tự từ chối khi phục hồi; không gửi sự cố đã bị từ chối thủ công hoặc đã xử lý xong.");
 
         var recipients = await db.Set<AppUser>().Where(u => u.Role == UserRole.SystemAdmin &&
                 !u.IsLocked && u.PasswordSetAt != null)
@@ -77,6 +76,12 @@ public sealed class FaultAdminReportService(LuxMapDbContext db, ICurrentActorAcc
             Phát hiện: {detected} (giờ Việt Nam)
             Người báo: {sender}
             """;
+        if (fault.RecoveredAt is { } recovered)
+        {
+            var recoveredTime = new DateTimeOffset(recovered, TimeSpan.Zero).ToOffset(TimeSpan.FromHours(7))
+                .ToString("HH:mm dd/MM/yyyy", CultureInfo.InvariantCulture);
+            body += $"\nTình trạng: Lỗi phần cứng đã tự phục hồi, Manager đề nghị kiểm tra.\nPhục hồi: {recoveredTime} (giờ Việt Nam)";
+        }
         if (!string.IsNullOrWhiteSpace(note)) body += $"\nGhi chú: {note}";
 
         deliveries = recipients.Select(recipient => new FaultAdminDelivery
@@ -92,7 +97,7 @@ public sealed class FaultAdminReportService(LuxMapDbContext db, ICurrentActorAcc
             Title, body), recipients, actorId, now);
         audit.Record(new(now, AuditActorKind.User, actorId, actor.Role, fault.CommuneId, AuditEntityType.Fault,
             id, AuditAction.DetailsChanged, null,
-            new { reported_to_admin_at = now, notification_count = recipients.Count }, note));
+            new { reported_to_admin_at = now, notification_count = recipients.Count, fault.FaultStatus, fault.RecoveredAt }, note));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Result(id, deliveries);
@@ -106,7 +111,7 @@ public sealed class FaultAdminReportService(LuxMapDbContext db, ICurrentActorAcc
             ?? throw new LuxMapException("FAULT_NOT_FOUND", HttpStatusCode.NotFound, "Không tìm thấy sự cố.");
         if (fault.AdminCompletedAt != null) return FaultAdminReportState.From(fault)!;
         if (fault.AdminReportedAt == null || FaultAdminReportState.From(fault) == null ||
-            !FaultStatusSets.IsOpen(fault.FaultStatus))
+            !await CanRequestInspectionAsync(fault, ct))
             throw new LuxMapException("FAULT_ADMIN_REPORT_NOT_ALLOWED", HttpStatusCode.Conflict, "Sự cố chưa được báo Admin hoặc đã đóng.");
         if ((await workOrders.ActiveRepairsAsync([id], ct)).ContainsKey(id))
             throw new LuxMapException("FAULT_IN_ACTIVE_REPAIR", HttpStatusCode.Conflict, "Sự cố đang thuộc phiếu sửa chữa.");
@@ -115,9 +120,13 @@ public sealed class FaultAdminReportService(LuxMapDbContext db, ICurrentActorAcc
         fault.AdminCompletedAt = now;
         fault.AdminCompletedBy = actor.UserId;
         fault.AdminCompletionNote = request.Note?.Trim();
-        fault.FaultStatus = FaultStatus.Resolved;
-        fault.ResolvedAt = now;
-        fault.ResolvedBy = actor.UserId;
+        // Completing an inspection does not reopen/reclassify an old auto-rejected fault.
+        if (FaultStatusSets.IsOpen(fault.FaultStatus))
+        {
+            fault.FaultStatus = FaultStatus.Resolved;
+            fault.ResolvedAt = now;
+            fault.ResolvedBy = actor.UserId;
+        }
         fault.UpdatedAt = now;
         var recipients = await Notifier.ManagersCoveringAsync(db, [fault.CommuneId], ct);
         if (fault.AdminReportedBy is { } reporter && recipients.Contains(reporter))
@@ -130,6 +139,19 @@ public sealed class FaultAdminReportService(LuxMapDbContext db, ICurrentActorAcc
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return FaultAdminReportState.From(fault)!;
+    }
+
+    private async Task<bool> CanRequestInspectionAsync(Fault fault, CancellationToken ct)
+    {
+        if (FaultStatusSets.IsOpen(fault.FaultStatus)) return true;
+        if (fault.FaultStatus != FaultStatus.Rejected || fault.RecoveredAt is null || fault.ConfirmedBy is not null)
+            return false;
+        // Legacy recovery used Rejected. Require positive engine evidence, not a note-text guess.
+        var decisions = db.Set<AuditEvent>().AsNoTracking().Where(a =>
+            a.EntityType == AuditEntityType.Fault && a.EntityId == fault.FaultId && a.CommuneId == fault.CommuneId);
+        return await decisions.AnyAsync(a => a.ActorKind == AuditActorKind.Iot && a.Action == AuditAction.Rejected, ct)
+            && !await decisions.AnyAsync(a => a.ActorKind == AuditActorKind.User &&
+                (a.Action == AuditAction.Rejected || a.Action == AuditAction.Confirmed), ct);
     }
 
     private static string HardwareIssueName(string code) => code switch

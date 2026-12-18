@@ -25,7 +25,7 @@ namespace LuxMap.Modules.WorkOrders;
 public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAccessor actor,
     IAuditTrail audit, FaultTransitions transitions, ISurveyFindingLookup surveys, PoleRelocation relocation,
     IRepairStatusPublication repairStatus, ILampStatePublication lampStates, WorkOrderFaultEligibility faultEligibility, AssetMaintenanceService maintenance,
-    WorkOrderAgendaOptions agendaOptions, FixtureChangePolicy fixturePolicy)
+    WorkOrderAgendaOptions agendaOptions, FixtureChangePolicy fixturePolicy, IIotInspectionDeviceLookup inspectionDevices)
 {
     private string ActorId => actor.UserId ?? throw new LuxMapException("UNAUTHENTICATED", HttpStatusCode.Unauthorized, "Authentication required.");
 
@@ -161,6 +161,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             AssignedAt = wo.AssignedAt, StartedAt = wo.StartedAt, CompletedAt = wo.CompletedAt, ClosedAt = wo.ClosedAt,
             AssigneeEligible = wo.AssignedTo is null ? null : await EligibleUsers(wo.CommuneId).AnyAsync(x => x.UserId == wo.AssignedTo, ct),
             AllowedActions = WorkOrderRules.AllowedActions(wo.WoStatus, actor.Role, wo.AssignedTo == actor.UserId, wo.TaskKind, wo.CancellationRequestStatus),
+            InspectionReports = (await db.Set<IotInspectionReport>().AsNoTracking().Where(r => r.WorkOrderId == id).OrderBy(r => r.ReportedAt).ThenBy(r => r.ReportId).ToListAsync(ct)).Select(IotInspectionReportService.Item).ToArray(),
             Faults = members.Select(x => new WorkOrderFaultDetail(x.Fault.FaultId, x.Fault.PoleId, x.Fault.SegmentId,
                 new(x.Lat, x.Lng), x.Fault.FaultType, x.Fault.FaultStatus, x.Fault.Severity, x.InspectionOutcome,
                 x.Fault.OriginNodeId, x.Fault.FeederId, x.Fault.CabinetId, x.Fault.IotAnomalyCode, x.Fault.RecoveredAt)).ToArray(),
@@ -647,6 +648,12 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             await LockRepairOrderAsync(wo, ct);
         else if (action is "start" or "cancel")
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM work_order WHERE work_order_id = {id} FOR UPDATE", ct);
+        if (wo.TaskKind == TaskKind.Inspection && action is "complete" or "return" or "cancel")
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM work_order WHERE work_order_id = {id} FOR UPDATE", ct);
+            await db.Entry(wo).ReloadAsync(ct);
+            await Find(id, ct);
+        }
         RequireAction(wo, action);
         if (fixtureChanges.ValueKind != JsonValueKind.Undefined && (wo.TaskKind != TaskKind.Repair || action != "complete"))
             throw OptionalJson.Invalid("fixture_changes");
@@ -689,6 +696,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
                 { throw OptionalJson.Invalid("fault_outcomes"); }
                 if (reports is null || reports.Length != links.Count || reports.Any(x => x is null || x.Outcome is null)
                     || !reports.Select(x => x.FaultId).Order().SequenceEqual(ids.Order())) throw OptionalJson.Invalid("fault_outcomes");
+                await StageInspectionReports(wo, links.ToArray(), reports, ct);
                 foreach (var link in links) link.InspectionOutcome = reports.Single(x => x.FaultId == link.FaultId).Outcome;
             }
             else if (OptionalJson.Present(outcomes)) throw OptionalJson.Invalid("fault_outcomes");
@@ -699,6 +707,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             }
             else if (OptionalJson.Present(poleLocations)) throw OptionalJson.Invalid("pole_locations");
         }
+        if (wo.TaskKind == TaskKind.Inspection && action is "return" or "cancel") await SupersedeInspectionReports(id, ct);
         var now = UtcMicrosecondClock.UtcNow();
         var maintenanceLogs = wo.TaskKind == TaskKind.Maintenance && action == "complete"
             ? await maintenance.StageWorkOrderAsync(id, wo.CommuneId, assetTargets.Select(Target).ToArray(),
@@ -799,6 +808,10 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             Record(wo, auditAction, before, new { work_order = after, pole_status = lampOutcomes }, now, note);
         else if (closedRepairs.Length > 0)
             Record(wo, auditAction, before, new { work_order = after, closed_feeder_repairs = closedRepairs }, now, note);
+        else if (wo.TaskKind == TaskKind.Inspection && action is "complete" or "return" or "cancel"
+            && db.Set<IotInspectionReport>().Local.Any(r => r.WorkOrderId == id))
+            Record(wo, auditAction, before, new { work_order = after,
+                inspection_reports = db.Set<IotInspectionReport>().Local.Where(r => r.WorkOrderId == id).Select(IotInspectionReportService.Item).ToArray() }, now, note);
         else Record(wo, auditAction, before, after, now, note);
         switch (action)
         {

@@ -24,6 +24,14 @@ public sealed class WorkOrderFaultEligibility(LuxMapDbContext db, ICitizenFaultL
             .Distinct().ToDictionaryAsync(x => x.Id, x => x.Absent, StringComparer.Ordinal, ct);
     }
 
+    public async Task<IReadOnlyDictionary<string, InspectionReportReference[]>> ReportsAsync(IReadOnlyCollection<string> faultIds, CancellationToken ct)
+    {
+        var rows = await db.Set<IotInspectionReport>().AsNoTracking().Where(r => faultIds.Contains(r.FaultId)
+            && db.Set<WorkOrder>().Any(w => w.WorkOrderId == r.WorkOrderId)).OrderByDescending(r => r.ReportedAt).ToListAsync(ct);
+        return rows.GroupBy(r => r.FaultId).ToDictionary(g => g.Key, g => g.Select(r => new InspectionReportReference(
+            r.ReportId, r.WorkOrderId, r.Diagnosis, r.SupersededAt != null ? "superseded" : r.CompletedAt != null ? "completed" : "reported", r.ReportedAt)).ToArray());
+    }
+
     internal IQueryable<string> AwaitingInspection()
     {
         var present = Inspected(InspectionOutcome.FaultPresent);

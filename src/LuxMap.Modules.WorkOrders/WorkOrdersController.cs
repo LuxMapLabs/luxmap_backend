@@ -232,6 +232,11 @@ public sealed class WorkOrdersController(WorkOrderService service, WorkOrderPole
     public Task<FeederRepairResult> RepairFeeder(string id, FeederRepairRequest request, CancellationToken ct)
         => service.RepairFeederAsync(id, request, ct);
 
+    /// <summary>Engineer submits inspection findings or completes assigned work.</summary>
+    /// <remarks>Electrical IoT faults with a decisive outcome require diagnosis=circuit_fault for fault_present or iot_measurement_fault for fault_absent,
+    /// and a nonblank diagnosis_note up to 2000 characters per fault_outcomes item. Inconclusive keeps the fault pending and carries no diagnosis.
+    /// Completing stages reports, notifications and Admin email deliveries atomically; it never changes the original Fault type.
+    /// Returned inspections supersede prior reports. Offline sync uses the same service and receipt mechanism.</remarks>
     [HttpPost("{id}/complete")]
     [Authorize(Policy = LuxMapPolicies.ExecuteWorkOrders)]
     [ProducesResponseType(typeof(WorkOrderDetail), 200)]
