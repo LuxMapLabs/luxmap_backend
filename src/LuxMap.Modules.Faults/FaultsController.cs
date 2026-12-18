@@ -139,6 +139,10 @@ public sealed class FaultsController(FaultQueryService service, FaultReviewServi
     public Task<FaultItem> ReviewAsync(string id, PatchFaultRequest request, CancellationToken ct)
         => review.ReviewAsync(id, request, ct);
 
+    /// <summary>Manager reports an IoT hardware fault to Admin, including recovered faults.</summary>
+    /// <remarks>Open hardware faults (including telemetry_stale) may be reported before or after recovery.
+    /// Legacy rejected faults require recovered_at, no human reviewer and an IoT rejection audit with no human confirmed/rejected decision.
+    /// Sending preserves fault_status and recovered_at. One report per fault_id: retries, including after completion, return the original report without duplicate notifications or email jobs.</remarks>
     [HttpPost("{id}/report-to-admin")]
     [Authorize(Policy = LuxMapPolicies.ReviewFaults)]
     [ProducesResponseType<FaultAdminReportResult>(StatusCodes.Status200OK)]
@@ -150,6 +154,9 @@ public sealed class FaultsController(FaultQueryService service, FaultReviewServi
         [FromServices] FaultAdminReportService reports, CancellationToken ct)
         => reports.ReportAsync(id, request, ct);
 
+    /// <summary>Admin completes a reported hardware inspection and notifies Manager.</summary>
+    /// <remarks>Recovered reports remain completable. Open faults become resolved; legacy automatically rejected faults retain rejected and recovered_at.
+    /// Manually rejected, resolved or verified faults cannot be newly completed here. Active repair blocks completion; retries return the original completed result.</remarks>
     [HttpPost("{id}/complete-admin-report")]
     [Authorize(Policy = LuxMapPolicies.MonitorSystem)]
     [ProducesResponseType<FaultAdminReportState>(StatusCodes.Status200OK)]

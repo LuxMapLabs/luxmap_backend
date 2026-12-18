@@ -10635,7 +10635,7 @@
           "manager"
         ],
         "x-luxmap-client": "shared",
-        "summary": "Quản lý báo sự cố phần cứng IoT cho Quản trị qua thông báo và email",
+        "summary": "Manager báo sự cố phần cứng IoT cho Admin một lần, kể cả sự cố đã tự phục hồi đủ điều kiện",
         "operationId": "postFaultsIdReportToAdmin",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "§5.4 + drift F-1…F-6"
@@ -10742,7 +10742,7 @@
           "system_admin"
         ],
         "x-luxmap-client": "shared",
-        "summary": "Admin hoàn thành sự cố IoT và thông báo cho Manager",
+        "summary": "Admin hoàn thành kiểm tra và thông báo cho Manager, giữ trạng thái rejected của sự cố cũ do IoT tự đóng",
         "operationId": "postFaultsIdCompleteAdminReport",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "§5.4 + drift F-1…F-6"
