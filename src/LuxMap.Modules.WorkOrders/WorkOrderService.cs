@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using LuxMap.Modules.Assets.Crud;
@@ -18,6 +19,7 @@ using LuxMap.Shared.Contracts.Paging;
 using LuxMap.Shared.Http;
 using LuxMap.Shared.Serialization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace LuxMap.Modules.WorkOrders;
@@ -179,6 +181,15 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             .Order(StringComparer.Ordinal).ToArray();
         await FaultLocks.LockAsync(db, faultIds, ct);
         await PrelockMaintenanceBatchAsync(items, ct);
+        // Lock visible roads only, in one order for the whole batch. CreateCore still validates each item and reports its index.
+        var surveyRoadIds = items.Where(x => x?.TaskKind == TaskKind.Survey && x.ScheduledDate is not null && x.SegmentIds is { Length: <= 200 })
+            .SelectMany(x => x.SegmentIds!).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).ToArray();
+        if (surveyRoadIds.Length > 0)
+        {
+            var visibleRoadIds = await db.Set<RoadSegment>().Where(x => surveyRoadIds.Contains(x.SegmentId))
+                .Select(x => x.SegmentId).ToArrayAsync(ct);
+            await SurveySlots.LockAsync(db, visibleRoadIds, ct);
+        }
         var created = new List<WorkOrderDetail>(items.Length);
         for (var index = 0; index < items.Length; index++)
         {
@@ -193,6 +204,15 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
                 if (db.Database.CurrentTransaction == transaction) await transaction.RollbackAsync(ct);
                 var details = error.Details.ToDictionary(x => x.Key, x => x.Value);
                 details["index"] = index;
+                if (error.Code == "SURVEY_ALREADY_SCHEDULED" && details["work_order_id"] is string holder)
+                {
+                    var conflictingIndex = created.FindIndex(x => x.WorkOrderId == holder);
+                    if (conflictingIndex >= 0)
+                    {
+                        details["work_order_id"] = null;
+                        details["conflicting_index"] = conflictingIndex;
+                    }
+                }
                 throw new LuxMapException(error.Code, error.StatusCode, error.Message, details);
             }
         }
@@ -256,6 +276,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             await RequireAssignee(request.AssignedTo, commune, ct);
             await RequireSurveyAssignee(request.AssignedTo, ids, ct);
         }
+        if (request.ScheduledDate is { } date) await RequireFreeSurveySlot(ids, date, null, ct);
         var wo = await StageSurvey(db, audit, commune, ids, title, request.AssignedTo, request.DueDate,
             request.ScheduledDate, request.Note, Materials(request.MaterialsNote), ActorId, actor.Role,
             UtcMicrosecondClock.UtcNow(), ct);
@@ -338,6 +359,38 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             AuditAction.Created, null, new { work_order = Snapshot(wo, []), segment_ids = ids }));
         Notifier.Stage(db, WorkOrderNotices.Assigned(wo), [assigned], actorRole is null ? null : creator, now);
         return wo;
+    }
+
+    /// <summary>SURVEY-SLOT. Must run inside a transaction: the lock is what stops two requests both finding the date free.</summary>
+    private async Task RequireFreeSurveySlot(string[] segmentIds, DateOnly date, string? exceptWorkOrderId, CancellationToken ct)
+    {
+        await SurveySlots.LockAsync(db, segmentIds, ct);
+        if (await SurveySlots.FindAsync(db, segmentIds, date, exceptWorkOrderId, ct) is { } taken)
+        {
+            // The slot is global, but the holder may be anchored outside the caller's visible communes.
+            var visible = await db.Set<WorkOrder>().AnyAsync(w => w.WorkOrderId == taken.WorkOrderId, ct);
+            throw Error("SURVEY_ALREADY_SCHEDULED", HttpStatusCode.Conflict, ("segment_id", taken.SegmentId),
+                ("work_order_id", visible ? taken.WorkOrderId : null), ("scheduled_date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+        }
+    }
+
+    /// <summary>A moved survey needs its new date free. Returns the transaction opened to hold the lock, if the caller had none.</summary>
+    private async Task<IDbContextTransaction?> GuardSurveyMove(WorkOrder wo, DateOnly? next, CancellationToken ct)
+    {
+        if (wo.TaskKind != TaskKind.Survey || next is not { } date || next == wo.ScheduledDate) return null;
+        var opened = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        try
+        {
+            var segments = await db.Set<WorkOrderSegment>()
+                .Where(x => x.WorkOrderId == wo.WorkOrderId).Select(x => x.SegmentId).ToArrayAsync(ct);
+            await RequireFreeSurveySlot(segments, date, wo.WorkOrderId, ct);
+            return opened;
+        }
+        catch
+        {
+            if (opened is not null) await opened.DisposeAsync();
+            throw;
+        }
     }
 
     private Task RequireSurveyAssignee(string assigned, string[] ids, CancellationToken ct)
@@ -512,6 +565,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         Schedule(nextScheduled, nextDue);
         if ((title ?? wo.Title) == wo.Title && nextDue == wo.DueDate && nextScheduled == wo.ScheduledDate
             && nextMaterials == wo.MaterialsNote) return await Detail(id, ct);
+        await using var transaction = await GuardSurveyMove(wo, nextScheduled, ct);
         var rescheduled = nextDue != wo.DueDate || nextScheduled != wo.ScheduledDate;
         if (rescheduled) ResetCancellation(wo);
         wo.Title = title ?? wo.Title;
@@ -523,6 +577,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         Record(wo, AuditAction.DetailsChanged, before, Snapshot(wo), now);
         if (rescheduled) Notify(WorkOrderNotices.Rescheduled(wo), [wo.AssignedTo], now);
         await Save(id, [], ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
         return await Detail(id, ct);
     }
 
@@ -553,6 +608,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         var nextDue = OptionalJson.Present(request.DueDate) ? due : wo.DueDate;
         var nextScheduled = OptionalJson.Present(request.ScheduledDate) ? scheduled : wo.ScheduledDate;
         Schedule(nextScheduled, nextDue);
+        await using var transaction = await GuardSurveyMove(wo, nextScheduled, ct);
         var before = Snapshot(wo);
         var action = assigned is null ? AuditAction.Unassigned : wo.AssignedTo is null ? AuditAction.Assigned : AuditAction.Reassigned;
         var now = UtcMicrosecondClock.UtcNow();
@@ -569,6 +625,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         Notify(WorkOrderNotices.Assigned(wo), [assigned], now);
         Notify(WorkOrderNotices.Unassigned(wo), [previous], now);
         await Save(id, [], ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
         return await Detail(id, ct);
     }
 
