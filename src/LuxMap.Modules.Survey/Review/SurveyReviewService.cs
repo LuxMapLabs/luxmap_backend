@@ -280,6 +280,15 @@ public sealed class SurveyReviewService(LuxMapDbContext db, ICurrentActorAccesso
         var modelVersion = run.ModelVersionId is null ? null : await db.Set<ArtifactVersion>()
             .Where(v => v.VersionId == run.ModelVersionId).Select(v => v.Version).SingleAsync(ct);
         var faults = new List<(PublicationChoice Choice, FaultType Type)>();
+        // Retired targets remain in the immutable run, but never receive a new publication or fault.
+        var skipped = targets.Where(t => poles[t.PoleId].RetiredAt != null).Select(t => t.PoleId).ToArray();
+        if (skipped.Length > 0)
+        {
+            audit.Record(new(now, AuditActorKind.User, ActorId, actor.Role, sweep.CommuneId, AuditEntityType.SurveySweep,
+                sweep.SweepId, AuditAction.Completed, null, new { run.RunId, skipped_pole_ids = skipped, reason = "pole_retired" }));
+            await db.SaveChangesAsync(ct);
+        }
+        targets = targets.Where(t => poles[t.PoleId].RetiredAt == null).ToArray();
         foreach (var commune in targets.GroupBy(c => poles[c.PoleId].CommuneId).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             foreach (var target in commune)
@@ -351,7 +360,7 @@ public sealed class SurveyReviewService(LuxMapDbContext db, ICurrentActorAccesso
         var clusters = new Dictionary<string, string>();
         var snapshot = SegmentOutageRules.Poles(run.GisSnapshot);
         if (snapshot.Length == 0) return clusters;
-        var ids = snapshot.Select(p => p.PoleId).ToArray();
+        var ids = snapshot.Where(p => poles.TryGetValue(p.PoleId, out var pole) && pole.RetiredAt == null).Select(p => p.PoleId).ToArray();
         var statuses = await db.Set<PoleCurrentStatus>().AsNoTracking().Where(s => ids.Contains(s.PoleId))
             .Select(s => new { s.PoleId, s.FixtureStatus, s.LastSweepId, s.LastRunId, s.LastEvaluatedAt }).ToArrayAsync(ct);
         var publishedNow = statuses.Where(s => s.LastSweepId == sweep.SweepId && s.LastRunId == run.RunId)

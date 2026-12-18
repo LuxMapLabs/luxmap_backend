@@ -14,6 +14,7 @@ namespace LuxMap.Modules.Map.Features;
 /// </remarks>
 public sealed record PoleMapDetail
 {
+    public DateTime? RetiredAt { get; init; }
     public bool IsOwned { get; init; }
     public string? Material { get; init; }
     public double? HeightM { get; init; }

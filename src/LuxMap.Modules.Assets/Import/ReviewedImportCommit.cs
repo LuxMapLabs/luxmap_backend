@@ -144,7 +144,8 @@ public sealed partial class AssetImportService
         (Candidate Row, string? Action)[] rows, string commune, string source, CancellationToken ct)
     {
         var poleCodes = rows.Select(x => x.Row.Cells["pole_external_ref"]).Distinct().ToArray();
-        var poles = await dbContext.Set<Pole>().Where(p => p.CommuneId == commune && poleCodes.Contains(p.ExternalRef))
+        await LockReferencedPolesAsync(poleCodes, ct);
+        var poles = await dbContext.Set<Pole>().HoldingTheirCode().Where(p => p.CommuneId == commune && poleCodes.Contains(p.ExternalRef))
             .ToDictionaryAsync(p => p.ExternalRef!, p => p.PoleId, ct);
         var fixtureIds = rows.SelectMany(x => new[] { x.Row.Existing?.Id, x.Row.Occupied?.Id }).OfType<string>().Distinct().ToArray();
         var fixtures = await dbContext.Set<Fixture>().Where(f => fixtureIds.Contains(f.FixtureId)).ToDictionaryAsync(f => f.FixtureId, ct);

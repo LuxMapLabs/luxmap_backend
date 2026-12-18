@@ -560,7 +560,7 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
     /// <summary>The poles a pole statistic counts. Contract 1.6, as on the map: the calibration rig only when asked for by name.</summary>
     private IQueryable<Pole> Poles(IReadOnlyList<string>? communes, string? segmentId, IReadOnlyList<DataSource>? dataSources)
     {
-        var poles = db.Set<Pole>().AsQueryable();
+        var poles = db.Set<Pole>().Where(p => p.RetiredAt == null);
         poles = dataSources is { Count: > 0 } sources
             ? poles.Where(p => sources.Contains(p.DataSource))
             : poles.Where(p => p.DataSource != DataSource.CalibrationRig);

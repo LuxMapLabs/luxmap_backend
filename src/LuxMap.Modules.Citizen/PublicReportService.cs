@@ -101,7 +101,7 @@ public sealed partial class PublicReportService(
         var target = await ResolveAsync(code, ct);
         await using var db = scopes.Open(target.CommuneId);
         return await db.Set<Pole>().AsNoTracking()
-            .Where(p => p.PoleId == target.PoleId)
+            .Where(p => p.PoleId == target.PoleId && p.RetiredAt == null)
             .Select(p => new PublicQrInfo
             {
                 SegmentName = db.Set<RoadSegment>().IgnoreQueryFilters()
@@ -162,7 +162,8 @@ public sealed partial class PublicReportService(
 
         // Revoking takes this same pole lock (P2a), so this read cannot race it: a code withdrawn while the photos were being cleaned
         // no longer files anything (Codex review P2b #4).
-        if (!await db.Set<QrCode>().AnyAsync(qr => qr.QrId == target.QrId && qr.RevokedAt == null, ct)) throw NotFound();
+        if (!await db.Set<QrCode>().AnyAsync(qr => qr.QrId == target.QrId && qr.RevokedAt == null
+                && db.Set<Pole>().Any(p => p.PoleId == qr.PoleId && p.RetiredAt == null), ct)) throw NotFound();
 
         // The same send may have won the lock first; answer its receipt rather than store a second set of photos.
         if (await ReplayAsync(send.ClientOpId, target.QrId, hash, ct) is { } raced) return raced;
@@ -347,7 +348,8 @@ public sealed partial class PublicReportService(
         if (value is null || !CodeShape().IsMatch(value)) throw NotFound();
         await using var db = scopes.Unscoped();
         return await db.Set<QrCode>().IgnoreQueryFilters().AsNoTracking()
-            .Where(qr => qr.Code == value && qr.RevokedAt == null)
+            .Where(qr => qr.Code == value && qr.RevokedAt == null
+                && db.Set<Pole>().IgnoreQueryFilters().Any(p => p.PoleId == qr.PoleId && p.RetiredAt == null))
             .Select(qr => new Target(qr.QrId, qr.PoleId, qr.CommuneId))
             .SingleOrDefaultAsync(ct) ?? throw NotFound();
     }

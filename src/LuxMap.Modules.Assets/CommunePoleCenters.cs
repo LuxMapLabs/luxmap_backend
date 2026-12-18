@@ -23,7 +23,7 @@ public sealed class CommunePoleCenters(LuxMapDbContext db) : ICommunePoleCenters
         }
 
         var rows = await db.Set<Pole>().IgnoreQueryFilters().AsNoTracking()
-            .Where(pole => communeIds.Contains(pole.CommuneId) && pole.Geom != null)
+            .Where(pole => pole.RetiredAt == null && communeIds.Contains(pole.CommuneId) && pole.Geom != null)
             .GroupBy(pole => pole.CommuneId)
             .Select(group => new
             {

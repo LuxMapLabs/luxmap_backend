@@ -16,8 +16,13 @@ public sealed class AssetPhotoReader(LuxMapDbContext db)
     public Task<IReadOnlyDictionary<string, IReadOnlyList<CabinetAssetPhotoItem>>> CabinetsAsync(IReadOnlyCollection<string> ids, CancellationToken ct)
         => GalleriesAsync<CabinetAssetPhoto, CabinetAssetPhotoItem>(ids, ct);
 
+    /// <summary>The chosen photo, else the newest. <paramref name="items"/> is a gallery in <see cref="Ordered{T}"/> order.</summary>
     public static AssetPhotoCover? Cover<TItem>(IReadOnlyList<TItem> items) where TItem : AssetPhotoItem
-        => items.Count == 0 ? null : new(items[0].PhotoId, items[0].ThumbnailUrl);
+    {
+        if (items.Count == 0) return null;
+        var cover = items.FirstOrDefault(p => p.IsCover) ?? items[^1];
+        return new(cover.PhotoId, cover.ThumbnailUrl);
+    }
 
     private async Task<IReadOnlyDictionary<string, IReadOnlyList<TItem>>> GalleriesAsync<T, TItem>(IReadOnlyCollection<string> ids, CancellationToken ct)
         where T : class, IAssetPhoto where TItem : AssetPhotoItem

@@ -17,6 +17,7 @@ public sealed class FaultsModule : ILuxMapModule
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
+        services.AddScoped<LuxMap.Modules.Assets.IPoleRetirementBlockers, PoleRetirementBlockers>();
         services.AddScoped<FaultTransitions>();
         services.AddScoped<FaultQueryService>();
         services.AddScoped<FaultReviewService>();

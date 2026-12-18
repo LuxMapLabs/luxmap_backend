@@ -89,6 +89,12 @@ public class Fixture : ICommuneScoped, IUpdateStamped
     /// </summary>
     public DateOnly? RemovedDate { get; set; }
 
+    /// <summary>
+    /// Set when the fitting's pole is retired (POLE-RETIRE): its lamp code may then name a new fitting. A fitting replaced on a
+    /// standing pole keeps its code (RFC-8), which is why this is not derived from <see cref="RemovedDate"/>.
+    /// </summary>
+    public bool CodeReleased { get; set; }
+
     /// <summary>Nullable: not every fitting comes with a warranty on record.</summary>
     public DateOnly? WarrantyExpiry { get; set; }
 
