@@ -32,6 +32,7 @@ public sealed class ReviewedPolePhotoPublisher(LuxMapDbContext db, IAuditTrail a
         var pole = await db.Set<Pole>().AsNoTracking().SingleOrDefaultAsync(p => p.PoleId == input.PoleId, ct);
         if (pole is null || pole.CommuneId != input.CommuneId || pole.DataSource != input.DataSource)
             throw new LuxMapException("POLE_PHOTO_TARGET_CHANGED", HttpStatusCode.Conflict, "Photo target changed.");
+        if (pole.RetiredAt is not null) return new(false, "pole_retired");
         var current = await db.Set<PoleCurrentStatus>().SingleOrDefaultAsync(p => p.PoleId == input.PoleId, ct);
 
         // LUX-BASELINE D-8: the protocol reading taken with this photo is judged first, and saved with its own audit, whether or not

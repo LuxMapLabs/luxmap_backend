@@ -22,4 +22,5 @@ public sealed class PoleAssetPhoto : ICommuneScoped, IAudited, IAssetPhoto
     public int Height { get; set; }
     public DateTime? DeletedAt { get; set; }
     public string? DeletedBy { get; set; }
+    public bool IsCover { get; set; }
 }

@@ -11,6 +11,7 @@ using LuxMap.Shared.Contracts.Errors;
 using LuxMap.Shared.Contracts.Paging;
 using LuxMap.Shared.Contracts.Warranty;
 using LuxMap.Shared.Http;
+using LuxMap.Shared.Serialization;
 using Microsoft.EntityFrameworkCore;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
@@ -31,7 +32,7 @@ public sealed class AssetCrudService(
     LuxMapDbContext dbContext, ICommuneScopeAccessor scopeAccessor, ICurrentActorAccessor actor, ICabinetDeviceLookup devices,
     WarrantyCalendar warranty, ISurveyCorridor corridor, IFeederControlLookup controls, PoleRelocation relocation, AssetPhotoReader photos,
     IFeederHealthLookup feederHealth, IPoleQrCodes qrCodes, AssetPhotoService assetPhotos, Maintenance.AssetMaintenanceService maintenance,
-    Maintenance.PoleMaintenanceReader poleMaintenance)
+    Maintenance.PoleMaintenanceReader poleMaintenance, IEnumerable<IPoleRetirementBlockers> retirementBlockers)
 {
     private static FeederHealthState InventoryHealth(FeederHealthSnapshot? snapshot, FeederControlSnapshot? control)
         => snapshot is { PowerState: not FeederHealthState.Unknown } ? snapshot.PowerState
@@ -129,10 +130,10 @@ public sealed class AssetCrudService(
     {
         System.Linq.Expressions.Expression<Func<Pole, bool>>? filter = (unassignedSegment, missingLocation) switch
         {
-            (true, true) => pole => pole.SegmentId == null && pole.Geom == null,
-            (true, false) => pole => pole.SegmentId == null,
-            (false, true) => pole => pole.Geom == null,
-            _ => null,
+            (true, true) => pole => pole.RetiredAt == null && pole.SegmentId == null && pole.Geom == null,
+            (true, false) => pole => pole.RetiredAt == null && pole.SegmentId == null,
+            (false, true) => pole => pole.RetiredAt == null && pole.Geom == null,
+            _ => pole => pole.RetiredAt == null,
         };
         var result = await ListAsync(communes, page, (Pole pole) => pole.PoleId, PoleRow, filter, ct);
         var maintained = await poleMaintenance.ReadAsync([.. result.Items.Select(p => p.PoleId)], ct);
@@ -157,9 +158,11 @@ public sealed class AssetCrudService(
     /// <c>iot_node</c>. One query for the whole page, not one per row.
     /// </remarks>
     public async Task<PagedResult<CabinetListItem>> ListCabinetsAsync(
-        IReadOnlyList<string>? communes, PageRequest page, CancellationToken ct)
+        IReadOnlyList<string>? communes, bool includeRetired, PageRequest page, CancellationToken ct)
     {
-        var result = await ListAsync(communes, page, (ElectricalCabinet cabinet) => cabinet.CabinetId, CabinetRow, null, ct);
+        System.Linq.Expressions.Expression<Func<ElectricalCabinet, bool>>? inService =
+            includeRetired ? null : cabinet => cabinet.RetiredAt == null;
+        var result = await ListAsync(communes, page, (ElectricalCabinet cabinet) => cabinet.CabinetId, CabinetRow, inService, ct);
         var dates = await maintenance.DatesAsync(MaintenanceAssetKind.Cabinet, result.Items.Select(i => i.CabinetId).ToArray(), ct);
         var mounted = await devices.DevicesAsync([.. result.Items.Select(item => item.CabinetId)], ct);
         var galleries = await photos.CabinetsAsync([.. result.Items.Select(item => item.CabinetId)], ct);
@@ -206,7 +209,7 @@ public sealed class AssetCrudService(
             .Select(pole => new
             {
                 pole.Geom,
-                pole.CreatedAt,
+                pole.CreatedAt, pole.RetiredAt,
                 SegmentName = dbContext.Set<RoadSegment>()
                     .Where(segment => segment.SegmentId == pole.SegmentId)
                     .Select(segment => segment.SegmentName)
@@ -217,6 +220,7 @@ public sealed class AssetCrudService(
         var gallery = (await photos.PolesAsync([poleId], ct)).GetValueOrDefault(poleId) ?? [];
         return new PoleDetail
         {
+            RetiredAt = extra.RetiredAt,
             Pole = item with { PhotoCount = gallery.Count, CoverPhoto = AssetPhotoReader.Cover(gallery) },
             AssetPhotos = gallery,
 
@@ -368,12 +372,64 @@ public sealed class AssetCrudService(
         await transaction.CommitAsync(ct);
     }
 
+    /// <summary>Takes a cabinet out of use, keeping its history. Retiring a retired cabinet changes nothing.</summary>
+    public async Task RetireCabinetAsync(string cabinetId, CancellationToken ct)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        var cabinet = await LockCabinetAsync(cabinetId, ct);
+        if (cabinet.RetiredAt is not null) return;
+
+        // The row lock holds back the triggers' FOR SHARE, so nothing can attach between these reads and the commit.
+        var feederIds = await dbContext.Set<Feeder>().Where(feeder => feeder.CabinetId == cabinetId)
+            .Select(feeder => feeder.FeederId).ToArrayAsync(ct);
+        var nodeIds = (await devices.DevicesAsync([cabinetId], ct)).GetValueOrDefault(cabinetId) ?? [];
+        var workOrderId = (await maintenance.DatesAsync(MaintenanceAssetKind.Cabinet, [cabinetId], ct))
+            .GetValueOrDefault(cabinetId)?.ActiveMaintenanceWorkOrderId;
+        if (feederIds.Length > 0 || nodeIds.Count > 0 || workOrderId is not null)
+        {
+            throw new LuxMapException(ErrorCodes.CabinetInUse, HttpStatusCode.Conflict,
+                "Detach the cabinet's feeders and devices and finish or cancel its maintenance order before retiring it.",
+                new Dictionary<string, object?>
+                {
+                    ["feeder_ids"] = feederIds, ["iot_node_ids"] = nodeIds, ["work_order_id"] = workOrderId,
+                });
+        }
+
+        cabinet.RetiredAt = UtcMicrosecondClock.UtcNow();
+        Touch(cabinet);
+        await dbContext.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>Puts a retired cabinet back in service. A cabinet in service is left as it is.</summary>
+    public async Task RestoreCabinetAsync(string cabinetId, CancellationToken ct)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        var cabinet = await LockCabinetAsync(cabinetId, ct);
+        if (cabinet.RetiredAt is null) return;
+
+        // Another cabinet may have taken the code since.
+        await RejectDuplicateRefAsync<ElectricalCabinet>(cabinet.CommuneId, cabinet.ExternalRef, ct);
+        cabinet.RetiredAt = null;
+        Touch(cabinet);
+        await dbContext.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>Scope first (404 without waiting), then the row lock, then the read the caller writes from.</summary>
+    private async Task<ElectricalCabinet> LockCabinetAsync(string cabinetId, CancellationToken ct)
+    {
+        if (!await dbContext.Set<ElectricalCabinet>().AnyAsync(c => c.CabinetId == cabinetId, ct)) throw NotFound("cabinet");
+        await dbContext.Database.ExecuteSqlAsync($"SELECT 1 FROM electrical_cabinet WHERE cabinet_id = {cabinetId} FOR UPDATE", ct);
+        return await RequireAsync<ElectricalCabinet>(candidate => candidate.CabinetId == cabinetId, "cabinet", ct);
+    }
+
     /// <summary>Deletes a cabinet. The foreign keys decide: a feeder or a device still holding it refuses.</summary>
     public Task DeleteCabinetAsync(string cabinetId, CancellationToken ct)
         => DeleteAsync<ElectricalCabinet>(
             candidate => candidate.CabinetId == cabinetId,
             "cabinet",
-            "That cabinet still has feeders, a device or maintenance history pointing at it, so it cannot be deleted.",
+            "That cabinet still has feeders, a device or maintenance history pointing at it, so it cannot be deleted. Retire it instead.",
             ct);
 
     public async Task<string> CreateSegmentAsync(CreateSegmentRequest request, CancellationToken ct)
@@ -645,11 +701,11 @@ public sealed class AssetCrudService(
         var line = segment.Geom!;
         var limit = corridor.RouteCorridorM;
         var total = await dbContext.Set<Pole>().IgnoreQueryFilters().CountAsync(pole =>
-            pole.SegmentId == segment.SegmentId && pole.Geom != null && SpatialFunctions.DistanceMeters(pole.Geom, line) > limit, ct);
+            pole.RetiredAt == null && pole.SegmentId == segment.SegmentId && pole.Geom != null && SpatialFunctions.DistanceMeters(pole.Geom, line) > limit, ct);
         if (total == 0) return;
 
         var visible = await dbContext.Set<Pole>()
-            .Where(pole => pole.SegmentId == segment.SegmentId && pole.Geom != null && SpatialFunctions.DistanceMeters(pole.Geom, line) > limit)
+            .Where(pole => pole.RetiredAt == null && pole.SegmentId == segment.SegmentId && pole.Geom != null && SpatialFunctions.DistanceMeters(pole.Geom, line) > limit)
             .OrderBy(pole => pole.CreatedAt).ThenBy(pole => pole.PoleId.Length).ThenBy(pole => pole.PoleId)
             .Select(pole => pole.PoleId).Take(100).ToListAsync(ct);
         throw new LuxMapException(ErrorCodes.PoleOffSegment, HttpStatusCode.Conflict,
@@ -732,7 +788,8 @@ public sealed class AssetCrudService(
 
         var pole = await RequireAsync<Pole>(candidate => candidate.PoleId == poleId, "pole", ct);
 
-        await RejectDuplicateRefAsync<Pole>(pole.CommuneId, request.ExternalRef, ct, pole.ExternalRef);
+        if (pole.RetiredAt is null)
+            await RejectDuplicateRefAsync<Pole>(pole.CommuneId, request.ExternalRef, ct, pole.ExternalRef);
 
         // Through the query filter: a segment the caller cannot see is not there, so this is a 404.
         if (segmentId is not null)
@@ -789,14 +846,51 @@ public sealed class AssetCrudService(
         await dbContext.SaveChangesAsync(ct);
     }
 
+    /// <summary>Retires a pole, releases its fitting codes and retains every historical record.</summary>
+    public async Task RetirePoleAsync(string poleId, CancellationToken ct)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        if (!await dbContext.Set<Pole>().AnyAsync(p => p.PoleId == poleId, ct)) throw NotFound("pole");
+        await dbContext.Database.ExecuteSqlAsync($"SELECT 1 FROM pole WHERE pole_id = {poleId} FOR UPDATE", ct);
+        var pole = await RequireAsync<Pole>(p => p.PoleId == poleId, "pole", ct);
+        if (pole.RetiredAt is not null) return;
+
+        var details = new Dictionary<string, object?>();
+        foreach (var lookup in retirementBlockers)
+        {
+            var ids = await lookup.FindAsync(poleId, ct);
+            details[lookup.DetailKey] = ids;
+        }
+        if (details.Values.Any(value => value is string[] { Length: > 0 }))
+            throw new LuxMapException(ErrorCodes.PoleInUse, HttpStatusCode.Conflict,
+                "Finish or cancel the pole's work orders, close its open faults and review pending citizen reports before retiring it.", details);
+
+        var now = UtcMicrosecondClock.UtcNow();
+        var removedDate = DateOnly.FromDateTime(now);
+        var fixtures = await dbContext.Set<Fixture>().Where(f => f.PoleId == poleId).ToListAsync(ct);
+        // Preserve the existing date invariant rather than failing with a database CHECK on an incorrectly future-dated fitting.
+        if (fixtures.Any(f => f.RemovedDate == null && f.InstallDate > removedDate))
+            throw new LuxMapException(ErrorCodes.ValidationFailed, HttpStatusCode.BadRequest,
+                "Correct the fitting's future installation date before retiring the pole.");
+        foreach (var fixture in fixtures)
+        {
+            // Every fitting this pole ever carried gives its code back; only the mounted one is taken down today.
+            fixture.RemovedDate ??= removedDate;
+            fixture.CodeReleased = true;
+            Touch(fixture);
+        }
+        pole.RetiredAt = now;
+        Touch(pole);
+        await dbContext.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
     /// <summary>
     /// Deletes a pole. The foreign keys decide whether it may go.
     /// </summary>
     /// <remarks>
-    /// No soft delete, deliberately. A retirement column would record something that did not happen in
-    /// the case this exists to serve — a row typed in by mistake was never a pole that stood and was
-    /// taken down — and it would add a filter every future query has to remember, which is the
-    /// opposite of the direction this repository keeps moving in.
+    /// Real removal, for a row typed in by mistake: it was never a pole that stood and was taken down. A pole that did stand is
+    /// retired instead (POLE-RETIRE), which keeps its history.
     /// <para>
     /// <b>The protection is RESTRICT, not a rule in code.</b> <c>fault</c> and <c>lux_reading</c>
     /// reference <c>pole</c> with it, so a pole carrying research data cannot be removed however the
@@ -822,7 +916,7 @@ public sealed class AssetCrudService(
     /// </remarks>
     public async Task DeletePoleAsync(string poleId, CancellationToken ct)
     {
-        const string refusal = "That pole still has records pointing at it, so it cannot be deleted.";
+        const string refusal = "That pole still has records pointing at it, so it cannot be deleted. Retire it instead (PUT /assets/poles/{id}/retirement).";
         // Workbook imports own the encompassing transaction, including QR/photo cleanup.
         await using var transaction = dbContext.Database.CurrentTransaction is null
             ? await dbContext.Database.BeginTransactionAsync(ct) : null;
@@ -1312,7 +1406,7 @@ public sealed class AssetCrudService(
         PageRequest page,
         CancellationToken ct)
     {
-        var query = dbContext.Set<Pole>().AsNoTracking().Where(predicate);
+        var query = dbContext.Set<Pole>().AsNoTracking().Where(p => p.RetiredAt == null).Where(predicate);
 
         var total = await query.CountAsync(ct);
         var items = await query
@@ -1498,7 +1592,7 @@ public sealed class AssetCrudService(
             // ⚠️ Counted through the query filter, so it is the number of poles THIS CALLER can see.
             // On an inter_commune road that is not the whole road, and it must not be: reporting a
             // count the caller cannot then list would be a way to probe another commune's data.
-            PoleCount = dbContext.Set<Pole>().Count(pole => pole.SegmentId == segment.SegmentId),
+            PoleCount = dbContext.Set<Pole>().Where(p => p.RetiredAt == null).Count(pole => pole.SegmentId == segment.SegmentId),
             HasGeometry = segment.Geom != null,
             UpdatedAt = segment.UpdatedAt,
             UpdatedBy = segment.UpdatedBy,
@@ -1514,7 +1608,7 @@ public sealed class AssetCrudService(
             CommuneId = feeder.CommuneId,
             CommuneName = dbContext.Set<AdministrativeUnit>().Where(unit => unit.CommuneId == feeder.CommuneId).Select(unit => unit.Name).FirstOrDefault()!,
             HasGeometry = feeder.Geom != null,
-            PoleCount = dbContext.Set<Pole>().Count(pole => pole.FeederId == feeder.FeederId),
+            PoleCount = dbContext.Set<Pole>().Where(p => p.RetiredAt == null).Count(pole => pole.FeederId == feeder.FeederId),
 
             // Same commune as the feeder (composite key), so the query filter never hides it from a caller who
             // can see the feeder.
@@ -1543,6 +1637,7 @@ public sealed class AssetCrudService(
         cabinet => new CabinetListItem
         {
             CabinetId = cabinet.CabinetId,
+            RetiredAt = cabinet.RetiredAt,
             InstallDate = cabinet.InstallDate,
             ManagingUnit = cabinet.ManagingUnit,
             RatedCapacityKva = cabinet.RatedCapacityKva,
@@ -1617,7 +1712,7 @@ public sealed class AssetCrudService(
             return;
         }
 
-        var taken = await dbContext.Set<TEntity>().AsNoTracking()
+        var taken = await dbContext.Set<TEntity>().AsNoTracking().HoldingTheirCode()
             .AnyAsync(entity => entity.CommuneId == communeId && entity.ExternalRef == externalRef, ct);
 
         if (taken)

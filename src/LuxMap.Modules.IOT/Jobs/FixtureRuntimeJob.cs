@@ -77,7 +77,7 @@ public sealed class FixtureRuntimeJob(JobContextFactory contexts, IServiceScopeF
         var commune = db.CurrentCommuneScope.CommuneIds.Single();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockAsync(db, commune, ct);
-        var mounted = await (from f in db.Set<Fixture>() join p in db.Set<Pole>() on f.PoleId equals p.PoleId
+        var mounted = await (from f in db.Set<Fixture>() join p in db.Set<Pole>().Where(p => p.RetiredAt == null) on f.PoleId equals p.PoleId
             where f.RemovedDate == null && p.FeederId != null
             select new { Fixture = f, p.FeederId }).ToDictionaryAsync(x => x.Fixture.FixtureId, ct);
         var open = await db.Set<FixtureRuntimeBinding>().Where(b => b.Until == null).ToListAsync(ct);

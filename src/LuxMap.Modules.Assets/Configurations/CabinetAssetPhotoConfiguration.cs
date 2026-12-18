@@ -18,6 +18,7 @@ public sealed class CabinetAssetPhotoConfiguration : IEntityTypeConfiguration<Ca
             t.HasCheckConstraint("ck_cabinet_asset_photo_hash", "request_hash ~ '^[0-9a-f]{64}$'");
             t.HasCheckConstraint("ck_cabinet_asset_photo_operation", "client_op_id <> '00000000-0000-0000-0000-000000000000'::uuid");
             t.HasCheckConstraint("ck_cabinet_asset_photo_deleted", "(deleted_at IS NULL) = (deleted_by IS NULL)");
+            t.HasCheckConstraint("ck_cabinet_asset_photo_cover", "NOT is_cover OR deleted_at IS NULL");
         });
         b.HasKey(x => x.PhotoId);
         b.Property(x => x.PhotoId).HasPrefixedId(PrefixedIds.CabinetAssetPhoto);
@@ -31,5 +32,6 @@ public sealed class CabinetAssetPhotoConfiguration : IEntityTypeConfiguration<Ca
         b.HasIndex("CommuneId");
         b.HasIndex(x => new { x.CabinetId, x.CreatedAt, x.PhotoId }).HasDatabaseName("ix_cabinet_asset_photo_parent_order");
         b.HasIndex(x => new { x.UploadedBy, x.ClientOpId }).IsUnique().HasDatabaseName("ux_cabinet_asset_photo_user_operation");
+        b.HasIndex(x => x.CabinetId, "ux_cabinet_asset_photo_cover").IsUnique().HasDatabaseName("ux_cabinet_asset_photo_cover").HasFilter("is_cover");
     }
 }

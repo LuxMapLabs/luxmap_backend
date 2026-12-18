@@ -190,7 +190,7 @@ public sealed class SchedulingSuggestionService(LuxMapDbContext db, WorkOrderAge
     /// </summary>
     internal static IQueryable<Candidate> Poles(LuxMapDbContext db, bool survey, DataSource[]? sources)
     {
-        var query = db.Set<Pole>().AsNoTracking();
+        var query = db.Set<Pole>().AsNoTracking().Where(p => p.RetiredAt == null);
         if (sources is not null) query = query.Where(p => sources.Contains(p.DataSource));
         query = survey ? query.Where(p => p.Geom != null && !db.Set<PoleCurrentStatus>()
                 .Any(s => s.PoleId == p.PoleId && s.FixtureStatus != FixtureStatus.Unknown))

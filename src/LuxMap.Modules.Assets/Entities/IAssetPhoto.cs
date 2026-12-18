@@ -19,4 +19,6 @@ public interface IAssetPhoto
     int Height { get; set; }
     DateTime? DeletedAt { get; set; }
     string? DeletedBy { get; set; }
+    /// <summary>Chosen by a Manager as the asset's cover; at most one per asset, never on a hidden photo.</summary>
+    bool IsCover { get; set; }
 }

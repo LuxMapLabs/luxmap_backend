@@ -66,9 +66,9 @@ public sealed class AssetPhotoService(LuxMapDbContext db, ICurrentActorAccessor 
         var path = Collection<T>(id) + "/" + row.PhotoId;
         AssetPhotoItem result = IsPole<T>()
             ? new PoleAssetPhotoItem(row.PhotoId, id, row.CreatedAt, row.UploadedBy, row.ClientOpId, row.Width, row.Height,
-                row.ByteCount, row.ThumbnailBytes, path + "/original", path + "/thumbnail")
+                row.ByteCount, row.ThumbnailBytes, path + "/original", path + "/thumbnail", row.IsCover)
             : new CabinetAssetPhotoItem(row.PhotoId, id, row.CreatedAt, row.UploadedBy, row.ClientOpId, row.Width, row.Height,
-                row.ByteCount, row.ThumbnailBytes, path + "/original", path + "/thumbnail");
+                row.ByteCount, row.ThumbnailBytes, path + "/original", path + "/thumbnail", row.IsCover);
         return (TItem)result;
     }
 
@@ -165,6 +165,7 @@ public sealed class AssetPhotoService(LuxMapDbContext db, ICurrentActorAccessor 
             ["thumbnail_bytes"] = row.ThumbnailBytes,
             ["deleted_at"] = row.DeletedAt,
             ["deleted_by"] = row.DeletedBy,
+            ["is_cover"] = row.IsCover,
         };
 
     private void Record<T>(T row, string id, AuditAction action, object? before) where T : IAssetPhoto
@@ -218,6 +219,34 @@ public sealed class AssetPhotoService(LuxMapDbContext db, ICurrentActorAccessor 
         }
     }
 
+    /// <summary>Makes a visible photo the asset's cover, or with <c>null</c> returns the asset to the default.</summary>
+    public async Task SetCoverAsync<T>(string id, string? photoId, CancellationToken ct) where T : class, IAssetPhoto
+    {
+        RequireWrite(true);
+        var target = await Target<T>(id, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await Lock<T>(id, target.CommuneId, ct);
+        await Target<T>(id, ct);
+        RequireWrite(true);
+        T? chosen = null;
+        if (photoId is not null)
+            chosen = await ForParent<T>(id).SingleOrDefaultAsync(p => p.PhotoId == photoId && p.DeletedAt == null, ct)
+                ?? throw Error(ErrorCodes.AssetPhotoNotFound, HttpStatusCode.NotFound);
+        if (chosen is { IsCover: true }) return;
+        // Cleared and saved first: the unique index allows one cover per asset at every statement.
+        if (await ForParent<T>(id).SingleOrDefaultAsync(p => p.IsCover, ct) is { } previous) await Flag(previous, false);
+        if (chosen is not null) await Flag(chosen, true);
+        await tx.CommitAsync(ct);
+
+        async Task Flag(T row, bool cover)
+        {
+            var before = Snapshot(row, id);
+            row.IsCover = cover;
+            Record(row, id, AuditAction.DetailsChanged, before);
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
     public async Task HideAsync<T>(string id, string photoId, CancellationToken ct) where T : class, IAssetPhoto
     {
         RequireWrite(true);
@@ -231,6 +260,7 @@ public sealed class AssetPhotoService(LuxMapDbContext db, ICurrentActorAccessor 
         if (row.DeletedAt is not null) return;
         var before = Snapshot(row, id);
         row.DeletedAt = UtcMicrosecondClock.UtcNow(); row.DeletedBy = ActorId;
+        row.IsCover = false;
         Record(row, id, AuditAction.DetailsChanged, before);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

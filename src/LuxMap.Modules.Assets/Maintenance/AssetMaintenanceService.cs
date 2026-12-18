@@ -33,18 +33,19 @@ public sealed partial class AssetMaintenanceService(LuxMapDbContext db, IMainten
         if (actor.Role != UserRole.Manager) throw new LuxMapException(ErrorCodes.RoleForbidden, HttpStatusCode.Forbidden, "Only a Manager may enter maintenance history.");
     }
 
-    private IQueryable<MaintenanceAssetRow> Cabinets() => db.Set<ElectricalCabinet>().AsNoTracking().Select(c => new MaintenanceAssetRow
+    private IQueryable<MaintenanceAssetRow> Cabinets(bool inServiceOnly = false) => db.Set<ElectricalCabinet>().AsNoTracking()
+        .Where(c => !inServiceOnly || c.RetiredAt == null).Select(c => new MaintenanceAssetRow
     {
         AssetKind = MaintenanceAssetKind.Cabinet, AssetId = c.CabinetId, CabinetId = c.CabinetId, CommuneId = c.CommuneId,
         DataSource = c.DataSource, Lat = c.Geom.Y, Lng = c.Geom.X, InstallDate = c.InstallDate,
         MaintenanceIntervalMonths = c.MaintenanceIntervalMonths, AssetCreatedAt = c.CreatedAt,
     });
 
-    private IQueryable<MaintenanceAssetRow> Assets(MaintenanceAssetKind? kind) => kind switch
+    private IQueryable<MaintenanceAssetRow> Assets(MaintenanceAssetKind? kind, bool inServiceOnly = false) => kind switch
     {
-        MaintenanceAssetKind.Cabinet => Cabinets(),
+        MaintenanceAssetKind.Cabinet => Cabinets(inServiceOnly),
         MaintenanceAssetKind.IotNode => nodes.Query(db),
-        null => Cabinets().Concat(nodes.Query(db)),
+        null => Cabinets(inServiceOnly).Concat(nodes.Query(db)),
         _ => throw OptionalJson.Invalid("asset_kind"),
     };
 
@@ -223,7 +224,7 @@ public sealed partial class AssetMaintenanceService(LuxMapDbContext db, IMainten
         ValidateTarget(filter.AssetKind, filter.AssetId);
         if (filter.DueFrom > filter.DueTo) throw OptionalJson.Invalid("due_to");
         var communes = CommuneFilter.Narrow(scope.Scope, filter.Communes);
-        var assets = Assets(filter.AssetKind);
+        var assets = Assets(filter.AssetKind, inServiceOnly: true);
         if (communes is not null) assets = assets.Where(a => communes.Contains(a.CommuneId));
         if (filter.AssetId is { } id) assets = assets.Where(a => a.AssetId == id);
         if (filter.CabinetId is { } cabinet) assets = assets.Where(a => a.CabinetId == cabinet);
