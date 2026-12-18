@@ -52,7 +52,7 @@ public sealed class PoleDetailService(
             .Where(p => p.PoleId == poleId)
             .Select(p => new
             {
-                p.PoleId, p.SegmentId, p.CommuneId, p.Geom, p.FeederId,
+                p.PoleId, p.SegmentId, p.CommuneId, p.Geom, p.FeederId, p.RetiredAt,
                 SegmentName = db.Set<RoadSegment>().Where(s => s.SegmentId == p.SegmentId)
                     .Select(s => s.SegmentName).FirstOrDefault(),
                 p.Note, p.IsOwned, p.Material, p.HeightM, p.CrossSectionSizeMm, p.CrossSectionShape,
@@ -110,7 +110,7 @@ public sealed class PoleDetailService(
         return new PoleMapDetail
         {
             AssetPhotos = (await new AssetPhotoReader(db).PolesAsync([poleId], ct)).GetValueOrDefault(poleId) ?? [],
-            PoleId = pole.PoleId,
+            PoleId = pole.PoleId, RetiredAt = pole.RetiredAt,
             IsOwned = pole.IsOwned,
             Material = pole.Material,
             HeightM = pole.HeightM,

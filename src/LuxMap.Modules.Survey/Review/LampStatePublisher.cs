@@ -25,6 +25,11 @@ public sealed class LampStatePublisher(LuxMapDbContext db, IAuditTrail audit, IC
         foreach (var report in reports)
         {
             var pole = await db.Set<Pole>().AsNoTracking().SingleAsync(x => x.PoleId == report.PoleId, ct);
+            if (pole.RetiredAt is not null)
+            {
+                outcomes.Add(new(pole.PoleId, report.State, false, "pole_retired", null, null));
+                continue;
+            }
             var current = await db.Set<PoleCurrentStatus>().SingleOrDefaultAsync(x => x.PoleId == report.PoleId, ct);
             var off = report.State == ObservedLampState.Off;
             var status = SurveyPublicationRules.PhotoStatus(off ? "off" : "on", current?.FixtureStatus);

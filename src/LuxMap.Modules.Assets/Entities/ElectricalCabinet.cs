@@ -49,6 +49,12 @@ public class ElectricalCabinet : ICommuneScoped, IExternallyReferenced, IUpdateS
     public double? RatedCapacityKva { get; set; }
     public int? MaintenanceIntervalMonths { get; set; }
 
+    /// <summary>
+    /// When the cabinet was taken out of use; <c>null</c> while it is in service. A retired cabinet keeps its history, leaves the
+    /// map, lists and due dates, and the database refuses a new feeder, device or work order on it (CABINET-RETIRE).
+    /// </summary>
+    public DateTime? RetiredAt { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }

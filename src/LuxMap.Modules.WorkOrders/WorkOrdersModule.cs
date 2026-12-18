@@ -17,6 +17,7 @@ public sealed class WorkOrdersModule : ILuxMapModule
 
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
+        services.AddScoped<LuxMap.Modules.Assets.IPoleRetirementBlockers, PoleRetirementBlockers>();
         var dispatch = configuration.GetSection(AutoDispatchOptions.SectionName).Get<AutoDispatchOptions>() ?? new AutoDispatchOptions();
         dispatch.Validate();
         services.AddSingleton(dispatch);

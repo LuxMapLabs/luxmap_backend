@@ -53,9 +53,14 @@ public sealed class SyncBundleService(
         var segmentIds = requested is { Count: > 0 } ? await NamedSegmentsAsync(requested, ct) : await MySegmentsAsync(ct);
         // POLE-SEGMENT-NULL D-4: tonight's work also holds poles that stand on no segment. Named segments stay exactly what was asked.
         var unassignedPoleIds = requested is { Count: > 0 } ? [] : await MyUnassignedPolesAsync(ct);
-        var poles = await map.PolesOnSegmentsAsync(segmentIds, unassignedPoleIds, ct);
+        var heldPoleIds = await new WorkOrderPoleService(db).CoveredTargets(MyOpenOrders())
+            .Where(x => x.RetiredAt != null && (requested == null || requested.Count == 0
+                || segmentIds.Contains(x.SegmentId)))
+            .Select(x => x.PoleId).Distinct().ToArrayAsync(ct);
+        var poles = await map.PolesOnSegmentsAsync(segmentIds, unassignedPoleIds.Concat(heldPoleIds).Distinct().ToArray(), ct);
+        var includedPoleIds = poles.Features.Select(p => p.Properties.PoleId).ToArray();
         var notes = await db.Set<Pole>().AsNoTracking()
-            .Where(pole => segmentIds.Contains(pole.SegmentId) || unassignedPoleIds.Contains(pole.PoleId))
+            .Where(pole => includedPoleIds.Contains(pole.PoleId))
             .Select(pole => new { pole.PoleId, pole.Note })
             .ToDictionaryAsync(pole => pole.PoleId, pole => pole.Note, StringComparer.Ordinal, ct);
 

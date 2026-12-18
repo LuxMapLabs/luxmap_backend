@@ -120,6 +120,9 @@ public class Pole : ICommuneScoped, IExternallyReferenced, IUpdateStamped
     /// </summary>
     public DataSource DataSource { get; set; }
 
+    /// <summary>UTC retirement time; history remains readable by ID.</summary>
+    public DateTime? RetiredAt { get; set; }
+
     public DateTime CreatedAt { get; set; }
 
     public DateTime UpdatedAt { get; set; }

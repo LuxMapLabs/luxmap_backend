@@ -1,4 +1,5 @@
 using LuxMap.Modules.Faults;
+using LuxMap.Modules.Assets.Entities;
 using LuxMap.Modules.Faults.Entities;
 using LuxMap.Modules.WorkOrders.Entities;
 using LuxMap.Persistence;
@@ -51,7 +52,8 @@ public sealed class WorkOrderFaultEligibility(LuxMapDbContext db, ICitizenFaultL
         var awaiting = AwaitingInspection();
         // Schedule uninspected QR faults like detected faults, including previously confirmed ones.
         // The API still displays their actual status.
-        return db.Set<Fault>().AsNoTracking().Where(fault => open.Contains(fault.FaultStatus))
+        return db.Set<Fault>().AsNoTracking().Where(fault => open.Contains(fault.FaultStatus)
+                && (fault.PoleId == null || db.Set<Pole>().Any(p => p.PoleId == fault.PoleId && p.RetiredAt == null)))
             .Select(fault => new SchedulingFault
             {
                 Fault = fault,

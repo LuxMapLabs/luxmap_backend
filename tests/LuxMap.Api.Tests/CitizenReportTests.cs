@@ -46,6 +46,21 @@ public sealed class CitizenReportTests(AssetImportFixture factory) : IAsyncLifet
     public async Task DisposeAsync() => await host.DisposeAsync();
 
     [Fact]
+    public async Task A_retired_poles_QR_stops_resolving_and_cannot_be_reissued()
+    {
+        var (pole, code) = await PoleWithCodeAsync();
+        using var manager = await factory.ManagerClientAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await manager.PutAsync($"/api/v1/assets/poles/{pole}/retirement", null)).StatusCode);
+        using var anonymous = host.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.PostAsJsonAsync(Lookup, new { code })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Submit(anonymous, code, "lamp_out", description: "Late send")).StatusCode);
+        var issued = await manager.PostAsJsonAsync("/api/v1/qr-codes", new { pole_id = pole });
+        Assert.Equal(HttpStatusCode.Conflict, issued.StatusCode);
+        Assert.Contains("POLE_RETIRED", await issued.Content.ReadAsStringAsync());
+        Assert.DoesNotContain(pole, await manager.GetStringAsync($"/api/v1/qr-codes?pole_id={pole}"));
+    }
+
+    [Fact]
     public async Task A_citizen_without_an_account_files_a_report_into_the_queue_never_a_fault()
     {
         var (pole, code) = await PoleWithCodeAsync();

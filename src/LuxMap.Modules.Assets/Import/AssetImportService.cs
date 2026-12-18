@@ -159,6 +159,16 @@ public sealed partial class AssetImportService(
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
 
+    private async Task LockReferencedPolesAsync(IEnumerable<string?> codes, CancellationToken ct)
+    {
+        var wanted = codes.Where(c => c != null).Distinct().ToArray();
+        var ids = await dbContext.Set<Pole>().Where(p => wanted.Contains(p.ExternalRef))
+            .Select(p => p.PoleId).ToArrayAsync(ct);
+        // Same ordering as retirement/publication. Re-read through HoldingTheirCode only AFTER taking these locks.
+        foreach (var id in ids.Order(StringComparer.Ordinal))
+            await dbContext.Database.ExecuteSqlAsync($"SELECT 1 FROM pole WHERE pole_id = {id} FOR UPDATE", ct);
+    }
+
     private sealed record WritePlan(int Inserted, int Updated, int Unchanged);
 
     private async Task<WritePlan> PlanSegmentsAsync(List<ImportRowReader> readers, CancellationToken cancellationToken)
@@ -410,6 +420,7 @@ public sealed partial class AssetImportService(
     private async Task<WritePlan> PlanPolesAsync(
         List<ImportRowReader> readers, List<ImportRowError> warnings, CancellationToken cancellationToken)
     {
+        await LockReferencedPolesAsync(readers.Select(r => r.Row["external_ref"]), cancellationToken);
         var existing = await ExistingByRefAsync<Pole>(readers, pole => pole.ExternalRef, cancellationToken);
         var segments = await ReferenceIndexAsync<RoadSegment>(readers, "segment_external_ref", cancellationToken);
         var feeders = await ReferenceIndexAsync<Feeder>(readers, "feeder_external_ref", cancellationToken);
@@ -645,6 +656,7 @@ public sealed partial class AssetImportService(
     /// </remarks>
     private async Task<WritePlan> PlanFixturesAsync(List<ImportRowReader> readers, CancellationToken cancellationToken, bool matchExisting = false)
     {
+        await LockReferencedPolesAsync(readers.Select(r => r.Row["pole_external_ref"]), cancellationToken);
         var poles = await ReferenceIndexAsync<Pole>(readers, "pole_external_ref", cancellationToken);
 
         var poleIds = poles.Values.SelectMany(assets => assets.Select(asset => asset.Id)).ToArray();
@@ -834,7 +846,7 @@ public sealed partial class AssetImportService(
 
         // Tracked, NOT AsNoTracking: an update has to go through the change tracker, because that is
         // the only thing CommuneWriteGuard can see. ExecuteUpdate would skip both.
-        var rows = await dbContext.Set<TEntity>()
+        var rows = await dbContext.Set<TEntity>().HoldingTheirCode()
             .Where(entity => entity.ExternalRef != null && wanted.Contains(entity.ExternalRef))
             .ToListAsync(cancellationToken);
 
@@ -875,7 +887,7 @@ public sealed partial class AssetImportService(
         // share no base type (same reasoning as AssetCrudService.ListAsync).
         var key = dbContext.Model.FindEntityType(typeof(TEntity))!.FindPrimaryKey()!.Properties.Single().Name;
 
-        var rows = await dbContext.Set<TEntity>().AsNoTracking()
+        var rows = await dbContext.Set<TEntity>().AsNoTracking().HoldingTheirCode()
             .Where(entity => entity.ExternalRef != null && wanted.Contains(entity.ExternalRef))
             .Select(entity => new
             {
@@ -922,7 +934,9 @@ public sealed partial class AssetImportService(
             matches = matches.Where(match => match.CommuneId == commune).ToList();
         if (matches is null || matches.Count == 0)
         {
-            reader.Fail(column, $"'{value}' matches nothing. Import that file first — see docs/templates/README.md.");
+            reader.Fail(column, column == "pole_external_ref"
+                ? $"'{value}' matches no pole in service (missing or pole_retired). Import its replacement first."
+                : $"'{value}' matches nothing. Import that file first — see docs/templates/README.md.");
             return null;
         }
 

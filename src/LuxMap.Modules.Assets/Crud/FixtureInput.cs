@@ -24,7 +24,7 @@ public static class FixtureInput
     {
         code = Text(code, 64, "lamp_code");
         if (code is not null && await db.Set<Fixture>().AnyAsync(f => f.CommuneId == communeId
-            && f.LampCode == code && f.FixtureId != exceptFixtureId, ct))
+            && !f.CodeReleased && f.LampCode == code && f.FixtureId != exceptFixtureId, ct))
             throw LampCodeTaken([poleId]);
     }
 
