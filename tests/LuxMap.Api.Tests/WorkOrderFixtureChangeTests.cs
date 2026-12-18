@@ -434,6 +434,7 @@ public partial class WorkOrderTests
         // The other pole shares the planted road, so the order lists it too.
         var row = (await PolesOf(id)).GetProperty("items").EnumerateArray().Single(p => p.GetProperty("pole_id").GetString() == pole);
         Assert.Equal(fixture.FixtureId, row.GetProperty("fixture_id").GetString()); Assert.Equal("Maker", row.GetProperty("manufacturer").GetString());
+        Assert.Equal(code, row.GetProperty("lamp_code").GetString());
         Assert.Equal("M1", row.GetProperty("lamp_model").GetString()); Assert.Equal(JsonValueKind.Null, row.GetProperty("warranty_expiry").ValueKind);
         var inventory = await clients["manager"].GetFromJsonAsync<JsonElement>($"/api/v1/assets/poles/{pole}");
         Assert.Contains("Maker", inventory.GetRawText());

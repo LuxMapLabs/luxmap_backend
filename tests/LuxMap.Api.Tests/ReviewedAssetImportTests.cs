@@ -63,7 +63,11 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
         using var missing = await Commit(client, preview.GetProperty("import_session_id").GetGuid());
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
         using var replaced = await Commit(client, preview.GetProperty("import_session_id").GetGuid(), choice, "REPLACE_LAMP");
-        Assert.Equal(1, (await Read(replaced)).GetProperty("summary").GetProperty("retired_fixtures").GetInt32());
+        var replacedBody = await Read(replaced);
+        Assert.Equal(1, replacedBody.GetProperty("summary").GetProperty("retired_fixtures").GetInt32());
+        var item = Assert.Single(replacedBody.GetProperty("items").EnumerateArray());
+        Assert.Equal("DEN-B", item.GetProperty("lamp_code").GetString());
+        Assert.Equal("DEN-A", item.GetProperty("retired_lamp_code").GetString());
         using var staleResult = await Commit(client, stale.GetProperty("import_session_id").GetGuid(), choice, "REPLACE_LAMP");
         Assert.Equal(HttpStatusCode.Conflict, staleResult.StatusCode);
         await Fixture.QueryAsync(async db =>
