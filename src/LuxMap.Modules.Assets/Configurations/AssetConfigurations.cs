@@ -39,14 +39,14 @@ internal static class ExternalRefColumn
 {
     public const string NotNullFilter = "external_ref IS NOT NULL";
 
-    public static void HasExternalRef<TEntity>(this EntityTypeBuilder<TEntity> builder, string table)
+    public static void HasExternalRef<TEntity>(this EntityTypeBuilder<TEntity> builder, string table, string filter = NotNullFilter)
         where TEntity : class, IExternallyReferenced
     {
         builder.Property(entity => entity.ExternalRef).HasColumnType("text");
 
         builder.HasIndex("CommuneId", nameof(IExternallyReferenced.ExternalRef))
             .HasDatabaseName($"ux_{table}_commune_external_ref")
-            .HasFilter(NotNullFilter)
+            .HasFilter(filter)
             .IsUnique();
 
         // ⚠️ Re-declares ix_<table>_commune_id, which EF Core creates by CONVENTION for the
@@ -166,7 +166,8 @@ public sealed class ElectricalCabinetConfiguration : IEntityTypeConfiguration<El
 
         builder.Property(cabinet => cabinet.CabinetId).HasPrefixedId(PrefixedIds.ElectricalCabinet);
         builder.Property(cabinet => cabinet.CabinetName).HasColumnType("text").IsRequired();
-        builder.HasExternalRef("electrical_cabinet");
+        // A retired cabinet gives its code back (CABINET-RETIRE CR-6): only cabinets in service compete for it.
+        builder.HasExternalRef("electrical_cabinet", $"{ExternalRefColumn.NotNullFilter} AND retired_at IS NULL");
         builder.Property(cabinet => cabinet.Geom).HasColumnType(GeometryColumns.Point).IsRequired();
         builder.Property(cabinet => cabinet.CreatedAt).HasDefaultValueSql("now()");
         builder.Property(cabinet => cabinet.UpdatedAt).HasDefaultValueSql("now()");

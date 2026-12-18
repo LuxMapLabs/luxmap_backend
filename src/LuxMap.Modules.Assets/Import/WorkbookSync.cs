@@ -54,7 +54,7 @@ public sealed partial class AssetImportService
         return true;
 
         Task<Dictionary<string, string>> DeleteIdsAsync<T>(string idColumn) where T : class
-            => dbContext.Set<T>().Where(e => EF.Property<string>(e, "CommuneId") == commune
+            => dbContext.Set<T>().HoldingTheirCode().Where(e => EF.Property<string>(e, "CommuneId") == commune
                     && refs.Contains(EF.Property<string>(e, "ExternalRef")))
                 .Select(e => new { Reference = EF.Property<string>(e, "ExternalRef"), Id = EF.Property<string>(e, idColumn) })
                 .ToDictionaryAsync(e => e.Reference, e => e.Id, ct);

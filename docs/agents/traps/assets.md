@@ -642,3 +642,5 @@ và không để lỗi thành 500. Snapshot audit trước/sau ẩn giữ cả c
   Bảng mới trỏ tới tủ → thêm trigger cùng migration.
 - Đọc danh sách tủ mới (bản đồ, nhắc việc, thống kê, xuất file) phải tự lọc `RetiredAt == null`; không có query filter chung, vì
   chi tiết, lịch sử và phiếu cũ vẫn phải đọc được tủ đã ngừng.
+- **Mã tủ đã ngừng được dùng lại** (CR-6): hai tủ có thể cùng `external_ref`. Mọi chỗ tra tủ theo mã đi qua `HoldingTheirCode()`, nếu không
+  `ToDictionary` theo mã sẽ vỡ hoặc ghi đè vào tủ đã ngừng.

@@ -510,7 +510,7 @@ namespace LuxMap.Persistence.Migrations
                     b.HasIndex("CommuneId", "ExternalRef")
                         .IsUnique()
                         .HasDatabaseName("ux_electrical_cabinet_commune_external_ref")
-                        .HasFilter("external_ref IS NOT NULL");
+                        .HasFilter("external_ref IS NOT NULL AND retired_at IS NULL");
 
                     b.ToTable("electrical_cabinet", null, t =>
                         {

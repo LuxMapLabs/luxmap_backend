@@ -834,7 +834,7 @@ public sealed partial class AssetImportService(
 
         // Tracked, NOT AsNoTracking: an update has to go through the change tracker, because that is
         // the only thing CommuneWriteGuard can see. ExecuteUpdate would skip both.
-        var rows = await dbContext.Set<TEntity>()
+        var rows = await dbContext.Set<TEntity>().HoldingTheirCode()
             .Where(entity => entity.ExternalRef != null && wanted.Contains(entity.ExternalRef))
             .ToListAsync(cancellationToken);
 
@@ -875,7 +875,7 @@ public sealed partial class AssetImportService(
         // share no base type (same reasoning as AssetCrudService.ListAsync).
         var key = dbContext.Model.FindEntityType(typeof(TEntity))!.FindPrimaryKey()!.Properties.Single().Name;
 
-        var rows = await dbContext.Set<TEntity>().AsNoTracking()
+        var rows = await dbContext.Set<TEntity>().AsNoTracking().HoldingTheirCode()
             .Where(entity => entity.ExternalRef != null && wanted.Contains(entity.ExternalRef))
             .Select(entity => new
             {

@@ -13,7 +13,14 @@ Lý do: tủ đã có phiếu hoặc lịch sử bảo dưỡng không xoá đư
 | CR-4 | `GET /assets/cabinets` mặc định **ẩn** tủ đã ngừng; `include_retired=true` trả cả hai. Item và chi tiết thêm `retired_at` (`string|null`) |
 | CR-5 | Tủ đã ngừng không có trên `GET /map/cabinets`, `maintenance-due`, `statistics/asset-warranty` và file xuất kiểm kê. Chi tiết theo ID, ảnh, lịch sử bảo dưỡng và phiếu cũ đọc như trước; vẫn sửa được hồ sơ |
 
-**Phải báo WP5/WP6:** chạy `npm run gen`; web cần nút ngừng / khôi phục, bộ lọc tủ đã ngừng và nhãn cho hai mã lỗi.
+**Bổ sung cùng ngày (Mỹ chốt 18/12):** với người dùng đây là "xoá tủ nhưng giữ phiếu".
+
+| Mã | Quyết định |
+|---|---|
+| CR-6 | Mã tủ (`external_ref`) chỉ cần không trùng **giữa các tủ đang dùng**. Tạo hoặc nhập Excel cùng mã với tủ đã ngừng → **tủ mới**; tủ cũ giữ mã để đọc lịch sử. Migration `ReuseRetiredCabinetCode` (index một phần) |
+| CR-7 | Khôi phục khi mã đã có tủ khác dùng → **409 `EXTERNAL_REF_TAKEN`** |
+
+**Phải báo WP5/WP6:** chạy `npm run gen`; web đặt nút "Xoá" gọi `PUT …/retirement` cho tủ đã có lịch sử, không bắt buộc nút khôi phục; cần nhãn cho `CABINET_IN_USE`, `CABINET_RETIRED`.
 
 ## LAMP-CODE — `lamp_code` đi cùng `fixture_id` trong response (18/12/2026)
 

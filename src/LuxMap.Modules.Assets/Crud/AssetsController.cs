@@ -181,6 +181,7 @@ public sealed class AssetsController(
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> RestoreCabinetAsync(string cabinetId, CancellationToken ct)
     {
         await service.RestoreCabinetAsync(cabinetId, ct);

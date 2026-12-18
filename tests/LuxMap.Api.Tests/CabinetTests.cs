@@ -102,6 +102,37 @@ public sealed class CabinetTests(AssetImportFixture fixture)
         Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsync($"{Cabinets}/{foreign}/retirement", null)).StatusCode);
     }
 
+    [Fact]
+    public async Task A_retired_cabinet_gives_its_code_to_a_new_one_and_cannot_take_it_back()
+    {
+        var client = await fixture.ManagerClientAsync();
+        var code = Tag();
+        var retired = await CreateCabinetAsync(client, fixture.CommuneId, code);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsync($"{Cabinets}/{retired}/retirement", null)).StatusCode);
+
+        // The same code from a file makes a NEW cabinet; the retired one is not rewritten.
+        var imported = await AssetImportTests.ImportAsync(await fixture.LegacyTwoCommuneClientAsync(), "cabinets", "c.csv",
+            "external_ref,cabinet_name,commune_id,geom_wkt,data_source"
+            + $"\n{code},Tủ thay thế,{fixture.CommuneId},POINT(108.8 12.8),simulated");
+        Assert.Equal(1, imported.GetProperty("inserted").GetInt32());
+        Assert.Equal(0, imported.GetProperty("updated").GetInt32());
+        var replacement = await fixture.QueryAsync(db => db.Set<ElectricalCabinet>().IgnoreQueryFilters()
+            .Where(cabinet => cabinet.ExternalRef == code && cabinet.RetiredAt == null)
+            .Select(cabinet => cabinet.CabinetId).SingleAsync());
+        Assert.NotEqual(retired, replacement);
+        var old = (await GetAsync(client, $"{Cabinets}/{retired}")).GetProperty("cabinet");
+        Assert.NotEqual("Tủ thay thế", old.GetProperty("cabinet_name").GetString());
+
+        // A feeder file naming the code reaches the one in service.
+        await AssetImportTests.ImportAsync(await fixture.LegacyTwoCommuneClientAsync(), "feeders", "f.csv",
+            "external_ref,feeder_name,commune_id,cabinet_external_ref" + $"\n{code}-F,Lộ mới,{fixture.CommuneId},{code}");
+        Assert.Equal(replacement, await FeederCabinetAsync(await FeederByRefAsync($"{code}-F")));
+
+        var restore = await client.DeleteAsync($"{Cabinets}/{retired}/retirement");
+        Assert.Equal(HttpStatusCode.Conflict, restore.StatusCode);
+        Assert.Equal("EXTERNAL_REF_TAKEN", await CodeAsync(restore));
+    }
+
     // ── Inventory read shape (CAB-8) ─────────────────────────────────────────────────────────────
 
     [Fact]

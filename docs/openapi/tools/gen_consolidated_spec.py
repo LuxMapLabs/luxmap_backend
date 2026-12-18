@@ -325,7 +325,7 @@ SUMMARY = {
     # CABINET — trụ / tủ điện tổng, drift CAB-1…CAB-8 + CAB-MN-1…CAB-MN-5 (SELF-SIGNED, nền tạm tới FW).
     ("get", "/api/v1/assets/cabinets"): "[TẠM — CABINET] Danh sách trụ điện tổng — location, feeder_ids[], iot_node_ids[]; iot_node_id | null giữ tương thích (CAB-MN-2)",
     ("put", "/api/v1/assets/cabinets/{cabinetId}/retirement"): "[TẠM — CABINET-RETIRE] Ngừng sử dụng tủ; còn mạch, thiết bị hoặc phiếu bảo dưỡng chưa nhả → 409 CABINET_IN_USE; lặp lại không đổi; 204 (drift CR-1/CR-2)",
-    ("delete", "/api/v1/assets/cabinets/{cabinetId}/retirement"): "[TẠM — CABINET-RETIRE] Khôi phục tủ đã ngừng; 204, lặp lại không đổi (drift CR-1)",
+    ("delete", "/api/v1/assets/cabinets/{cabinetId}/retirement"): "[TẠM — CABINET-RETIRE] Khôi phục tủ đã ngừng; 204, lặp lại không đổi; mã đã có tủ khác dùng → 409 EXTERNAL_REF_TAKEN (drift CR-1/CR-7)",
     ("get", "/api/v1/assets/cabinets/{cabinetId}"): "[TẠM — CABINET] Một trụ + geom_wkt + created_at; ngoài phạm vi xã → 404",
     ("post", "/api/v1/assets/cabinets"): "[TẠM — CABINET] Tạo trụ điện tổng; geom_wkt POINT bắt buộc; 201 + Location, không body. Điểm phải nằm trong ranh giới xã (trên biên tính là trong); ngoài → 400 OUTSIDE_COMMUNE_BOUNDARY, xã chưa có ranh giới → COMMUNE_BOUNDARY_MISSING [COMMUNE-BOUNDARY-GUARD D-1/D-2]",
     ("put", "/api/v1/assets/cabinets/{cabinetId}"): "[TẠM — CABINET] Thay thế TOÀN PHẦN một trụ; commune_id không sửa được. Từ COMMUNE-BOUNDARY-GUARD chỉ kiểm ranh giới khi X hoặc Y thật sự đổi; gửi lại toạ độ cũ vẫn sửa được field khác",

@@ -407,6 +407,8 @@ public sealed class AssetCrudService(
         var cabinet = await LockCabinetAsync(cabinetId, ct);
         if (cabinet.RetiredAt is null) return;
 
+        // Another cabinet may have taken the code since.
+        await RejectDuplicateRefAsync<ElectricalCabinet>(cabinet.CommuneId, cabinet.ExternalRef, ct);
         cabinet.RetiredAt = null;
         Touch(cabinet);
         await dbContext.SaveChangesAsync(ct);
@@ -1671,7 +1673,7 @@ public sealed class AssetCrudService(
             return;
         }
 
-        var taken = await dbContext.Set<TEntity>().AsNoTracking()
+        var taken = await dbContext.Set<TEntity>().AsNoTracking().HoldingTheirCode()
             .AnyAsync(entity => entity.CommuneId == communeId && entity.ExternalRef == externalRef, ct);
 
         if (taken)

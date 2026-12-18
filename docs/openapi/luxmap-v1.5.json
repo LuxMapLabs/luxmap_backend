@@ -5253,6 +5253,26 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
           "401": {
             "description": "UNAUTHENTICATED — thiếu / sai / hết hạn access token",
             "content": {
@@ -5269,7 +5289,7 @@
           "manager"
         ],
         "x-luxmap-client": "shared",
-        "summary": "[TẠM — CABINET-RETIRE] Khôi phục tủ đã ngừng; 204, lặp lại không đổi (drift CR-1)",
+        "summary": "[TẠM — CABINET-RETIRE] Khôi phục tủ đã ngừng; 204, lặp lại không đổi; mã đã có tủ khác dùng → 409 EXTERNAL_REF_TAKEN (drift CR-1/CR-7)",
         "operationId": "deleteAssetsCabinetsCabinetidRetirement",
         "x-luxmap-status": "implemented",
         "x-luxmap-contract": "drift CAB-1…CAB-8 + CAB-MN-1…CAB-MN-5 (SELF-SIGNED, nền tạm tới FW)"
