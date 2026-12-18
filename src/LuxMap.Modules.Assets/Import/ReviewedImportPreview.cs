@@ -21,7 +21,7 @@ public sealed partial class AssetImportService
     private sealed record ReviewPlan(IReadOnlyList<Candidate> Candidates, IReadOnlyList<ReviewedImportItem> Items,
         IReadOnlyList<ReviewedImportConflict> Conflicts, IReadOnlyList<ReviewedImportIssue> Errors, string InventoryHash, int Version = 0);
 
-    private const int ReviewPlanVersion = 5;
+    private const int ReviewPlanVersion = 6;
 
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(1);
     private static string TypeOf(ImportKind kind) => kind.ToString().ToLowerInvariant()[..^1];
@@ -233,13 +233,6 @@ public sealed partial class AssetImportService
         };
     }
 
-    private static bool MissingPoleMeasurementDescription(Candidate row)
-    {
-        string? Final(string key) => row.Cells.GetValueOrDefault(key) ?? row.Existing?.Fields.GetValueOrDefault(key);
-        return LuxMap.Modules.Assets.Crud.PolePhysicalInput.MissingMeasurementDescription(
-            Final("cross_section_shape"), Final("cross_section_size_mm") is not null, Final("cross_section_shape_other"));
-    }
-
     private static void ValidateReviewRow(Candidate row, CommuneBoundaryGuard.Outline outline, string dataSource, List<ReviewedImportIssue> output)
     {
         var sheet = WorkbookSheets.Name(row.Kind);
@@ -288,26 +281,11 @@ public sealed partial class AssetImportService
                     reader.Fail("length_m", "Tuyến có hình tuyến cần chiều dài.");
                 break;
             case ImportKind.Poles:
-                if (MissingPoleMeasurementDescription(row))
-                    reader.Fail("cross_section_shape_other", "Tiết diện Khác có kích thước ngang cần nhập tên hình dạng và cách đo vào Hình dạng tiết diện khác.");
-                foreach (var (field, choiceKey) in new[] { ("material_other", "material"), ("cross_section_shape_other", "cross_section_shape") })
-                {
-                    var choice = reader.Optional(choiceKey) ?? row.Existing?.Fields.GetValueOrDefault(choiceKey);
-                    var text = reader.Optional(field)?.Trim();
-                    if (text?.Length > 128) reader.Fail(field, "Tối đa 128 ký tự.");
-                    if (choice != "other")
-                    {
-                        if (!string.IsNullOrWhiteSpace(text)) reader.Fail(field, "Chỉ nhập nội dung này khi chọn Khác.");
-                        else if (row.Existing?.Fields.GetValueOrDefault(field) is not null) row.Cells[field] = null;
-                    }
-                }
+                foreach (var field in new[] { "material", "cross_section_shape" })
+                    if (reader.Optional(field)?.Length > 128) reader.Fail(field, "Tối đa 128 ký tự.");
                 reader.Flag("is_owned", false);
                 foreach (var key in new[] { "height_m", "cross_section_size_mm" })
                     if (reader.Optional(key) is not null) Positive(key, double.MaxValue);
-                if (reader.Optional("material") is { } material && !LuxMap.Modules.Assets.Crud.PolePhysicalInput.Materials.Contains(material))
-                    reader.Fail("material", "Chọn Bê tông cốt thép, Gỗ, Thép hoặc Khác.");
-                if (reader.Optional("cross_section_shape") is { } shape && !LuxMap.Modules.Assets.Crud.PolePhysicalInput.Shapes.Contains(shape))
-                    reader.Fail("cross_section_shape", "Chọn Tròn, Vuông, Đa giác hoặc Khác.");
                 reader.Flag("near_sensitive_poi", false);
                 if (row.Existing is null && reader.Optional("geom_wkt") is null && reader.Optional("note") is null)
                     reader.Fail("note", "Cột mới chưa có GPS cần ghi chú vị trí.");

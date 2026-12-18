@@ -210,17 +210,11 @@ public sealed class PoleConfiguration : IEntityTypeConfiguration<Pole>
         builder.Property(pole => pole.Geom).HasColumnType(GeometryColumns.Point);
         builder.Property(pole => pole.NearSensitivePoi).HasDefaultValue(false);
         builder.Property(pole => pole.IsOwned).HasDefaultValue(false);
-        builder.Property(pole => pole.Material).HasMaxLength(32);
-        builder.Property(pole => pole.MaterialOther).HasMaxLength(128);
-        builder.Property(pole => pole.CrossSectionShapeOther).HasMaxLength(128);
+        builder.Property(pole => pole.Material).HasMaxLength(128);
+        builder.Property(pole => pole.CrossSectionShape).HasMaxLength(128);
         builder.ToTable(t => {
-            t.HasCheckConstraint("ck_pole_material_other", "material_other IS NULL OR (material IS NOT DISTINCT FROM 'other' AND char_length(btrim(material_other)) BETWEEN 1 AND 128)");
-            t.HasCheckConstraint("ck_pole_cross_section_shape_other", "cross_section_shape_other IS NULL OR (cross_section_shape IS NOT DISTINCT FROM 'other' AND char_length(btrim(cross_section_shape_other)) BETWEEN 1 AND 128)");
-        });
-        builder.Property(pole => pole.CrossSectionShape).HasMaxLength(16);
-        builder.ToTable(t => {
-            t.HasCheckConstraint("ck_pole_material", "material IS NULL OR material IN ('reinforced_concrete','wood','steel','other')");
-            t.HasCheckConstraint("ck_pole_cross_section_shape", "cross_section_shape IS NULL OR cross_section_shape IN ('round','square','polygon','other')");
+            t.HasCheckConstraint("ck_pole_material", "material IS NULL OR char_length(btrim(material)) BETWEEN 1 AND 128");
+            t.HasCheckConstraint("ck_pole_cross_section_shape", "cross_section_shape IS NULL OR char_length(btrim(cross_section_shape)) BETWEEN 1 AND 128");
             t.HasCheckConstraint("ck_pole_height_m", "height_m IS NULL OR (height_m > 0 AND height_m < 'Infinity'::double precision)");
             t.HasCheckConstraint("ck_pole_cross_section_size_mm", "cross_section_size_mm IS NULL OR (cross_section_size_mm > 0 AND cross_section_size_mm < 'Infinity'::double precision)");
         });
