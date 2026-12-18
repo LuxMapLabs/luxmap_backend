@@ -114,6 +114,9 @@ public sealed record WarrantyItem
     /// <summary><c>null</c> when the pole carries no lamp in service.</summary>
     public required string? FixtureId { get; init; }
 
+    /// <summary>The lamp's own code, the import key; <c>null</c> when none is recorded (or no lamp).</summary>
+    public required string? LampCode { get; init; }
+
     public required FixtureType? FixtureType { get; init; }
     public required int? LampWatt { get; init; }
     public required int? LampCount { get; init; }

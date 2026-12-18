@@ -54,6 +54,9 @@ public record FaultItem
     public FaultAdminReportState? AdminReport { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public InspectionReportReference[]? InspectionReports { get; init; }
+
+    /// <summary>Code of the lamp named by <c>fixture_id</c>, retired or not; <c>null</c> without a lamp or a code.</summary>
+    public string? LampCode { get; init; }
 }
 
 /// <summary><c>location{lat,lng}</c> — EPSG:4326 degrees.</summary>

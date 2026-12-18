@@ -26275,6 +26275,10 @@
               "$ref": "#/components/schemas/InspectionReportReference"
             },
             "nullable": true
+          },
+          "lamp_code": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -31291,6 +31295,10 @@
             },
             "nullable": true
           },
+          "lamp_code": {
+            "type": "string",
+            "nullable": true
+          },
           "client_op_id": {
             "type": "string"
           }
@@ -31434,6 +31442,14 @@
             "nullable": true
           },
           "retired_fixture_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "retired_lamp_code": {
             "type": "string",
             "nullable": true
           }
@@ -34063,6 +34079,7 @@
           "fixture_id",
           "fixture_type",
           "install_date",
+          "lamp_code",
           "lamp_count",
           "lamp_watt",
           "pole_id",
@@ -34086,6 +34103,10 @@
             "$ref": "#/components/schemas/DataSource"
           },
           "fixture_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_code": {
             "type": "string",
             "nullable": true
           },
@@ -35119,6 +35140,10 @@
             "nullable": true
           },
           "fixture_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "lamp_code": {
             "type": "string",
             "nullable": true
           },

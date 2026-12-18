@@ -1,5 +1,22 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## LAMP-CODE — `lamp_code` đi cùng `fixture_id` trong response (18/12/2026)
+
+**FE yêu cầu, Mỹ chuyển 18/12/2026 · cộng thêm / SELF-SIGNED, nền tạm tới FW kế tiếp.** Không migration, không endpoint hay capability mới.
+FE hiển thị `lamp_code` (khoá của import Excel); `fixture_id` chỉ dùng cho logic. Mọi trường dưới đây là `string|null`.
+
+| Mã | Chỗ thêm |
+|---|---|
+| LC-1 | `GET /statistics/warranty` `items[].lamp_code`; bản `format=csv` có thêm cột `lamp_code` ngay sau `fixture_id` |
+| LC-2 | Sự cố (`GET /faults`, `GET`/`PATCH /faults/{id}`, `POST /faults`, `open_faults[]` của sync bundle): `lamp_code` của bóng mà `fixture_id` trỏ tới, **kể cả đã tháo** |
+| LC-3 | `GET /work-orders/{id}/poles` (và chỗ dùng lại kiểu này): `lamp_code` của bóng đang dùng |
+| LC-4 | Kết quả commit import đã duyệt: `items[].lamp_code` đi cùng `fixture_id`, `items[].retired_lamp_code` đi cùng `retired_fixture_id`. Phiên đã commit trước thay đổi này trả null khi đọc lại |
+
+`fixture_changes[].lamp_code` **không đổi**: đó là mã kỹ sư báo cho bộ mới (`new_fixture_id`, null tới khi verify), là bản chụp của phiếu —
+sửa mã bóng sau này bằng CRUD tài sản không đổi giá trị trên phiếu. Bộ cũ là `old_lamp_code`.
+
+**Phải báo WP5/WP6:** chạy `npm run gen`; bên đọc CSV bảo hành theo vị trí cột phải sửa.
+
 ## Ảnh sau nghiệm thu trên GIS (16/12/2026)
 
 Bản thử local thêm `repair_photos` vào `GET /api/v1/map/poles/{pole_id}`. Danh sách tối đa 50 ảnh, mới nhất theo giờ chụp, lấy ảnh sau sửa mới nhất cho từng sự cố đã nghiệm thu trong phạm vi đọc của phiếu. Mỗi phần tử gồm `fault_id`, `work_order_id`, `evidence_id`, `captured_at`, `thumbnail_url`, `original_url`.

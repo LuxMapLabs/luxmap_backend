@@ -61,7 +61,7 @@ public sealed class FaultReportTests(AssetImportFixture factory) : IAsyncLifetim
             var theirs = new Pole { CommuneId = outside, SegmentId = far.SegmentId, DataSource = DataSource.Field, Geom = new Point(108.405, 16.405) { SRID = 4326 } };
             db.AddRange(mine, theirs); await db.SaveChangesAsync(); (pole, foreignPole) = (mine.PoleId, theirs.PoleId);
             var lamp = new Fixture { PoleId = pole, CommuneId = home, FixtureType = FixtureType.LedRoadLamp, PowerSource = PowerSource.Grid, LampWatt = 90,
-                InstallDate = new DateOnly(2025, 1, 1), DataSource = DataSource.Simulated };
+                InstallDate = new DateOnly(2025, 1, 1), DataSource = DataSource.Simulated, LampCode = "DEN-REPORT" };
             db.Add(lamp); await db.SaveChangesAsync(); fixture = lamp.FixtureId;
             return 0;
         });
@@ -279,6 +279,9 @@ public sealed class FaultReportTests(AssetImportFixture factory) : IAsyncLifetim
         Assert.Equal((400, "VALIDATION_FAILED"), (future.Status, Code(future.Body)));
         Assert.Equal(201, status);
         Assert.Equal(fixture, body.GetProperty("fixture_id").GetString());
+        Assert.Equal("DEN-REPORT", body.GetProperty("lamp_code").GetString());
+        var read = await clients["manager"].GetFromJsonAsync<JsonElement>($"/api/v1/faults/{body.GetProperty("fault_id").GetString()}");
+        Assert.Equal("DEN-REPORT", read.GetProperty("lamp_code").GetString());
         Assert.Equal("2026-10-04T12:30:00Z", body.GetProperty("detected_at").GetString()); // queued offline: when it was SEEN
     }
 

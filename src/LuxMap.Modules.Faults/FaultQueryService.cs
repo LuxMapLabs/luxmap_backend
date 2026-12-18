@@ -142,12 +142,16 @@ public sealed class FaultQueryService(LuxMapDbContext db, IActiveWorkOrderLookup
             : new Dictionary<string, string>(StringComparer.Ordinal);
         var awaiting = await inspections.AwaitingInspectionAsync(ids, ct);
         var inspectionReports = actor.Role == UserRole.Superior ? new Dictionary<string, InspectionReportReference[]>() : await inspections.ReportsAsync(ids, ct);
+        var fixtureIds = rows.Select(row => row.Fault.FixtureId).OfType<string>().Distinct().ToArray();
+        var lampCodes = await db.Set<Fixture>().AsNoTracking().Where(f => fixtureIds.Contains(f.FixtureId))
+            .ToDictionaryAsync(f => f.FixtureId, f => f.LampCode, ct);
 
         return rows.Select(row => new FaultItem
         {
             FaultId = row.Fault.FaultId,
             PoleId = row.Fault.PoleId,
             FixtureId = row.Fault.FixtureId,
+            LampCode = row.Fault.FixtureId is { } lamp ? lampCodes.GetValueOrDefault(lamp) : null,
             OriginNodeId = row.Fault.OriginNodeId,
             FeederId = row.Fault.FeederId,
             CabinetId = row.Fault.CabinetId,
