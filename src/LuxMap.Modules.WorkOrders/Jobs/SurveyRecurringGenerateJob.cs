@@ -87,9 +87,8 @@ public sealed class SurveyRecurringGenerateJob(JobContextFactory contexts, WorkO
         if (await db.Set<SurveyRecurringOccurrence>().AnyAsync(x => x.ScheduleId == id && x.ScheduledDate == date, ct)) return false;
         // Any survey order, manual ones included, suppresses a second visit to this road on THIS DATE only (SURVEY-SCHED-2):
         // a road scheduled on several weekdays gets an order for each of them.
-        if (await db.Set<WorkOrder>().IgnoreQueryFilters().AnyAsync(w => w.TaskKind == TaskKind.Survey && w.WoStatus != WorkOrderStatus.Cancelled
-            && w.ScheduledDate == date
-            && db.Set<WorkOrderSegment>().IgnoreQueryFilters().Any(link => link.WorkOrderId == w.WorkOrderId && link.SegmentId == schedule.SegmentId), ct)) return false;
+        await SurveySlots.LockAsync(db, [schedule.SegmentId], ct);
+        if (await SurveySlots.FindAsync(db, [schedule.SegmentId], date, null, ct) is not null) return false;
         var road = await db.Set<RoadSegment>().IgnoreQueryFilters().AsNoTracking().SingleAsync(x => x.SegmentId == schedule.SegmentId, ct);
         var eligible = await WorkOrderAssignees.EligibleUsers(db, commune).AsNoTracking()
             .Select(u => new DispatchEngineer(u.UserId, u.FullName, commune)).ToListAsync(ct);

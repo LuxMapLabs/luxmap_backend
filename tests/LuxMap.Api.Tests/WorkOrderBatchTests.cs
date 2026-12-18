@@ -122,6 +122,69 @@ public class WorkOrderBatchTests(AssetImportFixture factory, ITestOutputHelper o
         return json;
     }
 
+    private object SurveyItem(string date, string? assigned = null) => new
+    {
+        task_kind = "survey", title = "slot", commune_id = home, segment_ids = new[] { segment },
+        scheduled_date = date, assigned_to = assigned,
+    };
+
+    private async Task<(int Status, JsonElement Body)> Send(HttpMethod method, string url, object body)
+    {
+        using var request = new HttpRequestMessage(method, url) { Content = JsonContent.Create(body) };
+        using var response = await clients["manager"].SendAsync(request);
+        return ((int)response.StatusCode, JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone());
+    }
+
+    private static void AssertTaken(JsonElement body, string holder)
+    {
+        var error = body.GetProperty("error");
+        Assert.Equal("SURVEY_ALREADY_SCHEDULED", error.GetProperty("code").GetString());
+        Assert.Equal(holder, error.GetProperty("details").GetProperty("work_order_id").GetString());
+    }
+
+    [Fact]
+    public async Task One_road_holds_one_survey_order_per_date_until_it_is_cancelled()
+    {
+        var first = await Send(HttpMethod.Post, Route, SurveyItem("2026-11-10", users["a"].UserId));
+        Assert.True(first.Status == 201, first.Body.ToString());
+        var holder = first.Body.GetProperty("work_order_id").GetString()!;
+        await Db(db => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE work_order SET wo_status = 'in_progress', started_at = now() WHERE work_order_id = {holder}"));
+
+        var duplicate = await Send(HttpMethod.Post, Route, SurveyItem("2026-11-10", users["b"].UserId));
+        Assert.Equal(409, duplicate.Status);
+        AssertTaken(duplicate.Body, holder);
+
+        var other = await Send(HttpMethod.Post, Route, SurveyItem("2026-11-11", users["b"].UserId));
+        Assert.True(other.Status == 201, other.Body.ToString());
+        var moving = other.Body.GetProperty("work_order_id").GetString()!;
+        var patch = await Send(HttpMethod.Patch, $"{Route}/{moving}", new { scheduled_date = "2026-11-10" });
+        Assert.Equal(409, patch.Status);
+        AssertTaken(patch.Body, holder);
+        var assign = await Send(HttpMethod.Put, $"{Route}/{moving}/assignee", new { assigned_to = users["a"].UserId, scheduled_date = "2026-11-10" });
+        Assert.True(assign.Status == 409, assign.Body.ToString());
+        AssertTaken(assign.Body, holder);
+
+        await Db(db => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE work_order SET wo_status = 'cancelled', closed_at = now() WHERE work_order_id = {holder}"));
+        var freed = await Send(HttpMethod.Patch, $"{Route}/{moving}", new { scheduled_date = "2026-11-10" });
+        Assert.True(freed.Status == 200, freed.Body.ToString());
+    }
+
+    [Fact]
+    public async Task Two_survey_items_for_one_road_and_date_roll_the_whole_batch_back()
+    {
+        var error = await Batch(new { items = new[] { SurveyItem("2026-11-10"), SurveyItem("2026-11-10") } }, 409, "SURVEY_ALREADY_SCHEDULED", 1);
+        Assert.True(error.GetProperty("error").GetProperty("details").TryGetProperty("work_order_id", out _));
+        await AssertNoWrites();
+    }
+
+    [Fact]
+    public async Task Concurrent_creates_for_one_road_and_date_leave_one_order()
+    {
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Send(HttpMethod.Post, Route, SurveyItem("2026-11-10"))));
+        Assert.Equal(1, results.Count(x => x.Status == 201));
+        Assert.Equal(5, results.Count(x => x.Status == 409));
+    }
+
     private Task AssertNoWrites() => Db(async db =>
     {
         Assert.False(await db.Set<WorkOrder>().IgnoreQueryFilters().AnyAsync(x => x.CommuneId == home));

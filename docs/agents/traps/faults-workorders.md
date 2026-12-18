@@ -402,6 +402,8 @@ Mỗi ca và thay đổi lịch dùng SaveChanges riêng trong cùng transaction
 PK occurrence chống đua, bắt đúng tên constraint và rollback transaction trước mọi truy vấn tiếp.
 Không xoá occurrence khi huỷ phiếu; nếu xoá thì job sinh lại. Kiểm survey cùng tuyến/**cùng ngày** không thay cho receipt.
 Đừng nới lại thành cùng tuần (SURVEY-SCHED-2): lịch nhiều thứ trên một tuyến sẽ lặng lẽ chỉ còn một phiếu mỗi tuần.
+SURVEY-SLOT: "tuyến + ngày đã có phiếu khảo sát chưa" chỉ hỏi qua `SurveySlots` (khoá advisory rồi tra, trong transaction).
+Đường ghi mới đặt / đổi `scheduled_date` của phiếu khảo sát phải gọi nó — DB không có ràng buộc chặn trùng.
 `WorkOrderAssignees` và `WorkOrderLoads.Read` dùng chung; `SelectOn` giữ ngày, bỏ quota, khác `Select` tìm ngày.
 Job đọc liên xã tường minh (road được lịch tham chiếu, tải và survey đã có); poles vẫn theo scope xã của lịch (Q7),
 mọi ghi vẫn `Open(commune)`.
