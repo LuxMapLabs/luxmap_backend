@@ -111,7 +111,8 @@ public sealed class QrCodeService(
     public async Task<PagedResult<QrCodeItem>> ListAsync(
         IReadOnlyList<string>? communes, string? poleId, bool? active, PageRequest page, CancellationToken ct)
     {
-        var codes = db.Set<QrCode>().AsNoTracking();
+        var codes = db.Set<QrCode>().AsNoTracking()
+            .Where(q => db.Set<Pole>().Any(p => p.PoleId == q.PoleId && p.RetiredAt == null));
         if (communes is not null) codes = codes.Where(qr => communes.Contains(qr.CommuneId));
         if (!string.IsNullOrWhiteSpace(poleId)) codes = codes.Where(qr => qr.PoleId == poleId.Trim());
         if (active is { } inUse) codes = inUse ? codes.Where(qr => qr.RevokedAt == null) : codes.Where(qr => qr.RevokedAt != null);

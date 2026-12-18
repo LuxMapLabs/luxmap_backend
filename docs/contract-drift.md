@@ -1,5 +1,48 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## POLE-RETIRE — ngừng sử dụng cột (18/12/2026)
+
+**Mỹ chốt 18/12/2026 · cộng thêm / SELF-SIGNED, nền tạm tới FW kế tiếp.** Migration `AddPoleRetirement`; không đổi capability.
+
+| Mã | Quyết định |
+|---|---|
+| PR-1 | `PUT /assets/poles/{poleId}/retirement`, `ManageAssets`, 204, idempotent; ngoài xã → 404; không khôi phục |
+| PR-2 | Còn sự cố mở, phiếu chưa verified/cancelled (kể cả qua sự cố) hoặc báo cáo công dân pending → 409 `POLE_IN_USE`, details `fault_ids`, `work_order_ids`, `citizen_report_ids` |
+| PR-3 | Ghi `retired_at` UTC, tháo mọi bộ đèn bằng ngày UTC; chi tiết assets/map thêm `retired_at`. Hồ sơ bộ đèn có ngày lắp tương lai cần sửa trước (400 `VALIDATION_FAILED`) |
+| PR-4 | Hiện trạng ẩn cột đã ngừng, lịch sử vẫn đọc theo ID. Không query filter toàn cục. Batch/job bỏ qua với lý do `pole_retired`; sync từ chối từng thao tác mà không làm hỏng cả mẻ |
+| PR-5 | Trigger DB chặn gắn dữ liệu mới → 409 `POLE_RETIRED`; sửa lịch sử giữ nguyên pole_id vẫn được |
+| PR-6 | Mã cột chỉ unique giữa cột đang dùng; mã đèn chỉ unique giữa bộ đèn chưa tháo. Tạo/Excel dùng mã cột đã ngừng → cột mới, không thêm cột Excel |
+| PR-7 | Cột nhập nhầm vẫn DELETE thật nếu FK cho phép; lời từ chối gợi ý retirement |
+
+Danh sách đầy đủ các chỗ ẩn/giữ và rollback: [pole-retirement.md](pole-retirement.md). Bảo trì đến hạn hiện chỉ có tủ/node;
+độ phủ của run cũ giữ GIS snapshot bất biến. **Phải báo WP5/WP6:** dùng PUT retirement cho cột đã có lịch sử, hiển thị nhãn
+`POLE_IN_USE`/`POLE_RETIRED`, sinh lại client sau khi spec được xuất trong bước tích hợp. Ticket không sửa JSON OpenAPI sinh.
+
+
+**Mã bóng (Mỹ chốt 18/12, cách A):** chỉ bộ đèn của **cột đã ngừng** trả `lamp_code` (`fixture.code_released`); bộ thay trên cột đang dùng vẫn giữ mã (RFC-8 không đổi).
+
+## CABINET-RETIRE — ngừng sử dụng tủ điện (18/12/2026)
+
+**Mỹ yêu cầu 18/12/2026 · cộng thêm / SELF-SIGNED, nền tạm tới FW kế tiếp.** Migration `AddCabinetRetirement`; capability sẵn có `ManageAssets`.
+Lý do: tủ đã có phiếu hoặc lịch sử bảo dưỡng không xoá được, mà chưa có cách nào gỡ khỏi màn hình.
+
+| Mã | Quyết định |
+|---|---|
+| CR-1 | `PUT /assets/cabinets/{id}/retirement` ngừng sử dụng, `DELETE` cùng đường dẫn khôi phục; cả hai 204 và lặp lại không đổi gì. Ngoài phạm vi xã → 404 |
+| CR-2 | Còn mạch điện, thiết bị IoT hoặc phiếu bảo dưỡng chưa nhả → **409 `CABINET_IN_USE`**, `details{feeder_ids[], iot_node_ids[], work_order_id}` |
+| CR-3 | Gắn mạch, thiết bị hoặc phiếu bảo dưỡng mới vào tủ đã ngừng → **409 `CABINET_RETIRED`** ở mọi đường ghi (trigger DB), kể cả commit import |
+| CR-4 | `GET /assets/cabinets` mặc định **ẩn** tủ đã ngừng; `include_retired=true` trả cả hai. Item và chi tiết thêm `retired_at` (`string|null`) |
+| CR-5 | Tủ đã ngừng không có trên `GET /map/cabinets`, `maintenance-due`, `statistics/asset-warranty` và file xuất kiểm kê. Chi tiết theo ID, ảnh, lịch sử bảo dưỡng và phiếu cũ đọc như trước; vẫn sửa được hồ sơ |
+
+**Bổ sung cùng ngày (Mỹ chốt 18/12):** với người dùng đây là "xoá tủ nhưng giữ phiếu".
+
+| Mã | Quyết định |
+|---|---|
+| CR-6 | Mã tủ (`external_ref`) chỉ cần không trùng **giữa các tủ đang dùng**. Tạo hoặc nhập Excel cùng mã với tủ đã ngừng → **tủ mới**; tủ cũ giữ mã để đọc lịch sử. Migration `ReuseRetiredCabinetCode` (index một phần) |
+| CR-7 | Khôi phục khi mã đã có tủ khác dùng → **409 `EXTERNAL_REF_TAKEN`** |
+
+**Phải báo WP5/WP6:** chạy `npm run gen`; web đặt nút "Xoá" gọi `PUT …/retirement` cho tủ đã có lịch sử, không bắt buộc nút khôi phục; cần nhãn cho `CABINET_IN_USE`, `CABINET_RETIRED`.
+
 ## LAMP-CODE — `lamp_code` đi cùng `fixture_id` trong response (18/12/2026)
 
 **FE yêu cầu, Mỹ chuyển 18/12/2026 · cộng thêm / SELF-SIGNED, nền tạm tới FW kế tiếp.** Không migration, không endpoint hay capability mới.

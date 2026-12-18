@@ -55,6 +55,23 @@
     <a href=".ai/reviews/SURVEY-WEEKLY-CUTOFF-followup-by-claude.md">Review lần hai</a>.</p>
   </div>
 
+  <div class="card" id="pole-retire">
+    <strong>POLE-RETIRE · 18/12/2026</strong>
+    <p><span class="tag t-next">Đã hiện thực · chưa commit theo yêu cầu</span> Ngừng cột giữ phiếu/lịch sử; kiểm blocker qua port,
+    tháo bộ đèn theo ngày UTC, trigger chặn gắn mới, batch/job/sync bỏ qua có lý do; mã cột và mã đèn được dùng lại.</p>
+    <p>Migration <code>20261218131541_AddPoleRetirement</code>; các module Assets, WorkOrders, Faults, Citizen, Survey, Map, Sync,
+    Statistics, IOT và middleware; test retirement/workbook/QR/sync. <a href="docs/pole-retirement.md">Toàn bộ chỗ ẩn/giữ, giới hạn và rollback</a>.</p>
+    <p>Build <code>dotnet build --no-restore --disable-build-servers -m:1</code>: 0 warning, 0 error; test tích hợp đã biên dịch,
+    không chạy vì ticket quy định sandbox không Docker. Model khớp snapshot; sinh SQL Up/Down thành công, 20 trigger.
+    <a href=".ai/results/POLE-retire.md">Bằng chứng</a>. <strong>Còn lại:</strong> chạy PostGIS integration + phá thử chốt chặn,
+    duyệt migration trước apply, tích hợp FE và sinh spec/client. Không apply migration, không đụng server, không sửa JSON OpenAPI sinh.</p>
+  </div>
+  <div class="card" id="cabinet-retire">
+    <strong>CABINET-RETIRE · 18/12/2026</strong>
+    <p><span class="tag t-done">Xong ở nhánh <code>feat/CABINET-retire</code></span> Ngừng sử dụng / khôi phục tủ điện; ẩn khỏi danh sách, bản đồ, nhắc bảo dưỡng, bảo hành và file xuất;
+    trigger chặn gắn mới. Migration <code>AddCabinetRetirement</code>. Drift CR-1…CR-7. Mã của tủ đã ngừng được dùng lại cho tủ mới (migration <code>ReuseRetiredCabinetCode</code>).</p>
+    <p>Commit <code>feat(assets): retire and restore electrical cabinets</code>. <strong>Còn lại:</strong> mở PR, web làm nút và bộ lọc.</p>
+  </div>
   <div class="card" id="lamp-code-responses">
     <strong>LAMP-CODE · 18/12/2026</strong>
     <p><span class="tag t-done">Xong ở nhánh <code>feat/FE-lamp-code-responses</code></span> Thêm <code>lamp_code</code> cạnh <code>fixture_id</code> ở thống kê bảo hành (cả CSV),

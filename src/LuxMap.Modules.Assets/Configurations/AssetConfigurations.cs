@@ -39,14 +39,14 @@ internal static class ExternalRefColumn
 {
     public const string NotNullFilter = "external_ref IS NOT NULL";
 
-    public static void HasExternalRef<TEntity>(this EntityTypeBuilder<TEntity> builder, string table)
+    public static void HasExternalRef<TEntity>(this EntityTypeBuilder<TEntity> builder, string table, string filter = NotNullFilter)
         where TEntity : class, IExternallyReferenced
     {
         builder.Property(entity => entity.ExternalRef).HasColumnType("text");
 
         builder.HasIndex("CommuneId", nameof(IExternallyReferenced.ExternalRef))
             .HasDatabaseName($"ux_{table}_commune_external_ref")
-            .HasFilter(NotNullFilter)
+            .HasFilter(filter)
             .IsUnique();
 
         // ⚠️ Re-declares ix_<table>_commune_id, which EF Core creates by CONVENTION for the
@@ -166,7 +166,8 @@ public sealed class ElectricalCabinetConfiguration : IEntityTypeConfiguration<El
 
         builder.Property(cabinet => cabinet.CabinetId).HasPrefixedId(PrefixedIds.ElectricalCabinet);
         builder.Property(cabinet => cabinet.CabinetName).HasColumnType("text").IsRequired();
-        builder.HasExternalRef("electrical_cabinet");
+        // A retired cabinet gives its code back (CABINET-RETIRE CR-6): only cabinets in service compete for it.
+        builder.HasExternalRef("electrical_cabinet", $"{ExternalRefColumn.NotNullFilter} AND retired_at IS NULL");
         builder.Property(cabinet => cabinet.Geom).HasColumnType(GeometryColumns.Point).IsRequired();
         builder.Property(cabinet => cabinet.CreatedAt).HasDefaultValueSql("now()");
         builder.Property(cabinet => cabinet.UpdatedAt).HasDefaultValueSql("now()");
@@ -204,7 +205,7 @@ public sealed class PoleConfiguration : IEntityTypeConfiguration<Pole>
 
         builder.Property(pole => pole.PoleId).HasPrefixedId(PrefixedIds.Pole);
         builder.Property(pole => pole.SegmentId).HasColumnType("text");
-        builder.HasExternalRef("pole");
+        builder.HasExternalRef("pole", $"{ExternalRefColumn.NotNullFilter} AND retired_at IS NULL");
         builder.Property(pole => pole.FeederId).HasColumnType("text");
         // NULL = a pole known from the commune's books that nobody has stood next to yet (POLE-GEOM-NULL G-1).
         builder.Property(pole => pole.Geom).HasColumnType(GeometryColumns.Point);
@@ -293,7 +294,7 @@ public sealed class FixtureConfiguration : IEntityTypeConfiguration<Fixture>
         builder.ToTable(t => t.HasCheckConstraint("ck_fixture_manufacturer_length", "char_length(manufacturer) <= 128"));
         builder.HasIndex(fixture => fixture.CommuneId);
         builder.HasIndex(fixture => new { fixture.CommuneId, fixture.LampCode })
-            .IsUnique().HasFilter("lamp_code IS NOT NULL");
+            .IsUnique().HasFilter("lamp_code IS NOT NULL AND NOT code_released");
         // No database default: EF would omit a 0 and let the default turn it into 1 instead of the CHECK refusing it
         // (ModelDefaultValueTests). The migration backfills 1, then drops the default. The CHECK's upper bound catches a
         // wattage typed into the count (LAMP-COUNT).

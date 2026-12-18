@@ -35,7 +35,7 @@ internal static class WorkOrderAssignees
     internal static async Task<string[]> SurveyCommunes(LuxMapDbContext db, string[] ids, CancellationToken ct, string? publicationCommune = null)
     {
         var roadQuery = db.Set<RoadSegment>().AsNoTracking();
-        var poleQuery = db.Set<Pole>().AsNoTracking();
+        var poleQuery = db.Set<Pole>().AsNoTracking().Where(p => p.RetiredAt == null);
         // The job and an edit-triggered publication must use the same pole scope for an inter-commune road.
         if (publicationCommune is not null)
         {

@@ -109,11 +109,13 @@ public sealed class WorkOrderPoleService(LuxMapDbContext db)
     internal IQueryable<Pole> Targets(string id) => CoveredPoles(db.Set<WorkOrder>().Where(w => w.WorkOrderId == id))
         .Select(x => x.Pole);
 
+    public IQueryable<Pole> CoveredTargets(IQueryable<WorkOrder> orders) => CoveredPoles(orders).Select(x => x.Pole);
+
     // Shared by the work-order pole list and the derived maintenance lookup. Keep coverage in one place.
     internal IQueryable<WorkOrderPoleCoverage> CoveredPoles(IQueryable<WorkOrder> orders) =>
         from p in db.Set<Pole>()
         from w in orders
-        where w.TaskKind != TaskKind.Maintenance && ((p.SegmentId != null && ((w.TaskKind == TaskKind.Inspection || w.TaskKind == TaskKind.Repair) && w.SegmentId == p.SegmentId
+        where (p.RetiredAt == null || p.RetiredAt >= w.CreatedAt) && w.TaskKind != TaskKind.Maintenance && ((p.SegmentId != null && ((w.TaskKind == TaskKind.Inspection || w.TaskKind == TaskKind.Repair) && w.SegmentId == p.SegmentId
                 || db.Set<WorkOrderSegment>().Any(s => s.WorkOrderId == w.WorkOrderId && s.SegmentId == p.SegmentId)))
             || db.Set<WorkOrderPoleTarget>().Any(t => t.WorkOrderId == w.WorkOrderId && t.PoleId == p.PoleId)
             || (from link in db.Set<WorkOrderFault>() join fault in db.Set<Fault>() on link.FaultId equals fault.FaultId

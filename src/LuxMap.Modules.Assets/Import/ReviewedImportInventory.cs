@@ -18,10 +18,10 @@ public sealed partial class AssetImportService
     private async Task<Inventory> ReadInventoryAsync(string commune, CancellationToken ct)
     {
         var segments = await dbContext.Set<RoadSegment>().AsNoTracking().Where(x => x.CommuneId == commune).ToListAsync(ct);
-        var cabinets = await dbContext.Set<ElectricalCabinet>().AsNoTracking().Where(x => x.CommuneId == commune).ToListAsync(ct);
+        var cabinets = await dbContext.Set<ElectricalCabinet>().AsNoTracking().HoldingTheirCode().Where(x => x.CommuneId == commune).ToListAsync(ct);
         var feeders = await dbContext.Set<Feeder>().AsNoTracking().Where(x => x.CommuneId == commune).ToListAsync(ct);
-        var poles = await dbContext.Set<Pole>().AsNoTracking().Where(x => x.CommuneId == commune).ToListAsync(ct);
-        var fixtures = await dbContext.Set<Fixture>().AsNoTracking().Where(x => x.CommuneId == commune).ToListAsync(ct);
+        var poles = await dbContext.Set<Pole>().AsNoTracking().HoldingTheirCode().Where(x => x.CommuneId == commune).ToListAsync(ct);
+        var fixtures = await dbContext.Set<Fixture>().AsNoTracking().HoldingTheirCode().Where(x => x.CommuneId == commune).ToListAsync(ct);
         var segmentCodes = segments.ToDictionary(x => x.SegmentId, x => x.ExternalRef);
         var cabinetCodes = cabinets.ToDictionary(x => x.CabinetId, x => x.ExternalRef);
         var feederCodes = feeders.ToDictionary(x => x.FeederId, x => x.ExternalRef);

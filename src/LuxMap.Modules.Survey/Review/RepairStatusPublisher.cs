@@ -19,6 +19,11 @@ public sealed class RepairStatusPublisher(LuxMapDbContext db) : IRepairStatusPub
             // A fault's pole FK does not enforce the same commune. Never bypass the pole's read scope.
             var pole = await db.Set<Pole>().AsNoTracking().SingleOrDefaultAsync(x => x.PoleId == poleId, ct);
             if (pole is null) continue;
+            if (pole.RetiredAt is not null)
+            {
+                outcomes.Add(new(poleId, false, "pole_retired"));
+                continue;
+            }
             // The verified transitions are staged, so the database still considers those faults open.
             if (await db.Set<Fault>().AnyAsync(x => x.PoleId == poleId && !verifiedFaultIds.Contains(x.FaultId)
                 && open.Contains(x.FaultStatus)

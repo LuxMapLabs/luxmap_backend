@@ -1006,7 +1006,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             if (db.Database.CurrentTransaction is { } open) await open.RollbackAsync(ct);
             db.ChangeTracker.Clear();
             var codes = candidates.Select(c => c.LampCode).OfType<string>().ToArray();
-            var taken = await db.Set<Fixture>().AsNoTracking().Where(f => codes.Contains(f.LampCode!))
+            var taken = await db.Set<Fixture>().AsNoTracking().Where(f => !f.CodeReleased && codes.Contains(f.LampCode!))
                 .Select(f => new { f.CommuneId, f.LampCode }).ToArrayAsync(ct);
             throw FixtureInput.LampCodeTaken(candidates.Where(c => taken.Any(t => t.CommuneId == c.CommuneId
                 && t.LampCode == c.LampCode)).Select(c => c.PoleId).Distinct().ToArray());

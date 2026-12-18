@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using LuxMap.Modules.Assets.Photos;
+using LuxMap.Modules.Assets.Entities;
 using LuxMap.Modules.WorkOrders.Configurations;
 using LuxMap.Modules.WorkOrders.Entities;
 using LuxMap.Persistence;
@@ -84,8 +85,13 @@ public sealed class PolePhotoCopyJob(JobContextFactory contexts, IObjectStore st
                 && e.Kind == EvidenceKind.Observation && t.ReportedLat != null
                 && !scan.Set<WorkOrderPhotoCopy>().IgnoreQueryFilters().Any(c => c.EvidenceId == e.EvidenceId)
             orderby e.PoleId, e.CapturedAt descending, e.UploadedAt descending, e.EvidenceId.Length descending, e.EvidenceId descending
-            select new Candidate(e.EvidenceId, e.WorkOrderId!, e.PoleId!, e.CommuneId, e.ObjectKey, e.UploadedBy);
-        return await query.AsNoTracking().Take(Batch).ToListAsync(ct);
+            select new { e.EvidenceId, e.WorkOrderId, e.PoleId, e.CommuneId, e.ObjectKey, e.UploadedBy };
+        var retired = await query.CountAsync(c => scan.Set<Pole>().IgnoreQueryFilters()
+            .Any(p => p.PoleId == c.PoleId && p.RetiredAt != null), ct);
+        if (retired > 0) log.LogInformation("Skipped {Count} evidence photos: pole_retired; originals remain on their work orders.", retired);
+        return await query.Where(c => scan.Set<Pole>().IgnoreQueryFilters().Any(p => p.PoleId == c.PoleId && p.RetiredAt == null))
+            .AsNoTracking().Take(Batch).Select(c => new Candidate(c.EvidenceId, c.WorkOrderId!, c.PoleId!, c.CommuneId, c.ObjectKey, c.UploadedBy))
+            .ToListAsync(ct);
     }
 
     private async Task<PhotoCopyOutcome?> CopyAsync(LuxMapDbContext db, IAuditTrail audit, Candidate c, DateTime now, CancellationToken ct)
@@ -110,6 +116,12 @@ public sealed class PolePhotoCopyJob(JobContextFactory contexts, IObjectStore st
 
             var (photoId, stored) = await PoleAssetPhotoCopy.StoreAsync(db, store, image, ct);
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM pole WHERE pole_id = {c.PoleId} FOR UPDATE", ct);
+            if (await db.Set<Pole>().AnyAsync(p => p.PoleId == c.PoleId && p.RetiredAt != null, ct))
+            {
+                log.LogInformation("Skipped evidence {EvidenceId}: pole {PoleId} retired during photo copy.", c.EvidenceId, c.PoleId);
+                return null;
+            }
             var row = await PoleAssetPhotoCopy.StageAsync(db, audit, c.PoleId, photoId, stored, image, c.UploadedBy,
                 ClientOpId(c.EvidenceId), now,
                 new Dictionary<string, object?> { ["evidence_id"] = c.EvidenceId, ["work_order_id"] = c.WorkOrderId }, ct);
@@ -123,9 +135,17 @@ public sealed class PolePhotoCopyJob(JobContextFactory contexts, IObjectStore st
     }
 
     /// <summary>The ledger row, saved — inside <paramref name="transaction"/> when the photo was staged in it.</summary>
-    private static async Task<PhotoCopyOutcome?> RecordAsync(LuxMapDbContext db, Candidate c, PhotoCopyOutcome outcome, string? photoId,
+    private async Task<PhotoCopyOutcome?> RecordAsync(LuxMapDbContext db, Candidate c, PhotoCopyOutcome outcome, string? photoId,
         DateTime now, IDbContextTransaction? transaction, CancellationToken ct)
     {
+        await using var ownedTransaction = transaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        transaction ??= ownedTransaction;
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM pole WHERE pole_id = {c.PoleId} FOR UPDATE", ct);
+        if (await db.Set<Pole>().AnyAsync(p => p.PoleId == c.PoleId && p.RetiredAt != null, ct))
+        {
+            log.LogInformation("Skipped evidence {EvidenceId}: pole {PoleId} is retired.", c.EvidenceId, c.PoleId);
+            return null;
+        }
         db.Add(new WorkOrderPhotoCopy
         {
             EvidenceId = c.EvidenceId, WorkOrderId = c.WorkOrderId, PoleId = c.PoleId, CommuneId = c.CommuneId,
