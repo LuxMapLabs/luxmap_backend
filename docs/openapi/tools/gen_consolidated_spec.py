@@ -576,6 +576,8 @@ for kind, parent in [("poles", "pole_id"), ("cabinets", "cabinet_id")]:
     SUMMARY[("get", collection + "/{photo_id}/original")] = "Ảnh gốc nguyên byte qua API, no-store; ảnh ẩn = 404 (APH-1)"
     SUMMARY[("get", collection + "/{photo_id}/thumbnail")] = "Thumbnail 320/q80 bỏ metadata qua API, no-store (APH-1)"
     SUMMARY[("delete", collection + "/{photo_id}")] = "Ẩn ảnh, giữ row/key/bytes; lặp lại 204, không audit thứ hai (APH-1)"
+    SUMMARY[("put", collection + "/{photo_id}/cover")] = "Đặt ảnh chính (Quản lý): tối đa một mỗi cột / tủ, thay lựa chọn cũ; 204, lặp lại không đổi gì; ảnh ẩn / của tài sản khác = 404 (APH-2)"
+    SUMMARY[("delete", f"/api/v1/assets/{kind}/{{{parent}}}/cover")] = "Bỏ chọn ảnh chính (Quản lý): cover_photo quay về ảnh mới nhất; 204 kể cả khi chưa chọn (APH-2)"
 
 for path, item in d["paths"].items():
     for method, op in item.items():

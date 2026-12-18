@@ -1840,6 +1840,12 @@
     <table>
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
+        <td>18/12/2026</td>
+        <td><code>APH-2</code> (drift, SELF-SIGNED): Quản lý chọn / bỏ chọn ảnh chính của cột và tủ; item ảnh có <code>is_cover</code>; <code>cover_photo</code> mặc định đổi sang ảnh mới nhất. Migration <code>AddAssetPhotoCover</code>. Chưa báo WP5.</td>
+        <td><code>AssetPhotoService.cs</code>, <code>AssetPhotoReader.cs</code>, hai controller ảnh, migration, test, drift, hai OpenAPI</td>
+        <td><code>feat(assets): let a manager choose the cover photo</code></td>
+      </tr>
+      <tr>
         <td>11/12/2026</td>
         <td><code>AM-C6</code> dùng ngày lắp làm mốc tính hạn bảo dưỡng đầu tiên của tủ/node khi có chu kỳ. Lịch đến hạn, inventory, tài sản của phiếu và bundle Android dùng cùng quy tắc. Build sạch, 136 test liên quan qua và đã tái sinh OpenAPI. Hồi quy API có 2.495 test qua, 5 skip sẵn. Bộ Storage 90/90 với FFmpeg 8.1.2 sau lỗi VFR đã biết trên 9.1. <a href=".ai/reviews/AM-C6-by-river.md">River đã duyệt</a> sau khi sửa test tìm tài sản qua các trang inventory.</td>
         <td><code>AssetMaintenanceService.cs</code>, <code>AssetMaintenanceTests.cs</code>, test phiếu/sync, đặc tả bảo dưỡng và OpenAPI</td>

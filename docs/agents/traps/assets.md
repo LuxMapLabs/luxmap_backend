@@ -584,7 +584,8 @@ nhãn **null đúng khi quan hệ null** (`ck_pole_feeder_source_matches_feeder`
 Upload/hide PAP/CAP lấy cùng khoá cha sau lookup có scope; **không** giữ khoá khi decode hoặc ghi storage.
 Đọc lại cha/scope/nguồn sau khoá; replay ưu tiên trước quota. Ảnh giữ snapshot nguồn lúc upload;
 đổi data_source cha/import/dời cột không sửa ảnh. Không đặt IAudited lên cha chỉ để audit ảnh.
-Bìa/list/gallery dùng `created_at, length(photo_id), photo_id`, bỏ ảnh ẩn. Dùng AssetPhotoReader theo lô;
+List/gallery dùng `created_at, length(photo_id), photo_id`, bỏ ảnh ẩn; bìa = ảnh `is_cover`, không có thì ảnh **cuối** (mới nhất, APH-2).
+Đổi bìa lưu cờ cũ về `false` **trước** (`SaveChanges` riêng) rồi mới đặt cờ mới — unique index `ux_*_asset_photo_cover` kiểm từng câu lệnh. Dùng AssetPhotoReader theo lô;
 không kéo summary vào PoleProperties/bundle. Cha còn ảnh ẩn vẫn 409 ASSET_IN_USE, không cascade.
 
 Khoá `(uploaded_by, client_op_id)` là toàn bảng của từng loại ảnh. Sau lỗi unique operation phải rollback

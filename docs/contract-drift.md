@@ -1,5 +1,19 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## APH-2 — chọn ảnh chính cho cột / tủ (18/12/2026)
+
+**FE yêu cầu, Mỹ chuyển 18/12/2026 · SELF-SIGNED, nền tạm tới FW kế tiếp.** Contract giữ version hiện hành. Có migration (`AddAssetPhotoCover`).
+Thay câu "chưa có API đặt bìa" và luật bìa ở Contract §5.3.1 (APH-1).
+
+| Mã | Quyết định |
+|---|---|
+| APH-2.1 | `PUT /assets/{poles\|cabinets}/{id}/photos/{photo_id}/cover` và `DELETE /assets/{poles\|cabinets}/{id}/cover`, capability `ManageAssets`, trả 204, lặp lại không đổi gì. Ảnh ẩn / không thuộc tài sản đó → `404 ASSET_PHOTO_NOT_FOUND` |
+| APH-2.2 | Item gallery thêm `is_cover` (collection, chi tiết `/assets`, `asset_photos[]` của `/map/poles/{id}`). Chỉ `true` cho ảnh được **chọn**; chưa chọn thì mọi ảnh `false` |
+| APH-2.3 | **Đổi hành vi:** `cover_photo` = ảnh được chọn, chưa chọn thì ảnh **mới nhất** (trước đây: cũ nhất). Thứ tự gallery giữ nguyên, cũ trước |
+| APH-2.4 | Tối đa một ảnh chính mỗi tài sản (unique index có điều kiện). Gỡ ảnh chính thì bỏ chọn; upload mới không đổi lựa chọn. Mỗi ảnh đổi cờ ghi một audit `details_changed` |
+
+**Phải báo WP5:** chạy `npm run gen`; lấy `cover_photo` / `is_cover` thay vì tự chọn ảnh mới nhất.
+
 ## LAMP-CODE — `lamp_code` đi cùng `fixture_id` trong response (18/12/2026)
 
 **FE yêu cầu, Mỹ chuyển 18/12/2026 · cộng thêm / SELF-SIGNED, nền tạm tới FW kế tiếp.** Không migration, không endpoint hay capability mới.

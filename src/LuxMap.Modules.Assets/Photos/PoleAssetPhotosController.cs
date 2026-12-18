@@ -68,6 +68,26 @@ public sealed class PoleAssetPhotosController(AssetPhotoService photos) : Contro
         return File(stream, "image/jpeg");
     }
 
+    [HttpPut("{photo_id}/cover")]
+    [Authorize(Policy = LuxMapPolicies.ManageAssets)]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(typeof(ApiErrorResponse), 404)]
+    public async Task<IActionResult> SetCover([FromRoute(Name = "pole_id")] string id, [FromRoute(Name = "photo_id")] string photoId, CancellationToken ct)
+    {
+        await photos.SetCoverAsync<PoleAssetPhoto>(id, photoId, ct);
+        return NoContent();
+    }
+
+    [HttpDelete("~/api/v{version:apiVersion}/assets/poles/{pole_id}/cover")]
+    [Authorize(Policy = LuxMapPolicies.ManageAssets)]
+    [ProducesResponseType(204)]
+    [ProducesResponseType(typeof(ApiErrorResponse), 404)]
+    public async Task<IActionResult> ClearCover([FromRoute(Name = "pole_id")] string id, CancellationToken ct)
+    {
+        await photos.SetCoverAsync<PoleAssetPhoto>(id, null, ct);
+        return NoContent();
+    }
+
     [HttpDelete("{photo_id}")]
     [Authorize(Policy = LuxMapPolicies.ManageAssets)]
     [ProducesResponseType(204)]
