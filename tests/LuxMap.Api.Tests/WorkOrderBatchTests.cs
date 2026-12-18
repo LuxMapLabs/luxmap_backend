@@ -173,7 +173,9 @@ public class WorkOrderBatchTests(AssetImportFixture factory, ITestOutputHelper o
     public async Task Two_survey_items_for_one_road_and_date_roll_the_whole_batch_back()
     {
         var error = await Batch(new { items = new[] { SurveyItem("2026-11-10"), SurveyItem("2026-11-10") } }, 409, "SURVEY_ALREADY_SCHEDULED", 1);
-        Assert.True(error.GetProperty("error").GetProperty("details").TryGetProperty("work_order_id", out _));
+        var details = error.GetProperty("error").GetProperty("details");
+        Assert.Equal(JsonValueKind.Null, details.GetProperty("work_order_id").ValueKind);
+        Assert.Equal(0, details.GetProperty("conflicting_index").GetInt32());
         await AssertNoWrites();
     }
 
@@ -183,6 +185,67 @@ public class WorkOrderBatchTests(AssetImportFixture factory, ITestOutputHelper o
         var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Send(HttpMethod.Post, Route, SurveyItem("2026-11-10"))));
         Assert.Equal(1, results.Count(x => x.Status == 201));
         Assert.Equal(5, results.Count(x => x.Status == 409));
+        var holder = Assert.Single(results, x => x.Status == 201).Body.GetProperty("work_order_id").GetString()!;
+        foreach (var result in results.Where(x => x.Status == 409))
+            AssertTaken(result.Body, holder);
+        Assert.Equal(1, await Db(db => db.Set<WorkOrder>().IgnoreQueryFilters().CountAsync(x => x.CommuneId == home)));
+    }
+
+    [Fact]
+    public async Task A_survey_anchored_elsewhere_holds_the_slot_without_disclosing_its_id()
+    {
+        var holder = await Db(async db =>
+        {
+            using var system = db.EnterUnscopedSystemWriteBackdoor();
+            var now = DateTime.UtcNow;
+            var wo = new WorkOrder
+            {
+                CommuneId = foreign, Title = "Legacy inter-commune survey", CreatedBy = users["manager"].UserId,
+                TaskKind = TaskKind.Survey, WoStatus = WorkOrderStatus.Open,
+                ScheduledDate = new DateOnly(2026, 11, 10), CreatedAt = now, UpdatedAt = now,
+            };
+            db.Add(wo);
+            await db.SaveChangesAsync();
+            db.Add(new WorkOrderSegment { CommuneId = foreign, WorkOrderId = wo.WorkOrderId, SegmentId = segment, Position = 0 });
+            await db.SaveChangesAsync();
+            return wo.WorkOrderId;
+        });
+        using var get = await clients["manager"].GetAsync(Route + "/" + holder);
+        Assert.Equal(HttpStatusCode.NotFound, get.StatusCode);
+        var duplicate = await Send(HttpMethod.Post, Route, SurveyItem("2026-11-10"));
+        Assert.Equal(409, duplicate.Status);
+        var error = duplicate.Body.GetProperty("error");
+        Assert.Equal("SURVEY_ALREADY_SCHEDULED", error.GetProperty("code").GetString());
+        var details = error.GetProperty("details");
+        Assert.Equal(segment, details.GetProperty("segment_id").GetString());
+        Assert.Equal("2026-11-10", details.GetProperty("scheduled_date").GetString());
+        Assert.Equal(JsonValueKind.Null, details.GetProperty("work_order_id").ValueKind);
+        await AssertNoWrites();
+    }
+
+    [Fact]
+    public async Task Batch_rejects_an_out_of_scope_road_without_waiting_for_its_slot_lock()
+    {
+        var foreignRoad = await Db(db => db.Set<RoadSegment>().IgnoreQueryFilters().Where(x => x.CommuneId == foreign)
+            .Select(x => x.SegmentId).SingleAsync());
+        await Db(async db =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"survey-slot:" + foreignRoad}, 0))");
+            var pending = Send(HttpMethod.Post, Route + "/batch", new
+            {
+                items = new[] { new { task_kind = "survey", title = "Outside", commune_id = home, segment_ids = new[] { foreignRoad },
+                    scheduled_date = "2026-11-10" } },
+            });
+            var completed = await Task.WhenAny(pending, Task.Delay(TimeSpan.FromSeconds(10)));
+            await transaction.RollbackAsync();
+            var result = await pending;
+            Assert.Same(pending, completed);
+            Assert.Equal(404, result.Status);
+            Assert.Equal("ASSET_NOT_FOUND", result.Body.GetProperty("error").GetProperty("code").GetString());
+            return 0;
+        });
+        await AssertNoWrites();
     }
 
     private Task AssertNoWrites() => Db(async db =>

@@ -181,9 +181,15 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             .Order(StringComparer.Ordinal).ToArray();
         await FaultLocks.LockAsync(db, faultIds, ct);
         await PrelockMaintenanceBatchAsync(items, ct);
-        // All survey roads of the batch at once, in one order (SURVEY-SLOT).
-        await SurveySlots.LockAsync(db, items.Where(x => x?.TaskKind == TaskKind.Survey && x.SegmentIds is { Length: <= 200 })
-            .SelectMany(x => x.SegmentIds!).Where(x => !string.IsNullOrWhiteSpace(x)), ct);
+        // Lock visible roads only, in one order for the whole batch. CreateCore still validates each item and reports its index.
+        var surveyRoadIds = items.Where(x => x?.TaskKind == TaskKind.Survey && x.ScheduledDate is not null && x.SegmentIds is { Length: <= 200 })
+            .SelectMany(x => x.SegmentIds!).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).ToArray();
+        if (surveyRoadIds.Length > 0)
+        {
+            var visibleRoadIds = await db.Set<RoadSegment>().Where(x => surveyRoadIds.Contains(x.SegmentId))
+                .Select(x => x.SegmentId).ToArrayAsync(ct);
+            await SurveySlots.LockAsync(db, visibleRoadIds, ct);
+        }
         var created = new List<WorkOrderDetail>(items.Length);
         for (var index = 0; index < items.Length; index++)
         {
@@ -198,6 +204,15 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
                 if (db.Database.CurrentTransaction == transaction) await transaction.RollbackAsync(ct);
                 var details = error.Details.ToDictionary(x => x.Key, x => x.Value);
                 details["index"] = index;
+                if (error.Code == "SURVEY_ALREADY_SCHEDULED" && details["work_order_id"] is string holder)
+                {
+                    var conflictingIndex = created.FindIndex(x => x.WorkOrderId == holder);
+                    if (conflictingIndex >= 0)
+                    {
+                        details["work_order_id"] = null;
+                        details["conflicting_index"] = conflictingIndex;
+                    }
+                }
                 throw new LuxMapException(error.Code, error.StatusCode, error.Message, details);
             }
         }
@@ -351,8 +366,12 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     {
         await SurveySlots.LockAsync(db, segmentIds, ct);
         if (await SurveySlots.FindAsync(db, segmentIds, date, exceptWorkOrderId, ct) is { } taken)
+        {
+            // The slot is global, but the holder may be anchored outside the caller's visible communes.
+            var visible = await db.Set<WorkOrder>().AnyAsync(w => w.WorkOrderId == taken.WorkOrderId, ct);
             throw Error("SURVEY_ALREADY_SCHEDULED", HttpStatusCode.Conflict, ("segment_id", taken.SegmentId),
-                ("work_order_id", taken.WorkOrderId), ("scheduled_date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+                ("work_order_id", visible ? taken.WorkOrderId : null), ("scheduled_date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+        }
     }
 
     /// <summary>A moved survey needs its new date free. Returns the transaction opened to hold the lock, if the caller had none.</summary>
@@ -360,10 +379,18 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     {
         if (wo.TaskKind != TaskKind.Survey || next is not { } date || next == wo.ScheduledDate) return null;
         var opened = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
-        var segments = await db.Set<WorkOrderSegment>().IgnoreQueryFilters()
-            .Where(x => x.WorkOrderId == wo.WorkOrderId).Select(x => x.SegmentId).ToArrayAsync(ct);
-        await RequireFreeSurveySlot(segments, date, wo.WorkOrderId, ct);
-        return opened;
+        try
+        {
+            var segments = await db.Set<WorkOrderSegment>()
+                .Where(x => x.WorkOrderId == wo.WorkOrderId).Select(x => x.SegmentId).ToArrayAsync(ct);
+            await RequireFreeSurveySlot(segments, date, wo.WorkOrderId, ct);
+            return opened;
+        }
+        catch
+        {
+            if (opened is not null) await opened.DisposeAsync();
+            throw;
+        }
     }
 
     private Task RequireSurveyAssignee(string assigned, string[] ids, CancellationToken ct)

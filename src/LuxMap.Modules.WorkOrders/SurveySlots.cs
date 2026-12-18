@@ -22,7 +22,7 @@ internal static class SurveySlots
     public static Task<WorkOrderSegment?> FindAsync(LuxMapDbContext db, string[] segmentIds, DateOnly date,
         string? exceptWorkOrderId, CancellationToken ct)
         => db.Set<WorkOrderSegment>().IgnoreQueryFilters().AsNoTracking()
-            .Where(link => segmentIds.Contains(link.SegmentId) && db.Set<WorkOrder>().Any(w => w.WorkOrderId == link.WorkOrderId
+            .Where(link => segmentIds.Contains(link.SegmentId) && db.Set<WorkOrder>().IgnoreQueryFilters().Any(w => w.WorkOrderId == link.WorkOrderId
                 && w.WorkOrderId != exceptWorkOrderId && w.TaskKind == TaskKind.Survey
                 && w.WoStatus != WorkOrderStatus.Cancelled && w.ScheduledDate == date))
             .OrderBy(link => link.WorkOrderId.Length).ThenBy(link => link.WorkOrderId).ThenBy(link => link.Position)

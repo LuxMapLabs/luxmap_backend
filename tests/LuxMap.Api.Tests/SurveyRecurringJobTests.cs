@@ -311,6 +311,35 @@ public partial class WorkOrderTests
     }
 
     [Fact]
+    public async Task Recurring_and_manual_creation_share_the_same_slot_lock()
+    {
+        await WithRecurringHost(async (client, clock, services) =>
+        {
+            await NewRecurring(client);
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:00:00Z", CultureInfo.InvariantCulture));
+            var job = RunRecurring(services, clock);
+            var manual = clients["manager"].PostAsJsonAsync("/api/v1/work-orders", new
+            {
+                task_kind = "survey", title = "Concurrent manual visit", commune_id = home,
+                segment_ids = new[] { segment }, scheduled_date = "2025-11-12",
+            });
+            await Task.WhenAll(job, manual);
+            using var response = await manual;
+            var order = Assert.Single(await RecurringOrders());
+            if ((int)response.StatusCode == 201)
+                Assert.Equal(0, await Receipts());
+            else
+            {
+                Assert.Equal(409, (int)response.StatusCode);
+                var error = (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>()).GetProperty("error");
+                Assert.Equal("SURVEY_ALREADY_SCHEDULED", error.GetProperty("code").GetString());
+                Assert.Equal(order.WorkOrderId, error.GetProperty("details").GetProperty("work_order_id").GetString());
+                Assert.Equal(1, await Receipts());
+            }
+        });
+    }
+
+    [Fact]
     public async Task Recurring_manual_survey_on_the_same_date_suppresses_until_cancelled_but_cancelled_generated_order_never_regenerates()
     {
         await WithRecurringHost(async (client, clock, services) =>
