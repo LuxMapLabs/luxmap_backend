@@ -50,6 +50,7 @@ public sealed record ReviewedImportPreview(Guid? ImportSessionId, string Status,
     IReadOnlyList<ReviewedImportItem> Items, IReadOnlyList<ReviewedImportConflict> Conflicts, IReadOnlyList<ReviewedImportIssue> Errors);
 public sealed record ReviewedImportCommitSummary(int Inserted, int Updated, int Unchanged, int Skipped, int RetiredFixtures);
 public sealed record ReviewedImportCommitItem(string Sheet, int Row, string AssetCode, string Status,
-    string? FixtureId = null, string? RetiredFixtureId = null);
+    string? FixtureId = null, string? RetiredFixtureId = null,
+    string? LampCode = null, string? RetiredLampCode = null);
 public sealed record ReviewedImportResult(Guid ImportSessionId, string Status, ReviewedImportCommitSummary Summary,
     IReadOnlyList<ReviewedImportCommitItem> Items);

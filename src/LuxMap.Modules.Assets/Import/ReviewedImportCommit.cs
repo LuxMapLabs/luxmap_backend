@@ -148,7 +148,7 @@ public sealed partial class AssetImportService
             .ToDictionaryAsync(p => p.ExternalRef!, p => p.PoleId, ct);
         var fixtureIds = rows.SelectMany(x => new[] { x.Row.Existing?.Id, x.Row.Occupied?.Id }).OfType<string>().Distinct().ToArray();
         var fixtures = await dbContext.Set<Fixture>().Where(f => fixtureIds.Contains(f.FixtureId)).ToDictionaryAsync(f => f.FixtureId, ct);
-        var changed = new List<(Candidate Row, Fixture Fixture, bool Created, string? RetiredId)>();
+        var changed = new List<(Candidate Row, Fixture Fixture, bool Created, Fixture? Retired)>();
         foreach (var (row, action) in rows.Where(x => x.Action == "REPLACE_LAMP"))
         {
             var occupant = fixtures[row.Occupied!.Id];
@@ -191,10 +191,10 @@ public sealed partial class AssetImportService
             }
             if (id is null) dbContext.Set<Fixture>().Add(fixture);
             Touch(fixture);
-            changed.Add((row, fixture, id is null, action == "REPLACE_LAMP" ? row.Occupied!.Id : null));
+            changed.Add((row, fixture, id is null, action == "REPLACE_LAMP" ? fixtures[row.Occupied!.Id] : null));
         }
         await dbContext.SaveChangesAsync(ct);
-        return changed.Select(x => ResultItem(x.Row, x.Created ? "INSERTED" : "UPDATED", x.Fixture.FixtureId, x.RetiredId)).ToArray();
+        return changed.Select(x => ResultItem(x.Row, x.Created ? "INSERTED" : "UPDATED", x.Fixture.FixtureId, x.Retired)).ToArray();
     }
 
     private static void ApplyReviewedCabinetFields(ImportRowReader reader, ElectricalCabinet cabinet)
@@ -220,7 +220,11 @@ public sealed partial class AssetImportService
         if (reader.Optional("cross_section_size_mm") is { } size) pole.CrossSectionSizeMm = double.Parse(size, CultureInfo.InvariantCulture);
     }
 
-    private static ReviewedImportCommitItem ResultItem(Candidate row, string status, string? fixtureId = null, string? retired = null) =>
-        new(WorkbookSheets.Name(row.Kind), row.Row, row.Code, status,
-            fixtureId ?? (row.Kind == ImportKind.Fixtures ? row.Existing?.Id : null), retired);
+    private static ReviewedImportCommitItem ResultItem(Candidate row, string status, string? fixtureId = null, Fixture? retired = null)
+    {
+        var id = fixtureId ?? (row.Kind == ImportKind.Fixtures ? row.Existing?.Id : null);
+        // A fixtures row is matched and written by its lamp code, so row.Code is the code of the lamp named by id.
+        return new(WorkbookSheets.Name(row.Kind), row.Row, row.Code, status, id, retired?.FixtureId,
+            id is null ? null : row.Code, retired?.LampCode);
+    }
 }

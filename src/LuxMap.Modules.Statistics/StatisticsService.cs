@@ -518,6 +518,7 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
             {
                 p.PoleId, p.SegmentId, p.CommuneId, p.DataSource, p.CreatedAt,
                 FixtureId = (string?)f.FixtureId,
+                LampCode = (string?)f.LampCode,
                 FixtureType = (FixtureType?)f.FixtureType,
                 LampWatt = (int?)f.LampWatt,
                 LampCount = (int?)f.LampCount,
@@ -548,7 +549,7 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
             Items = [.. found.Select(r => new WarrantyItem
             {
                 PoleId = r.PoleId, SegmentId = r.SegmentId, CommuneId = r.CommuneId, DataSource = r.DataSource,
-                FixtureId = r.FixtureId, FixtureType = r.FixtureType, LampWatt = r.LampWatt, LampCount = r.LampCount, InstallDate = r.InstallDate,
+                FixtureId = r.FixtureId, LampCode = r.LampCode, FixtureType = r.FixtureType, LampWatt = r.LampWatt, LampCount = r.LampCount, InstallDate = r.InstallDate,
                 WarrantyExpiry = r.Expiry,
                 WarrantyStatus = window.Classify(r.Expiry),
                 DaysRemaining = window.DaysRemaining(r.Expiry),

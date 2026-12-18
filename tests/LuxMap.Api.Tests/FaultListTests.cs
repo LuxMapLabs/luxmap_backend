@@ -125,7 +125,7 @@ public class FaultListTests(AssetImportFixture factory, ITestOutputHelper output
              "severity", "source_channel", "data_source", "priority_score", "status_confidence", "cluster_id",
              "detected_at", "updated_at", "work_order_id", "note", "reported_by",
              "review_note", "allowed_actions", "needs_inspection", "origin_node_id", "feeder_id", "cabinet_id",
-             "iot_anomaly_code", "recovered_at", "admin_report"],
+             "iot_anomaly_code", "recovered_at", "admin_report", "lamp_code"],
             keys);
         Assert.Equal(JsonValueKind.Null, item.GetProperty("admin_report").ValueKind);
         Assert.Equal(pole, item.GetProperty("pole_id").GetString());

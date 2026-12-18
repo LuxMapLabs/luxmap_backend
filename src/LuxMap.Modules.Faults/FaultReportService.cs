@@ -261,7 +261,7 @@ public sealed class FaultReportService(
             ?? throw new LuxMapException("FAULT_NOT_FOUND", HttpStatusCode.NotFound, "FAULT NOT FOUND");
         return new ReportedFault
         {
-            FaultId = item.FaultId, PoleId = item.PoleId, FixtureId = item.FixtureId, SegmentId = item.SegmentId,
+            FaultId = item.FaultId, PoleId = item.PoleId, FixtureId = item.FixtureId, LampCode = item.LampCode, SegmentId = item.SegmentId,
             Location = item.Location, FaultType = item.FaultType, FaultStatus = item.FaultStatus, Severity = item.Severity,
             SourceChannel = item.SourceChannel, DataSource = item.DataSource, PriorityScore = item.PriorityScore,
             StatusConfidence = item.StatusConfidence, ClusterId = item.ClusterId, DetectedAt = item.DetectedAt,

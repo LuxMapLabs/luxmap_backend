@@ -52,6 +52,9 @@ public record FaultItem
     public string? IotAnomalyCode { get; init; }
     public DateTime? RecoveredAt { get; init; }
     public FaultAdminReportState? AdminReport { get; init; }
+
+    /// <summary>Code of the lamp named by <c>fixture_id</c>, retired or not; <c>null</c> without a lamp or a code.</summary>
+    public string? LampCode { get; init; }
 }
 
 /// <summary><c>location{lat,lng}</c> — EPSG:4326 degrees.</summary>
