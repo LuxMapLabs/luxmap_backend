@@ -175,6 +175,8 @@ PLAN = [
     ("fault", FAULT_KEPT, "fault_id"),
     ("work_order_fault", f"{IN_COMMUNES} AND fault_id IN (SELECT fault_id FROM public.fault WHERE {FAULT_KEPT})",
      "work_order_id, fault_id"),
+    ("iot_inspection_report", f"{IN_COMMUNES} AND fault_id IN (SELECT fault_id FROM public.fault WHERE {FAULT_KEPT})", "report_id"),
+    ("iot_inspection_mail", f"{IN_COMMUNES} AND report_id IN (SELECT report_id FROM public.iot_inspection_report WHERE {IN_COMMUNES} AND fault_id IN (SELECT fault_id FROM public.fault WHERE {FAULT_KEPT}))", "report_id, recipient_id"),
     ("repair_evidence", f"{IN_COMMUNES} AND (fault_id IS NULL OR fault_id IN (SELECT fault_id FROM public.fault WHERE {FAULT_KEPT}))",
      "evidence_id"),
     # POLE-GPS-PHOTO PGP-4: the photo copy ledger follows its evidence photo and, when copied, the pole asset photo (both RESTRICT).

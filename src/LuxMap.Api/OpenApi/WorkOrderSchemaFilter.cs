@@ -92,13 +92,25 @@ public sealed class WorkOrderSchemaFilter : ISchemaFilter, IOperationFilter
             concrete.Required ??= new HashSet<string>();
             concrete.Required.Add("assigned_to");
         }
+        if (context.Type == typeof(FaultOutcomeRequest))
+        {
+            concrete.Properties["diagnosis"] = new OpenApiSchema {
+                Type = JsonSchemaType.String | JsonSchemaType.Null,
+                Enum = [System.Text.Json.Nodes.JsonValue.Create("circuit_fault")!, System.Text.Json.Nodes.JsonValue.Create("iot_measurement_fault")!, null!],
+                Description = "Only decisive electrical IoT inspection outcomes: fault_present -> circuit_fault, fault_absent -> iot_measurement_fault. No diagnosis for inconclusive or other fault channels."
+            };
+            concrete.Properties["diagnosis_note"] = new OpenApiSchema {
+                Type = JsonSchemaType.String | JsonSchemaType.Null, MaxLength = 2000,
+                Description = "Required nonblank description for electrical IoT diagnoses, trimmed; otherwise omitted."
+            };
+        }
         if (context.Type == typeof(CompleteWorkOrderRequest))
         {
             concrete.Properties["fault_outcomes"] = new OpenApiSchema
             {
                 Type = JsonSchemaType.Array,
                 Items = context.SchemaGenerator.GenerateSchema(typeof(FaultOutcomeRequest), context.SchemaRepository),
-                Description = "Required exactly once per linked fault for inspection; forbidden for maintenance, repair, survey, GPS or segment-only inspection.",
+                Description = "Required exactly once per linked fault for inspection; forbidden for maintenance, repair, survey, GPS or segment-only inspection. Electrical IoT fault_present requires diagnosis=circuit_fault; fault_absent requires diagnosis=iot_measurement_fault; either requires diagnosis_note (trimmed, 1..2000 chars). Inconclusive requires no diagnosis and leaves the fault pending.",
             };
             concrete.Properties["report_note"] = new OpenApiSchema
             {

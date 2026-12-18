@@ -20,6 +20,7 @@ public class CapabilityMatrixTests
         ["cap:read_surveys"] = ["field_engineer", "manager", "superior", "system_admin"],
         ["cap:submit_surveys"] = ["field_engineer"],
         ["cap:review_surveys"] = ["manager"],
+        ["cap:read_iot_inspection_reports"] = ["field_engineer", "manager", "system_admin"],
         ["cap:read_network"] = ["field_engineer", "manager", "superior", "system_admin"],
         ["cap:read_lux_readings"] = ["field_engineer", "manager", "superior", "system_admin"],
         ["cap:upload_asset_photos"] = ["field_engineer", "manager"],

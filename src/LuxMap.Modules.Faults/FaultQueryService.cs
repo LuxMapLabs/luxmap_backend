@@ -141,6 +141,7 @@ public sealed class FaultQueryService(LuxMapDbContext db, IActiveWorkOrderLookup
             ? await workOrders.ActiveRepairsAsync(ids, ct)
             : new Dictionary<string, string>(StringComparer.Ordinal);
         var awaiting = await inspections.AwaitingInspectionAsync(ids, ct);
+        var inspectionReports = actor.Role == UserRole.Superior ? new Dictionary<string, InspectionReportReference[]>() : await inspections.ReportsAsync(ids, ct);
 
         return rows.Select(row => new FaultItem
         {
@@ -153,6 +154,7 @@ public sealed class FaultQueryService(LuxMapDbContext db, IActiveWorkOrderLookup
             IotAnomalyCode = row.Fault.IotAnomalyCode,
             RecoveredAt = row.Fault.RecoveredAt,
             AdminReport = FaultAdminReportState.From(row.Fault),
+            InspectionReports = inspectionReports.GetValueOrDefault(row.Fault.FaultId),
             SegmentId = row.Fault.SegmentId,
             Location = new FaultLocation(row.Lat, row.Lng),
             FaultType = row.Fault.EffectiveType,

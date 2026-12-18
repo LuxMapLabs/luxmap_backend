@@ -52,6 +52,8 @@ public record FaultItem
     public string? IotAnomalyCode { get; init; }
     public DateTime? RecoveredAt { get; init; }
     public FaultAdminReportState? AdminReport { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public InspectionReportReference[]? InspectionReports { get; init; }
 }
 
 /// <summary><c>location{lat,lng}</c> — EPSG:4326 degrees.</summary>

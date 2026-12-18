@@ -46,6 +46,7 @@ public class RoleCapabilityMatrixTests(ScopeTestFixture factory, ITestOutputHelp
         ["ReadSurveys"] = ("GET", "/api/v1/sweeps", ["system_admin", "superior", "manager", "field_engineer"]),
         ["SubmitSurveys"] = ("POST", "/api/v1/sweeps", ["field_engineer"]),
         ["ReviewSurveys"] = ("GET", "/api/v1/_scope/review-surveys", ["manager"]),
+        ["ReadIotInspectionReports"] = ("GET", "/api/v1/iot/inspection-reports", ["system_admin", "manager", "field_engineer"]),
         ["ReadNetwork"] = ("GET", "/api/v1/assets/segments", ["system_admin", "superior", "manager", "field_engineer"]),
         ["ReadLuxReadings"] = ("GET", "/api/v1/lux-readings", ["system_admin", "superior", "manager", "field_engineer"]),
         ["UploadAssetPhotos"] = ("POST", "/api/v1/assets/poles/POLE-0000/photos", ["manager", "field_engineer"]),

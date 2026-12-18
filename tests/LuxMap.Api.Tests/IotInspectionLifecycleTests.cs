@@ -73,7 +73,7 @@ public sealed class IotInspectionLifecycleTests(AssetImportFixture fixture)
             await Ok(await engineer.PostAsJsonAsync($"/api/v1/work-orders/{id}/start", new { }));
         if (state is "done" or "verified")
             await Ok(await engineer.PostAsJsonAsync($"/api/v1/work-orders/{id}/complete", new {
-                report_note = "Inspection finished", fault_outcomes = new[] { new { fault_id = first, outcome = "fault_present" } }
+                report_note = "Inspection finished", fault_outcomes = new[] { new { fault_id = first, outcome = "fault_present", diagnosis = "circuit_fault", diagnosis_note = "Đã kiểm tra mạch thực tế có lỗi." } }
             }));
         if (state == "verified") await Ok(await manager.PostAsJsonAsync($"/api/v1/work-orders/{id}/verify", new { }));
         if (state == "cancelled") await Ok(await manager.PostAsJsonAsync($"/api/v1/work-orders/{id}/cancel", new { note = "Reschedule inspection" }));
@@ -106,7 +106,7 @@ public sealed class IotInspectionLifecycleTests(AssetImportFixture fixture)
         var id = order.GetProperty("work_order_id").GetString();
         await Ok(await engineer.PostAsJsonAsync($"/api/v1/work-orders/{id}/start", new { }));
         await Ok(await engineer.PostAsJsonAsync($"/api/v1/work-orders/{id}/complete", new {
-            report_note = "Inspection finished", fault_outcomes = new[] { new { fault_id = fault, outcome } }
+            report_note = "Inspection finished", fault_outcomes = new[] { new { fault_id = fault, outcome, diagnosis = outcome == "fault_present" ? "circuit_fault" : outcome == "fault_absent" ? "iot_measurement_fault" : null, diagnosis_note = outcome == "inconclusive" ? null : "Đã đối chiếu số đo và kiểm tra mạch." } }
         }));
         var pending = await manager.GetFromJsonAsync<JsonElement>($"/api/v1/faults/{fault}");
         Assert.Equal("detected", pending.GetProperty("fault_status").GetString());
