@@ -4083,3 +4083,10 @@ Sheet Bóng đèn bổ sung cột tùy chọn **Nhà sản xuất** → `manufac
 ### Lịch sử quyết định thuộc tính trụ
 
 Các quyết định bổ sung trường `_other` và chuyển kiểm tra mô tả cách đo sang `_other` trước đây được thay thế hoàn toàn bằng quy tắc nhập tự do ở mục ASSET-POLE-PHYSICAL phía trên. Không còn yêu cầu consumer gửi hoặc đọc hai trường `_other`.
+
+
+## IOT-HARDWARE-ADMIN-RECOVERY — báo Admin sau tự phục hồi
+
+Chủ tính năng đã duyệt triển khai, chờ review tích hợp; chưa merge. Giữ URL, body và response hai API report-to-admin/complete-admin-report. Manager đúng xã báo được hardware/telemetry_stale còn mở dù recovered_at khác null. Ngoại lệ rejected cũ: recovered_at có giá trị, confirmed_by null, audit iot/rejected tồn tại và không có audit user/confirmed hoặc user/rejected. Từ chối thủ công, resolved/verified không được báo mới. Không thay fault_status/recovered_at khi gửi; nội dung thông báo/email nêu rõ tự phục hồi và hai thời điểm.
+
+Khóa Fault và delivery hiện có tiếp tục chống trùng theo fault_id. Request gửi lại kể cả sau hoàn thành trả kết quả đã lưu, không tạo thêm thông báo/mail job. Admin hoàn thành lỗi mở → resolved; rejected tự phục hồi cũ giữ rejected, chỉ admin_report=completed, giữ recovered_at. Phiếu sửa chữa đang hoạt động vẫn chặn. Không migration, không sửa FE. Tài liệu: [IOT-HARDWARE-FAULT-ADMIN-FE.md](IOT-HARDWARE-FAULT-ADMIN-FE.md).
