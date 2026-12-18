@@ -407,6 +407,7 @@ SURVEY-SLOT: "tuyến + ngày đã có phiếu khảo sát chưa" chỉ hỏi qu
 Batch chỉ khoá trước tuyến người gọi đọc được; giữ thứ tự khoá chung cho cả batch. Khi trả 409, tra quyền đọc phiếu giữ chỗ
 qua query filter; phiếu ngoài scope hoặc item cùng batch bị rollback trả `work_order_id = null` (item cùng batch có `conflicting_index`).
 `WorkOrderAssignees` và `WorkOrderLoads.Read` dùng chung; `SelectOn` giữ ngày, bỏ quota, khác `Select` tìm ngày.
+TIE-WAIT-1: `Read` trả thêm một phiếu gần nhất TRƯỚC cửa sổ cho mỗi người — bỏ nó đi thì phá hoà rơi về ID, test tải vẫn xanh.
 Job đọc liên xã tường minh (road được lịch tham chiếu, tải và survey đã có); poles vẫn theo scope xã của lịch (Q7),
 mọi ghi vẫn `Open(commune)`.
 Lịch có audit nội bộ `SurveyRecurringSchedule`, action `Created` / `DetailsChanged` / `Deleted`; phiếu tự sinh có actor System,

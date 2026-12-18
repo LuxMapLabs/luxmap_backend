@@ -316,6 +316,20 @@ có thể trả 409 với lượt gửi lại đã tạo bằng metadata trên b
 
 **Phải báo:** WP5 (chọn nhiều ngày được; phiếu tay khác ngày không còn chặn). Chưa báo.
 
+## TIE-WAIT-1 — bằng tải thì chọn người chờ lâu nhất (18/12/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Bằng tải tuần và ngày thì luật cũ luôn chọn user ID nhỏ nhất; đầu tuần ai cũng 0 nên một người nhận trước |
+| **Decision maker** | Người dùng yêu cầu trong phiên làm việc 18/12/2026, chọn thay cho random và giữ nguyên |
+| **Chạm API** | Request / response **không đổi**; đổi **người được gợi ý / được giao** ở `survey_recurring_generate` và auto-dispatch |
+| **Nền** | **SELF-SIGNED**, nền tạm tới FW kế tiếp. Không migration |
+
+- Thứ tự mới của `EngineerLoadBoard` (cả `Select` và `SelectOn`): tải tuần → tải ngày → **ngày có phiếu gần nhất TRƯỚC ngày đang xếp**
+  (càng cũ càng trước, chưa từng được giao đứng đầu) → user ID length/ordinal. Thay đoạn phá hoà ghi ở SURVEY-SCHED-1 và auto-dispatch.
+- "Được giao" tính theo `scheduled_date` của phiếu chưa `cancelled`, mọi loại; không theo lúc bấm giao. Phạm vi xã như cách đếm tải
+  sẵn có (định kỳ: mọi xã; auto-dispatch: xã của người gọi).
+
 ## CITIZEN-FE-ASKS — số liệu chờ duyệt và kiểu nullable cho FE (02/12/2026)
 
 | | |

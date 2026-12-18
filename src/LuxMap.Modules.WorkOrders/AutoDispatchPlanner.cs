@@ -57,12 +57,18 @@ public sealed class EngineerLoadBoard(IEnumerable<EngineerLoad> existing, int qu
         return Enumerable.Range(0, 7).Sum(i => Day(id, monday.AddDays(i)));
     }
 
+    /// <summary>
+    /// TIE-WAIT-1: the last night before <paramref name="date"/> this engineer had work; never assigned sorts first.
+    /// </summary>
+    private DateOnly LastBefore(string id, DateOnly date)
+        => daily.Keys.Where(k => k.UserId == id && k.Date < date).Select(k => k.Date).DefaultIfEmpty(DateOnly.MinValue).Max();
+
     /// <summary>Fixed recurring night: ignore quota and reserve only that date.</summary>
     public DispatchEngineer? SelectOn(IEnumerable<DispatchEngineer> eligible, DateOnly date)
     {
         var engineer = eligible.DistinctBy(e => e.UserId).OrderBy(e => Week(e.UserId, date))
-            .ThenBy(e => Day(e.UserId, date)).ThenBy(e => e.UserId.Length)
-            .ThenBy(e => e.UserId, StringComparer.Ordinal).FirstOrDefault();
+            .ThenBy(e => Day(e.UserId, date)).ThenBy(e => LastBefore(e.UserId, date))
+            .ThenBy(e => e.UserId.Length).ThenBy(e => e.UserId, StringComparer.Ordinal).FirstOrDefault();
         if (engineer is not null) daily[(engineer.UserId, date)] = Day(engineer.UserId, date) + 1;
         return engineer;
     }
@@ -77,7 +83,7 @@ public sealed class EngineerLoadBoard(IEnumerable<EngineerLoad> existing, int qu
             var date = start.AddDays(offset);
             var engineer = engineers.Where(e => Day(e.UserId, date) < quotaPerDay)
                 .OrderBy(e => Week(e.UserId, date)).ThenBy(e => Day(e.UserId, date))
-                .ThenBy(e => e.UserId.Length).ThenBy(e => e.UserId, StringComparer.Ordinal).FirstOrDefault();
+                .ThenBy(e => LastBefore(e.UserId, date)).ThenBy(e => e.UserId.Length).ThenBy(e => e.UserId, StringComparer.Ordinal).FirstOrDefault();
             if (engineer is null) continue;
             daily[(engineer.UserId, date)] = Day(engineer.UserId, date) + 1;
             return (engineer, date, null);

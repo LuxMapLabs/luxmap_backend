@@ -86,6 +86,20 @@ public class AutoDispatchPlannerTests
     }
 
     [Fact]
+    public void Equal_load_goes_to_the_engineer_who_has_waited_longest_and_never_assigned_first()
+    {
+        var monday = new DateOnly(2026, 11, 16);
+        // Both idle this week: the higher ID worked longer ago, so it goes first.
+        var board = new EngineerLoadBoard([new("USR-9999", monday.AddDays(-3)), new("USR-10000", monday.AddDays(-10))], 2);
+        Assert.Equal("USR-10000", board.Select(People, monday).Engineer!.UserId);
+        board = new EngineerLoadBoard([new("USR-9999", monday.AddDays(-30))], 2);
+        Assert.Equal("USR-10000", board.Select(People, monday).Engineer!.UserId);
+        // One order each this week, none on the night asked for: Monday waited longer than Tuesday.
+        board = new EngineerLoadBoard([new("USR-9999", monday.AddDays(1)), new("USR-10000", monday)], 2);
+        Assert.Equal("USR-10000", board.SelectOn(People, monday.AddDays(3))!.UserId);
+    }
+
+    [Fact]
     public void Groups_stay_in_their_commune_and_missing_engineers_keep_the_proposal()
     {
         var p = Plan([Fault(1), Fault(2) with { CommuneId = "D" }, Fault(3) with { SegmentId = null }]);

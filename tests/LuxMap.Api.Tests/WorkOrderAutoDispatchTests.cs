@@ -300,22 +300,23 @@ public partial class WorkOrderTests
     }
 
     [Theory]
-    [InlineData(-5, "higher")] // Monday of this week loads the lower-ID engineer, so the other wins.
-    [InlineData(-6, "lower")] // Sunday belongs to the preceding week: tie, lowest user_id wins.
-    [InlineData(2, "lower")]  // Following Monday belongs to the next week.
-    [InlineData(null, "lower")] // No scheduled date is not load.
-    public async Task Auto_dispatch_counts_only_the_monday_to_sunday_week_and_scheduled_orders(int? offset, string expected)
+    [InlineData(-5, null, "higher")] // Monday of this week loads the lower-ID engineer.
+    [InlineData(-6, null, "higher")] // Previous Sunday does not count as weekly load, but breaks the tie: higher has never been assigned.
+    [InlineData(-6, 1, "lower")] // Previous Sunday is outside the week; upcoming Sunday is inside it, despite being after the proposed date.
+    [InlineData(-6, -6, "lower")] // Same history and load: lowest user_id wins.
+    [InlineData(2, null, "lower")] // Following Monday belongs to the next week.
+    [InlineData(null, null, "lower")] // No scheduled date contributes neither load nor history.
+    public async Task Auto_dispatch_counts_only_the_monday_to_sunday_week_and_scheduled_orders(int? offset, int? higherOffset, string expected)
     {
         await Fault();
+        var start = new DateOnly(2026, 11, 14);
         var id = await Plant(WorkOrderStatus.Assigned, Eng("lower").UserId);
-        await Db(async db =>
+        await SetDates(id, offset is { } days ? start.AddDays(days) : null, null);
+        if (higherOffset is { } otherDays)
         {
-            using var system = db.EnterUnscopedSystemWriteBackdoor();
-            var w = await db.Set<WorkOrder>().IgnoreQueryFilters().SingleAsync(w => w.WorkOrderId == id);
-            w.ScheduledDate = offset is { } days ? new DateOnly(2026, 11, 14).AddDays(days) : null;
-            await db.SaveChangesAsync();
-            return 0;
-        });
+            var other = await Plant(WorkOrderStatus.Assigned, Eng("higher").UserId);
+            await SetDates(other, start.AddDays(otherDays), null);
+        }
         await WithDispatchClient(async client =>
         {
             var p = Assert.Single((await Preview(client)).GetProperty("proposals").EnumerateArray());
