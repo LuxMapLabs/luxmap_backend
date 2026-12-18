@@ -1858,9 +1858,9 @@
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
         <td>18/12/2026</td>
-        <td><code>TIE-WAIT-1</code> (PR #393): CI còn một test kỳ vọng ID nhỏ hơn khi tải tuần bằng nhau nhưng một người đã có lịch Chủ nhật trước. Cập nhật kỳ vọng theo quy tắc người chờ lâu nhất, giữ kiểm tra ranh giới tuần và ID khi bằng lịch sử. Test định kỳ phân biệt ngày gần nhất với ngày xa nhất. 125 test liên quan qua; phá thử sai ranh giới tuần và đổi MAX thành MIN đều đỏ đúng test.</td>
-        <td><code>WorkOrderAutoDispatchTests.cs</code>, <code>SurveyRecurringJobTests.cs</code></td>
-        <td><code>test(work-orders): align dispatch expectations with waiting time</code></td>
+        <td><code>SURVEY-SLOT</code> (review PR #392): giữ một phiếu khảo sát mỗi tuyến/ngày, cả khi tạo tay hoặc job định kỳ đồng thời. Batch khoá tuyến trong scope, phiếu xung đột ngoài scope trả ID null; hai item trùng trả index item giữ chỗ và rollback cả batch. Giải phóng transaction khi kiểm tra đổi ngày thất bại. 68 test tích hợp liên quan qua; 3 test hồi quy đỏ trên service cũ. Chưa báo WP5 về payload lỗi.</td>
+        <td><code>SurveySlots.cs</code>, <code>WorkOrderService.cs</code>, <code>WorkOrderBatchTests.cs</code>, <code>SurveyRecurringJobTests.cs</code>, drift, traps</td>
+        <td><code>fix(work-orders): harden survey slot conflicts</code></td>
       </tr>
       <tr>
         <td>18/12/2026</td>

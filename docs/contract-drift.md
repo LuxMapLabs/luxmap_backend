@@ -279,6 +279,22 @@ kể cả lượt đã bắt đầu trước khi bật tính năng.
 Khi quay lui, tắt gửi metadata ở WP5 và quay lui ứng dụng BE trước, giữ các cột để bảo toàn dữ liệu ảnh đã ghi. Bản BE cũ
 có thể trả 409 với lượt gửi lại đã tạo bằng metadata trên bản mới.
 
+## SURVEY-SLOT — một tuyến chỉ một phiếu khảo sát mỗi ngày (18/12/2026)
+
+| | |
+|---|---|
+| **Nguồn** | Lỗi báo từ web: tuyến A đã có phiếu khảo sát `in_progress` của người B vẫn tạo thêm được phiếu khảo sát cùng ngày, cùng tuyến |
+| **Decision maker** | Người dùng (Nguyễn Thành Ngọc) duyệt trong phiên sửa lỗi |
+| **Chạm API** | **Mã lỗi mới** 409 `SURVEY_ALREADY_SCHEDULED` `details {segment_id, work_order_id, scheduled_date}` (`work_order_id` nullable) ở `POST /work-orders`, `/work-orders/batch` (kèm `index`, có thể có `conflicting_index`), `PATCH /work-orders/{id}`, `PUT /work-orders/{id}/assignee` (khi đổi ngày) |
+| **Nền** | **SELF-SIGNED**, nền tạm tới FW kế tiếp. Không migration |
+| **Consumer** | WP5: thêm câu thông báo cho mã này. **Chưa báo** |
+
+- Chặn khi **bất kỳ** tuyến nào đã nằm trong phiếu `survey` chưa `cancelled` cùng `scheduled_date`, không phân biệt người được giao; `verified` vẫn giữ chỗ.
+- Phiếu **không có** `scheduled_date` không bị chặn. Phiếu trùng đã có từ trước giữ nguyên; Quản lý huỷ tay.
+- Canh ở service bằng advisory lock theo tuyến (`SurveySlots`), dùng chung với job định kỳ. DB không có ràng buộc.
+- Slot tính liên xã; nếu phiếu giữ chỗ nằm ngoài quyền đọc, `work_order_id = null`.
+- Hai item trong cùng batch trùng lịch: rollback toàn bộ batch, `work_order_id = null`, `conflicting_index` là index (từ 0) của item trước giữ chỗ; `index` vẫn là item lỗi. Xung đột với phiếu đã tồn tại và người gọi có quyền đọc vẫn trả ID phiếu.
+
 ## SURVEY-SCHED-2 — lịch định kỳ chống trùng theo NGÀY, không theo tuần (02/12/2026)
 
 | | |
