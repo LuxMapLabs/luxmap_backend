@@ -7556,6 +7556,108 @@
         "x-luxmap-client": "shared"
       }
     },
+    "/api/v1/assets/cabinets/{cabinet_id}/photos/{photo_id}/cover": {
+      "put": {
+        "tags": [
+          "CabinetAssetPhotos"
+        ],
+        "parameters": [
+          {
+            "name": "cabinet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "photo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:manage_assets",
+        "x-luxmap-roles": [
+          "manager"
+        ],
+        "x-luxmap-client": "shared"
+      }
+    },
+    "/api/v1/assets/cabinets/{cabinet_id}/cover": {
+      "delete": {
+        "tags": [
+          "CabinetAssetPhotos"
+        ],
+        "parameters": [
+          {
+            "name": "cabinet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:manage_assets",
+        "x-luxmap-roles": [
+          "manager"
+        ],
+        "x-luxmap-client": "shared"
+      }
+    },
     "/api/v1/assets/cabinets/{cabinet_id}/photos/{photo_id}": {
       "delete": {
         "tags": [
@@ -15717,6 +15819,108 @@
         "x-luxmap-client": "shared"
       }
     },
+    "/api/v1/assets/poles/{pole_id}/photos/{photo_id}/cover": {
+      "put": {
+        "tags": [
+          "PoleAssetPhotos"
+        ],
+        "parameters": [
+          {
+            "name": "pole_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "photo_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:manage_assets",
+        "x-luxmap-roles": [
+          "manager"
+        ],
+        "x-luxmap-client": "shared"
+      }
+    },
+    "/api/v1/assets/poles/{pole_id}/cover": {
+      "delete": {
+        "tags": [
+          "PoleAssetPhotos"
+        ],
+        "parameters": [
+          {
+            "name": "pole_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:manage_assets",
+        "x-luxmap-roles": [
+          "manager"
+        ],
+        "x-luxmap-client": "shared"
+      }
+    },
     "/api/v1/assets/poles/{pole_id}/photos/{photo_id}": {
       "delete": {
         "tags": [
@@ -23484,6 +23688,9 @@
           "thumbnail_url": {
             "type": "string"
           },
+          "is_cover": {
+            "type": "boolean"
+          },
           "cabinet_id": {
             "type": "string"
           }
@@ -29545,6 +29752,9 @@
           },
           "thumbnail_url": {
             "type": "string"
+          },
+          "is_cover": {
+            "type": "boolean"
           },
           "pole_id": {
             "type": "string"

@@ -352,6 +352,10 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("height");
 
+                    b.Property<bool>("IsCover")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_cover");
+
                     b.Property<string>("ObjectKey")
                         .IsRequired()
                         .HasColumnType("text")
@@ -399,8 +403,15 @@ namespace LuxMap.Persistence.Migrations
                     b.HasIndex("CabinetId", "CreatedAt", "PhotoId")
                         .HasDatabaseName("ix_cabinet_asset_photo_parent_order");
 
+                    b.HasIndex(new[] { "CabinetId" }, "ux_cabinet_asset_photo_cover")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cabinet_asset_photo_cover")
+                        .HasFilter("is_cover");
+
                     b.ToTable("cabinet_asset_photo", null, t =>
                         {
+                            t.HasCheckConstraint("ck_cabinet_asset_photo_cover", "NOT is_cover OR deleted_at IS NULL");
+
                             t.HasCheckConstraint("ck_cabinet_asset_photo_data_source", "\"data_source\" IN ('field', 'public_imagery', 'calibration_rig', 'simulated')");
 
                             t.HasCheckConstraint("ck_cabinet_asset_photo_deleted", "(deleted_at IS NULL) = (deleted_by IS NULL)");
@@ -967,6 +978,10 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("height");
 
+                    b.Property<bool>("IsCover")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_cover");
+
                     b.Property<string>("ObjectKey")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1016,8 +1031,15 @@ namespace LuxMap.Persistence.Migrations
                     b.HasIndex("PoleId", "CreatedAt", "PhotoId")
                         .HasDatabaseName("ix_pole_asset_photo_parent_order");
 
+                    b.HasIndex(new[] { "PoleId" }, "ux_pole_asset_photo_cover")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pole_asset_photo_cover")
+                        .HasFilter("is_cover");
+
                     b.ToTable("pole_asset_photo", null, t =>
                         {
+                            t.HasCheckConstraint("ck_pole_asset_photo_cover", "NOT is_cover OR deleted_at IS NULL");
+
                             t.HasCheckConstraint("ck_pole_asset_photo_data_source", "\"data_source\" IN ('field', 'public_imagery', 'calibration_rig', 'simulated')");
 
                             t.HasCheckConstraint("ck_pole_asset_photo_deleted", "(deleted_at IS NULL) = (deleted_by IS NULL)");
@@ -5589,7 +5611,7 @@ namespace LuxMap.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_work_order_assignee_matches_status", "(wo_status = 'open' AND assigned_to IS NULL) OR (wo_status IN ('assigned','in_progress','done','verified') AND assigned_to IS NOT NULL) OR wo_status = 'cancelled'");
 
-                            t.HasCheckConstraint("ck_work_order_cancellation_request_state", "(cancellation_request_status = 'none' AND cancellation_request_note IS NULL AND cancellation_requested_at IS NULL\r\n    AND cancellation_reject_note IS NULL AND cancellation_rejected_at IS NULL)\r\nOR (wo_status = 'assigned' AND cancellation_request_note IS NOT NULL\r\n    AND char_length(btrim(cancellation_request_note)) BETWEEN 1 AND 500 AND cancellation_requested_at IS NOT NULL\r\n    AND ((cancellation_request_status = 'pending' AND cancellation_reject_note IS NULL AND cancellation_rejected_at IS NULL)\r\n        OR (cancellation_request_status = 'rejected' AND cancellation_reject_note IS NOT NULL\r\n            AND char_length(btrim(cancellation_reject_note)) BETWEEN 1 AND 500\r\n            AND cancellation_rejected_at IS NOT NULL AND cancellation_rejected_at >= cancellation_requested_at)))");
+                            t.HasCheckConstraint("ck_work_order_cancellation_request_state", "(cancellation_request_status = 'none' AND cancellation_request_note IS NULL AND cancellation_requested_at IS NULL\n    AND cancellation_reject_note IS NULL AND cancellation_rejected_at IS NULL)\nOR (wo_status = 'assigned' AND cancellation_request_note IS NOT NULL\n    AND char_length(btrim(cancellation_request_note)) BETWEEN 1 AND 500 AND cancellation_requested_at IS NOT NULL\n    AND ((cancellation_request_status = 'pending' AND cancellation_reject_note IS NULL AND cancellation_rejected_at IS NULL)\n        OR (cancellation_request_status = 'rejected' AND cancellation_reject_note IS NOT NULL\n            AND char_length(btrim(cancellation_reject_note)) BETWEEN 1 AND 500\n            AND cancellation_rejected_at IS NOT NULL AND cancellation_rejected_at >= cancellation_requested_at)))");
 
                             t.HasCheckConstraint("ck_work_order_cancellation_request_status", "\"cancellation_request_status\" IN ('none', 'pending', 'rejected')");
 
@@ -5935,11 +5957,11 @@ namespace LuxMap.Persistence.Migrations
 
                     b.ToTable("work_order_fixture_change", null, t =>
                         {
-                            t.HasCheckConstraint("ck_wo_fixture_change_details", "(action IN ('replaced', 'installed_new') AND replaced_on IS NOT NULL\r\n    AND lamp_watt IS NOT NULL AND lamp_watt BETWEEN 1 AND 10000\r\n    AND lamp_count IS NOT NULL AND lamp_count BETWEEN 1 AND 4)\r\nOR (action IN ('repaired_in_place', 'not_fixed') AND replaced_on IS NULL\r\n    AND manufacturer IS NULL AND lamp_model IS NULL AND lamp_code IS NULL\r\n    AND lamp_watt IS NULL AND lamp_count IS NULL AND warranty_expiry IS NULL\r\n    AND label_photo_missing_reason IS NULL AND new_fixture_id IS NULL)");
+                            t.HasCheckConstraint("ck_wo_fixture_change_details", "(action IN ('replaced', 'installed_new') AND replaced_on IS NOT NULL\n    AND lamp_watt IS NOT NULL AND lamp_watt BETWEEN 1 AND 10000\n    AND lamp_count IS NOT NULL AND lamp_count BETWEEN 1 AND 4)\nOR (action IN ('repaired_in_place', 'not_fixed') AND replaced_on IS NULL\n    AND manufacturer IS NULL AND lamp_model IS NULL AND lamp_code IS NULL\n    AND lamp_watt IS NULL AND lamp_count IS NULL AND warranty_expiry IS NULL\n    AND label_photo_missing_reason IS NULL AND new_fixture_id IS NULL)");
 
                             t.HasCheckConstraint("ck_wo_fixture_change_not_fixed_note", "action <> 'not_fixed' OR (note IS NOT NULL AND btrim(note) <> '')");
 
-                            t.HasCheckConstraint("ck_wo_fixture_change_text", "char_length(manufacturer) <= 128 AND char_length(lamp_model) <= 128 AND char_length(lamp_code) <= 64\r\nAND char_length(note) <= 2000 AND (label_photo_missing_reason IS NULL\r\n    OR char_length(btrim(label_photo_missing_reason)) BETWEEN 1 AND 500)");
+                            t.HasCheckConstraint("ck_wo_fixture_change_text", "char_length(manufacturer) <= 128 AND char_length(lamp_model) <= 128 AND char_length(lamp_code) <= 64\nAND char_length(note) <= 2000 AND (label_photo_missing_reason IS NULL\n    OR char_length(btrim(label_photo_missing_reason)) BETWEEN 1 AND 500)");
 
                             t.HasCheckConstraint("ck_wo_fixture_change_warranty", "warranty_expiry IS NULL OR warranty_expiry >= replaced_on");
 
@@ -6415,7 +6437,7 @@ namespace LuxMap.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_work_order_pole_target_position", "position >= 0");
 
-                            t.HasCheckConstraint("ck_work_order_pole_target_report_complete", "(reported_lat IS NULL AND reported_lng IS NULL AND reported_accuracy_m IS NULL AND reported_captured_at IS NULL)\r\nOR (reported_lat IS NOT NULL AND reported_lng IS NOT NULL AND reported_captured_at IS NOT NULL)\r\nOR (reported_lat IS NULL AND reported_lng IS NULL AND reported_accuracy_m IS NULL AND reported_captured_at IS NOT NULL\r\n    AND reported_lamp_state IS NOT NULL AND NOT was_unlocated)");
+                            t.HasCheckConstraint("ck_work_order_pole_target_report_complete", "(reported_lat IS NULL AND reported_lng IS NULL AND reported_accuracy_m IS NULL AND reported_captured_at IS NULL)\nOR (reported_lat IS NOT NULL AND reported_lng IS NOT NULL AND reported_captured_at IS NOT NULL)\nOR (reported_lat IS NULL AND reported_lng IS NULL AND reported_accuracy_m IS NULL AND reported_captured_at IS NOT NULL\n    AND reported_lamp_state IS NOT NULL AND NOT was_unlocated)");
 
                             t.HasCheckConstraint("ck_work_order_pole_target_reported_lamp_state", "\"reported_lamp_state\" IS NULL OR \"reported_lamp_state\" IN ('on', 'off')");
                         });

@@ -88,6 +88,8 @@ public sealed class AssetPhotoMigrationTests(AssetImportFixture fixture)
             Assert.Contains("Asset photos or their audit exist", error.MessageText);
             Assert.Contains(migration, await db.Database.GetAppliedMigrationsAsync());
             Assert.Equal(2, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('pole_asset_photo','cabinet_asset_photo')").SingleAsync());
+            // Later migrations were already reverted before the guard refused; restore them for the next insert.
+            await migrator.MigrateAsync();
         }
     }
 }

@@ -224,17 +224,17 @@ public sealed class AssetPhotoTests(AssetImportFixture factory, ITestOutputHelpe
     public async Task Summaries_gallery_and_source_snapshot_follow_visible_photos_only(bool isPole)
     {
         var first = await Body(await Upload(isPole), 201);
-        await Body(await Upload(isPole), 201);
+        var newest = await Body(await Upload(isPole), 201);
         var parentPath = PathFor(isPole)[..^7];
         var detail = await Body(await manager.GetAsync(parentPath), 200);
         Assert.Equal(2, detail.GetProperty("asset_photos").GetArrayLength());
         var row = detail.GetProperty(isPole ? "pole" : "cabinet");
         Assert.Equal(2, row.GetProperty("photo_count").GetInt32());
-        Assert.Equal(first.GetProperty("photo_id").GetString(), row.GetProperty("cover_photo").GetProperty("photo_id").GetString());
-        await manager.DeleteAsync(PathFor(isPole) + "/" + first.GetProperty("photo_id").GetString());
+        Assert.Equal(newest.GetProperty("photo_id").GetString(), row.GetProperty("cover_photo").GetProperty("photo_id").GetString());
+        await manager.DeleteAsync(PathFor(isPole) + "/" + newest.GetProperty("photo_id").GetString());
         var latest = await Body(await manager.GetAsync(parentPath), 200);
         Assert.Equal(1, latest.GetProperty("asset_photos").GetArrayLength());
-        Assert.NotEqual(first.GetProperty("photo_id").GetString(), latest.GetProperty(isPole ? "pole" : "cabinet").GetProperty("cover_photo").GetProperty("photo_id").GetString());
+        Assert.Equal(first.GetProperty("photo_id").GetString(), latest.GetProperty(isPole ? "pole" : "cabinet").GetProperty("cover_photo").GetProperty("photo_id").GetString());
         await factory.QueryAsync(async db =>
         {
             using var write = db.EnterUnscopedSystemWriteBackdoor();
@@ -269,6 +269,51 @@ public sealed class AssetPhotoTests(AssetImportFixture factory, ITestOutputHelpe
 
     [Theory]
     [InlineData(true)] [InlineData(false)]
+    public async Task Chosen_cover_wins_over_the_newest_and_falls_back_when_cleared_or_hidden(bool isPole)
+    {
+        var detail = PathFor(isPole)[..^7];
+
+        async Task<string> Add(byte shade)
+            => (await Body(await Upload(isPole, bytes: Jpeg(shade)), 201)).GetProperty("photo_id").GetString()!;
+        async Task Choose(string id)
+            => Assert.Equal(HttpStatusCode.NoContent, (await manager.PutAsync($"{PathFor(isPole)}/{id}/cover", null)).StatusCode);
+        async Task Expect(string cover, string? chosen)
+        {
+            var body = await Body(await manager.GetAsync(detail), 200);
+            Assert.Equal(cover, body.GetProperty(isPole ? "pole" : "cabinet").GetProperty("cover_photo").GetProperty("photo_id").GetString());
+            var flagged = body.GetProperty("asset_photos").EnumerateArray().Where(x => x.GetProperty("is_cover").GetBoolean())
+                .Select(x => x.GetProperty("photo_id").GetString()!).ToArray();
+            Assert.Equal(chosen is null ? [] : new[] { chosen }, flagged);
+        }
+
+        var first = await Add(10);
+        var second = await Add(20);
+        await Expect(second, null);
+
+        await Choose(first);
+        await Choose(first);
+        await Expect(first, first);
+        var third = await Add(30);
+        await Expect(first, first);
+
+        await Choose(second);
+        await Expect(second, second);
+        Assert.Equal(HttpStatusCode.NoContent, (await manager.DeleteAsync(detail + "/cover")).StatusCode);
+        await Expect(third, null);
+
+        await Choose(first);
+        Assert.Equal(HttpStatusCode.NoContent, (await manager.DeleteAsync($"{PathFor(isPole)}/{first}")).StatusCode);
+        await Expect(third, null);
+        await Error(await manager.PutAsync($"{PathFor(isPole)}/{first}/cover", null), 404, "ASSET_PHOTO_NOT_FOUND");
+
+        await Error(await field.PutAsync($"{PathFor(isPole)}/{second}/cover", null), 403, "ROLE_FORBIDDEN");
+        await Error(await field.DeleteAsync(detail + "/cover"), 403, "ROLE_FORBIDDEN");
+        await Error(await foreign.PutAsync($"{PathFor(isPole)}/{second}/cover", null), 404, "ASSET_NOT_FOUND");
+        await Error(await foreign.DeleteAsync(detail + "/cover"), 404, "ASSET_NOT_FOUND");
+    }
+
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
     public async Task Database_checks_and_same_commune_FK_reject_invalid_rows(bool isPole)
     {
         var id = (await Body(await Upload(isPole), 201)).GetProperty("photo_id").GetString()!;
@@ -283,6 +328,7 @@ public sealed class AssetPhotoTests(AssetImportFixture factory, ITestOutputHelpe
             ("client_op_id = '00000000-0000-0000-0000-000000000000'", "operation"),
             ("deleted_at = now()", "deleted"), ("deleted_by = uploaded_by", "deleted"),
             ("data_source = 'fake'", "data_source"),
+            ("is_cover = true, deleted_at = now(), deleted_by = uploaded_by", "cover"),
         ];
         foreach (var (set, constraint) in invalid)
         {

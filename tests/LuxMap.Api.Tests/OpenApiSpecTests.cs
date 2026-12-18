@@ -422,7 +422,7 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
     }
 
     [Fact]
-    public void Asset_photo_contract_has_exactly_ten_operations_and_separate_parent_shapes()
+    public void Asset_photo_contract_has_exactly_fourteen_operations_and_separate_parent_shapes()
     {
         var paths = Spec.GetProperty("paths");
         var operations = 0;
@@ -441,9 +441,14 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
             Assert.True(fields.TryGetProperty(parent, out _));
             Assert.False(fields.TryGetProperty(kind == "poles" ? "cabinet_id" : "pole_id", out _));
             foreach (var path in paths.EnumerateObject().Where(p => p.Name.StartsWith(root, StringComparison.Ordinal)))
-                operations += path.Value.EnumerateObject().Count(p => p.Name is "get" or "post" or "delete");
+                operations += path.Value.EnumerateObject().Count(p => p.Name is "get" or "post" or "put" or "delete");
+            var item = $"/api/v1/assets/{kind}/{{{parent}}}";
+            foreach (var (path, verb) in new[] { (root + "/{photo_id}/cover", "put"), (item + "/cover", "delete") })
+                Assert.Equal(new[] { "manager" }, paths.GetProperty(path).GetProperty(verb).GetProperty("x-luxmap-roles").EnumerateArray().Select(x => x.GetString()));
+            operations++;
+            Assert.True(fields.TryGetProperty("is_cover", out _));
         }
-        Assert.Equal(10, operations);
+        Assert.Equal(14, operations);
         foreach (var schema in new[] { "PoleListItem", "CabinetListItem", "CabinetProperties" })
         {
             var properties = Schema(schema).GetProperty("properties");
