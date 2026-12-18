@@ -12,5 +12,9 @@ public interface IFaultInspectionLookup
     /// finding the fault present: fault_id → whether a verified inspection found it absent (WSR-7). Ids must come from a
     /// commune-scoped read.
     /// </summary>
+    Task<IReadOnlyDictionary<string, InspectionReportReference[]>> ReportsAsync(IReadOnlyCollection<string> faultIds, CancellationToken ct)
+        => Task.FromResult<IReadOnlyDictionary<string, InspectionReportReference[]>>(new Dictionary<string, InspectionReportReference[]>());
     Task<IReadOnlyDictionary<string, bool>> AwaitingInspectionAsync(IReadOnlyCollection<string> faultIds, CancellationToken ct);
 }
+
+public sealed record InspectionReportReference(Guid ReportId, string WorkOrderId, string Diagnosis, string Status, DateTime ReportedAt);

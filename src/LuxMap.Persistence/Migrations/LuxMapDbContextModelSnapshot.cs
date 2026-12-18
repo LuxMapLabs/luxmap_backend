@@ -4989,6 +4989,161 @@ namespace LuxMap.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LuxMap.Modules.WorkOrders.Entities.IotInspectionMail", b =>
+                {
+                    b.Property<Guid>("ReportId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("report_id");
+
+                    b.Property<string>("RecipientId")
+                        .HasColumnType("text")
+                        .HasColumnName("recipient_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("CommuneId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("commune_id");
+
+                    b.Property<DateTime?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.HasKey("ReportId", "RecipientId")
+                        .HasName("pk_iot_inspection_mail");
+
+                    b.HasIndex("CommuneId")
+                        .HasDatabaseName("ix_iot_inspection_mail_commune_id");
+
+                    b.HasIndex("NextAttemptAt")
+                        .HasDatabaseName("ix_iot_inspection_mail_next_attempt_at")
+                        .HasFilter("next_attempt_at IS NOT NULL");
+
+                    b.ToTable("iot_inspection_mail", (string)null);
+
+                    b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.WorkOrders.Entities.IotInspectionReport", b =>
+                {
+                    b.Property<Guid>("ReportId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("report_id");
+
+                    b.Property<string>("AnomalyCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("anomaly_code");
+
+                    b.Property<string>("CabinetId")
+                        .HasColumnType("text")
+                        .HasColumnName("cabinet_id");
+
+                    b.Property<string>("CommuneId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("commune_id");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<string>("CompletedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("completed_by");
+
+                    b.Property<string>("CompletionNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("completion_note");
+
+                    b.Property<string>("Diagnosis")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("diagnosis");
+
+                    b.Property<string>("DiagnosisNote")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("diagnosis_note");
+
+                    b.Property<string>("FaultId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("fault_id");
+
+                    b.Property<string>("FeederId")
+                        .HasColumnType("text")
+                        .HasColumnName("feeder_id");
+
+                    b.Property<string>("NodeId")
+                        .HasColumnType("text")
+                        .HasColumnName("node_id");
+
+                    b.Property<DateTime>("ReportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reported_at");
+
+                    b.Property<string>("ReportedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reported_by");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("ServerId")
+                        .HasColumnType("text")
+                        .HasColumnName("server_id");
+
+                    b.Property<DateTime?>("SupersededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("superseded_at");
+
+                    b.Property<string>("WorkOrderId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("work_order_id");
+
+                    b.HasKey("ReportId")
+                        .HasName("pk_iot_inspection_report");
+
+                    b.HasIndex("CommuneId")
+                        .HasDatabaseName("ix_iot_inspection_report_commune_id");
+
+                    b.HasIndex("FaultId", "CommuneId")
+                        .HasDatabaseName("ix_iot_inspection_report_fault_id_commune_id");
+
+                    b.HasIndex("WorkOrderId", "CommuneId")
+                        .HasDatabaseName("ix_iot_inspection_report_work_order_id_commune_id");
+
+                    b.HasIndex("WorkOrderId", "FaultId", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ix_iot_inspection_report_work_order_id_fault_id_revision");
+
+                    b.ToTable("iot_inspection_report", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_iot_inspection_diagnosis", "diagnosis IN ('circuit_fault','iot_measurement_fault')");
+
+                            t.HasCheckConstraint("ck_iot_inspection_note", "char_length(btrim(diagnosis_note)) BETWEEN 1 AND 2000");
+
+                            t.HasCheckConstraint("ck_iot_inspection_revision", "revision > 0");
+                        });
+
+                    b.HasAnnotation("LuxMap:CommuneScopeApplied", true);
+                });
+
             modelBuilder.Entity("LuxMap.Modules.WorkOrders.Entities.RepairEvidence", b =>
                 {
                     b.Property<string>("EvidenceId")
@@ -8056,6 +8211,56 @@ namespace LuxMap.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_sync_operation_app_user_user_id");
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.WorkOrders.Entities.IotInspectionMail", b =>
+                {
+                    b.HasOne("LuxMap.Persistence.AdministrativeUnit", null)
+                        .WithMany()
+                        .HasForeignKey("CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_iot_inspection_mail_administrative_unit_commune_id");
+
+                    b.HasOne("LuxMap.Modules.WorkOrders.Entities.IotInspectionReport", null)
+                        .WithMany()
+                        .HasForeignKey("ReportId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_iot_inspection_mail_iot_inspection_report_report_id");
+                });
+
+            modelBuilder.Entity("LuxMap.Modules.WorkOrders.Entities.IotInspectionReport", b =>
+                {
+                    b.HasOne("LuxMap.Persistence.AdministrativeUnit", null)
+                        .WithMany()
+                        .HasForeignKey("CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_iot_inspection_report_administrative_unit_commune_id");
+
+                    b.HasOne("LuxMap.Modules.Faults.Entities.Fault", null)
+                        .WithMany()
+                        .HasForeignKey("FaultId", "CommuneId")
+                        .HasPrincipalKey("FaultId", "CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_iot_inspection_report_fault_fault_id_commune_id");
+
+                    b.HasOne("LuxMap.Modules.WorkOrders.Entities.WorkOrder", null)
+                        .WithMany()
+                        .HasForeignKey("WorkOrderId", "CommuneId")
+                        .HasPrincipalKey("WorkOrderId", "CommuneId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_iot_inspection_report_work_order_work_order_id_commune_id");
+
+                    b.HasOne("LuxMap.Modules.WorkOrders.Entities.WorkOrderFault", null)
+                        .WithMany()
+                        .HasForeignKey("WorkOrderId", "FaultId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_iot_inspection_report_work_order_fault_work_order_id_fault_");
                 });
 
             modelBuilder.Entity("LuxMap.Modules.WorkOrders.Entities.RepairEvidence", b =>

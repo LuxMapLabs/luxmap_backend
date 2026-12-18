@@ -31,6 +31,7 @@ public static class LuxMapPolicies
 {
     public const string UploadAssetPhotos = "cap:upload_asset_photos";
     /// <summary>Read the lighting network: map layers, asset inventory, topology.</summary>
+    public const string ReadIotInspectionReports = "cap:read_iot_inspection_reports";
     public const string ReadNetwork = "cap:read_network";
 
     /// <summary>Read lux readings.</summary>
@@ -139,6 +140,7 @@ public static class LuxMapPolicies
             [ReadSurveys] = [UserRole.Superior, UserRole.Manager, UserRole.FieldEngineer, UserRole.SystemAdmin],
             [SubmitSurveys] = [UserRole.FieldEngineer],
             [ReviewSurveys] = [UserRole.Manager],
+            [ReadIotInspectionReports] = [UserRole.Manager, UserRole.FieldEngineer, UserRole.SystemAdmin],
             [ReadNetwork] = [UserRole.Superior, UserRole.Manager, UserRole.FieldEngineer, UserRole.SystemAdmin],
             [ReadLuxReadings] = [UserRole.Superior, UserRole.Manager, UserRole.FieldEngineer, UserRole.SystemAdmin],
             [UploadAssetPhotos] = [UserRole.Manager, UserRole.FieldEngineer],

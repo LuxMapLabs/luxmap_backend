@@ -4090,3 +4090,10 @@ Các quyết định bổ sung trường `_other` và chuyển kiểm tra mô t�
 Chủ tính năng đã duyệt triển khai, chờ review tích hợp; chưa merge. Giữ URL, body và response hai API report-to-admin/complete-admin-report. Manager đúng xã báo được hardware/telemetry_stale còn mở dù recovered_at khác null. Ngoại lệ rejected cũ: recovered_at có giá trị, confirmed_by null, audit iot/rejected tồn tại và không có audit user/confirmed hoặc user/rejected. Từ chối thủ công, resolved/verified không được báo mới. Không thay fault_status/recovered_at khi gửi; nội dung thông báo/email nêu rõ tự phục hồi và hai thời điểm.
 
 Khóa Fault và delivery hiện có tiếp tục chống trùng theo fault_id. Request gửi lại kể cả sau hoàn thành trả kết quả đã lưu, không tạo thêm thông báo/mail job. Admin hoàn thành lỗi mở → resolved; rejected tự phục hồi cũ giữ rejected, chỉ admin_report=completed, giữ recovered_at. Phiếu sửa chữa đang hoạt động vẫn chặn. Không migration, không sửa FE. Tài liệu: [IOT-HARDWARE-FAULT-ADMIN-FE.md](IOT-HARDWARE-FAULT-ADMIN-FE.md).
+
+
+## IOT-ELECTRICAL-INSPECTION — kết luận lỗi mạch hoặc IoT đo sai
+
+Chủ tính năng duyệt triển khai BE, chờ review web/mobile, chưa merge. Complete inspection mở rộng fault_outcomes với diagnosis (circuit_fault/iot_measurement_fault) và diagnosis_note cho bốn mã lỗi điện IoT. Fault hiện tại không đổi loại; Manager verify vẫn quyết định fault_present/fault_absent theo luồng cũ. Báo cáo riêng lưu snapshot và revision; return/cancel giữ lịch sử và supersede. Admin nhận thông báo/email khi IoT đo sai, hoàn thành báo cáo qua API mới, Manager/kỹ sư xem được.
+
+API mới GET /iot/inspection-reports, GET /iot/inspection-reports/{id}, POST /iot/inspection-reports/{id}/complete. Quyền đọc: Manager/FieldEngineer/SystemAdmin với phạm vi xã/phân công; hoàn thành chỉ SystemAdmin. GET WorkOrder thêm inspection_reports; Fault thêm liên kết báo cáo khi có quyền truy cập. Migration thêm bảng report và outbox email; chống trùng trong transaction hoàn thành và unique (work_order_id,fault_id,revision), sync receipt giữ nguyên. Không sửa FE. [Hướng dẫn web/mobile](IOT-ELECTRICAL-INSPECTION-WEB-MOBILE.md).

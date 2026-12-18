@@ -12712,6 +12712,212 @@
         "x-luxmap-client": "shared"
       }
     },
+    "/api/v1/iot/inspection-reports": {
+      "get": {
+        "tags": [
+          "IotInspectionReports"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "work_order_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fault_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "diagnosis",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "schema": {
+              "type": "string",
+              "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "schema": {
+              "type": "string",
+              "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotInspectionReportItemPagedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotInspectionReportItemPagedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotInspectionReportItemPagedResult"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:read_iot_inspection_reports",
+        "x-luxmap-roles": [
+          "manager",
+          "field_engineer",
+          "system_admin"
+        ],
+        "x-luxmap-client": "shared"
+      }
+    },
+    "/api/v1/iot/inspection-reports/{id}": {
+      "get": {
+        "tags": [
+          "IotInspectionReports"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotInspectionReportItem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotInspectionReportItem"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotInspectionReportItem"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:read_iot_inspection_reports",
+        "x-luxmap-roles": [
+          "manager",
+          "field_engineer",
+          "system_admin"
+        ],
+        "x-luxmap-client": "shared"
+      }
+    },
+    "/api/v1/iot/inspection-reports/{id}/complete": {
+      "post": {
+        "tags": [
+          "IotInspectionReports"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteIotInspectionReportRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteIotInspectionReportRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteIotInspectionReportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotInspectionReportItem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotInspectionReportItem"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IotInspectionReportItem"
+                }
+              }
+            }
+          }
+        },
+        "x-luxmap-capability": "cap:monitor_system",
+        "x-luxmap-roles": [
+          "system_admin"
+        ],
+        "x-luxmap-client": "shared"
+      }
+    },
     "/api/v1/assets/iot-nodes": {
       "get": {
         "tags": [
@@ -24626,6 +24832,20 @@
         },
         "additionalProperties": false
       },
+      "CompleteIotInspectionReportRequest": {
+        "required": [
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "note": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CompleteWorkOrderRequest": {
         "required": [
           "report_note"
@@ -24647,7 +24867,7 @@
             "items": {
               "$ref": "#/components/schemas/FaultOutcomeRequest"
             },
-            "description": "Required exactly once per linked fault for inspection; forbidden for maintenance, repair, survey, GPS or segment-only inspection."
+            "description": "Required exactly once per linked fault for inspection; forbidden for maintenance, repair, survey, GPS or segment-only inspection. Electrical IoT fault_present requires diagnosis=circuit_fault; fault_absent requires diagnosis=iot_measurement_fault; either requires diagnosis_note (trimmed, 1..2000 chars). Inconclusive requires no diagnosis and leaves the fault pending."
           },
           "pole_locations": {
             "minItems": 1,
@@ -26049,6 +26269,13 @@
           "admin_report": {
             "$ref": "#/components/schemas/FaultAdminReportState"
           },
+          "inspection_reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InspectionReportReference"
+            },
+            "nullable": true
+          },
           "lamp_code": {
             "type": "string",
             "nullable": true
@@ -26102,6 +26329,22 @@
           },
           "outcome": {
             "$ref": "#/components/schemas/InspectionOutcome"
+          },
+          "diagnosis": {
+            "enum": [
+              "circuit_fault",
+              "iot_measurement_fault",
+              null
+            ],
+            "type": "string",
+            "description": "Only decisive electrical IoT inspection outcomes: fault_present -> circuit_fault, fault_absent -> iot_measurement_fault. No diagnosis for inconclusive or other fault channels.",
+            "nullable": true
+          },
+          "diagnosis_note": {
+            "maxLength": 2000,
+            "type": "string",
+            "description": "Required nonblank description for electrical IoT diagnoses, trimmed; otherwise omitted.",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -26626,6 +26869,30 @@
           "inconclusive"
         ],
         "type": "string"
+      },
+      "InspectionReportReference": {
+        "type": "object",
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "work_order_id": {
+            "type": "string"
+          },
+          "diagnosis": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reported_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
       },
       "InvitationResponse": {
         "type": "object",
@@ -27420,6 +27687,112 @@
           "device_id": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "IotInspectionReportItem": {
+        "type": "object",
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "work_order_id": {
+            "type": "string"
+          },
+          "fault_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "commune_id": {
+            "type": "string"
+          },
+          "diagnosis": {
+            "type": "string"
+          },
+          "diagnosis_note": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reported_by": {
+            "type": "string"
+          },
+          "reported_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time"
+          },
+          "server_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "node_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "feeder_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "cabinet_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "anomaly_code": {
+            "type": "string"
+          },
+          "superseded_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "completed_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
+          },
+          "completed_by": {
+            "type": "string",
+            "nullable": true
+          },
+          "completion_note": {
+            "type": "string",
+            "nullable": true
+          },
+          "evidence_url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "IotInspectionReportItemPagedResult": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IotInspectionReportItem"
+            }
           }
         },
         "additionalProperties": false
@@ -30915,6 +31288,13 @@
           "admin_report": {
             "$ref": "#/components/schemas/FaultAdminReportState"
           },
+          "inspection_reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InspectionReportReference"
+            },
+            "nullable": true
+          },
           "lamp_code": {
             "type": "string",
             "nullable": true
@@ -34237,6 +34617,12 @@
             "format": "date-time",
             "nullable": true
           },
+          "inspection_reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IotInspectionReportItem"
+            }
+          },
           "fixture_changes": {
             "type": "array",
             "items": {
@@ -35055,7 +35441,7 @@
     "securitySchemes": {
       "Bearer": {
         "type": "http",
-        "description": "Paste the JWT here WITHOUT the 'Bearer ' prefix. Claims: role (one of superior, manager, field_engineer, system_admin — Contract v1.7 section 3.1) and commune_ids (always an array; [\"*\"] for system_admin only). Every business operation requires one capability, named in x-luxmap-capability, admitting exactly the roles in x-luxmap-roles — no ranking between roles. Matrix: cap:read_surveys = superior, manager, field_engineer, system_admin; cap:submit_surveys = field_engineer; cap:review_surveys = manager; cap:read_network = superior, manager, field_engineer, system_admin; cap:read_lux_readings = superior, manager, field_engineer, system_admin; cap:upload_asset_photos = manager, field_engineer; cap:manage_assets = manager; cap:edit_pole_notes = manager, field_engineer; cap:edit_pole_location = manager, field_engineer; cap:record_lux_reading = field_engineer; cap:control_lighting = manager; cap:manage_own_profile = superior, manager, field_engineer, system_admin; cap:manage_users = system_admin; cap:manage_communes = system_admin; cap:read_faults = superior, manager, field_engineer, system_admin; cap:read_notifications = superior, manager, field_engineer, system_admin; cap:review_faults = manager; cap:report_faults = field_engineer; cap:read_work_orders = superior, manager, field_engineer, system_admin; cap:manage_work_orders = manager; cap:execute_work_orders = field_engineer; cap:sync_offline = field_engineer; cap:read_statistics = superior, manager, system_admin; cap:send_statistics_report = manager; cap:manage_qr_codes = manager; cap:read_citizen_reports = superior, manager, system_admin; cap:review_citizen_reports = manager; cap:monitor_system = system_admin; cap:manage_settings = system_admin. 401 UNAUTHENTICATED: token missing, invalid or expired. 403 ROLE_FORBIDDEN: the role is not in the capability's list. 403 COMMUNE_FORBIDDEN: a commune_id outside the caller's scope, or [\"*\"] on a role other than system_admin.",
+        "description": "Paste the JWT here WITHOUT the 'Bearer ' prefix. Claims: role (one of superior, manager, field_engineer, system_admin — Contract v1.7 section 3.1) and commune_ids (always an array; [\"*\"] for system_admin only). Every business operation requires one capability, named in x-luxmap-capability, admitting exactly the roles in x-luxmap-roles — no ranking between roles. Matrix: cap:read_surveys = superior, manager, field_engineer, system_admin; cap:submit_surveys = field_engineer; cap:review_surveys = manager; cap:read_iot_inspection_reports = manager, field_engineer, system_admin; cap:read_network = superior, manager, field_engineer, system_admin; cap:read_lux_readings = superior, manager, field_engineer, system_admin; cap:upload_asset_photos = manager, field_engineer; cap:manage_assets = manager; cap:edit_pole_notes = manager, field_engineer; cap:edit_pole_location = manager, field_engineer; cap:record_lux_reading = field_engineer; cap:control_lighting = manager; cap:manage_own_profile = superior, manager, field_engineer, system_admin; cap:manage_users = system_admin; cap:manage_communes = system_admin; cap:read_faults = superior, manager, field_engineer, system_admin; cap:read_notifications = superior, manager, field_engineer, system_admin; cap:review_faults = manager; cap:report_faults = field_engineer; cap:read_work_orders = superior, manager, field_engineer, system_admin; cap:manage_work_orders = manager; cap:execute_work_orders = field_engineer; cap:sync_offline = field_engineer; cap:read_statistics = superior, manager, system_admin; cap:send_statistics_report = manager; cap:manage_qr_codes = manager; cap:read_citizen_reports = superior, manager, system_admin; cap:review_citizen_reports = manager; cap:monitor_system = system_admin; cap:manage_settings = system_admin. 401 UNAUTHENTICATED: token missing, invalid or expired. 403 ROLE_FORBIDDEN: the role is not in the capability's list. 403 COMMUNE_FORBIDDEN: a commune_id outside the caller's scope, or [\"*\"] on a role other than system_admin.",
         "scheme": "bearer",
         "bearerFormat": "JWT"
       },
@@ -35135,6 +35521,9 @@
     },
     {
       "name": "IotDiagnostics"
+    },
+    {
+      "name": "IotInspectionReports"
     },
     {
       "name": "IotNodeRegistry"

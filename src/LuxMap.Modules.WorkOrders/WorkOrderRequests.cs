@@ -126,7 +126,7 @@ public sealed class ReviewWorkOrderRequest
     public string? Note { get; init; }
 }
 
-public sealed record FaultOutcomeRequest(string FaultId, InspectionOutcome? Outcome);
+public sealed record FaultOutcomeRequest(string FaultId, InspectionOutcome? Outcome, string? Diagnosis = null, string? DiagnosisNote = null);
 
 /// <summary>One position an engineer took at a pole (WO-POLE-GPS PG-10). Nullable members so an omitted value is missing, not 0.</summary>
 /// <param name="ObservedLampState">
