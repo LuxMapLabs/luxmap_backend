@@ -91,7 +91,6 @@ public sealed class JsonElementFieldSchemaFilter : ISchemaFilter
                 ("is_owned", JsonSchemaType.Boolean, (string?)null), ("material", JsonSchemaType.String, (string?)null),
                 ("height_m", JsonSchemaType.Number, "double"), ("cross_section_size_mm", JsonSchemaType.Number, "double"),
                 ("cross_section_shape", JsonSchemaType.String, (string?)null),
-                ("material_other", JsonSchemaType.String, (string?)null), ("cross_section_shape_other", JsonSchemaType.String, (string?)null),
                 ("rated_capacity_kva", JsonSchemaType.Number, "double"), ("maintenance_interval_months", JsonSchemaType.Integer, "int32"),
             })
             {
@@ -101,10 +100,7 @@ public sealed class JsonElementFieldSchemaFilter : ISchemaFilter
                 field.Description = "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears.";
                 if (name == "is_owned") { field.Type = JsonSchemaType.Boolean; field.Description = "POST omission defaults to false; PUT omission preserves. Null is invalid."; }
                 if (name is "height_m" or "cross_section_size_mm") field.ExclusiveMinimum = "0";
-                if (name == "material") { field.Enum = [.. PolePhysicalInput.Materials.Select(v => (JsonNode)JsonValue.Create(v)!), null!]; field.Description += " Values: reinforced_concrete, wood, steel, other."; }
-                if (name == "cross_section_shape") { field.Enum = [.. PolePhysicalInput.Shapes.Select(v => (JsonNode)JsonValue.Create(v)!), null!]; field.Description += " Values: round, square, polygon, other. Size at base of body excluding foundation: diameter / side / across flats in mm. When other and size is set, cross_section_shape_other must describe the shape and how it was measured. Validated on the final POST/PUT state, including preserved fields."; }
-                if (name is "material_other" or "cross_section_shape_other") { field.MaxLength = 128; field.Description += " Optional custom label, trimmed, only when the corresponding material/shape is other. Changing to a standard choice clears it automatically. For cross_section_shape_other, this field must contain the shape and measurement method when other has a size; note is only a location/field note."; }
-                if (name == "cross_section_shape_other") field.Description += " Null/blank is rejected with 400 VALIDATION_FAILED (details.field=cross_section_shape_other) when cross_section_shape=other and cross_section_size_mm is set. Omitted PUT preserves the current description.";
+                if (name is "material" or "cross_section_shape") { field.MaxLength = 128; field.Description += " Free text, trimmed; null/blank clears. No fixed choices or measurement-note requirement."; }
                 if (name == "managing_unit") { field.MaxLength = 256; field.Description += " Trimmed; blank clears."; }
                 if (name == "maintenance_interval_months") { field.Minimum = "1"; field.Maximum = "120"; }
                 if (name == "rated_capacity_kva") { field.ExclusiveMinimum = "0"; field.Description += " Finite and strictly positive."; }
@@ -146,7 +142,7 @@ public sealed class JsonElementFieldSchemaFilter : ISchemaFilter
         if ((poleRegister || context.Type == typeof(SetPoleNoteRequest)) &&
             concrete.Properties.TryGetValue("note", out var noteProperty) && noteProperty is OpenApiSchema noteSchema)
         {
-            noteSchema.Description += " Location/field notes only. Independent of the cross-section measurement description in cross_section_shape_other.";
+            noteSchema.Description += " Location/field notes only. Independent of the material and cross-section fields.";
         }
     }
 }

@@ -4041,29 +4041,21 @@ Mỹ ký D-1…D-10 ngày 10/12/2026. **SELF-SIGNED**, chạm API, **chỉ thêm
 Xem [Nhập tài sản chiếu sáng bằng Excel](ASSET-WORKBOOK-REVIEW.md).
 
 
-## ASSET-POLE-PHYSICAL — sở hữu và thông số trụ (16/12/2026)
+## ASSET-POLE-PHYSICAL — sở hữu và thông số trụ (cập nhật nhập tự do)
 
-| Nội dung | Quyết định |
-|---|---|
-| Trạng thái duyệt | **SELF-SIGNED / chờ review**, chưa được ghi nhận duyệt Contract chính thức. [PR #379](https://github.com/LuxMapLabs/luxmap_backend/pull/379) đang OPEN, reviewDecision rỗng khi kiểm tra ngày 16/12/2026. Chưa merge. Không xem việc triển khai là phê duyệt của web/mobile. |
-| API ghi | POST `/api/v1/assets/poles`, PUT `/api/v1/assets/poles/{poleId}`. Quyền hiện tại không đổi. |
-| API đọc | GET `/api/v1/assets/poles`: trong từng item; GET `/api/v1/assets/poles/{poleId}`: trong `pole`; GET `/api/v1/map/poles/{poleId}`: cấp gốc. Không thêm các trường này vào layer danh sách map hoặc sync. |
-| Tích hợp | Web/mobile đọc thêm các trường dưới đây. Web chỉ đồng bộ file tĩnh `public/templates/assets-workbook.xlsx` ở đợt này, chưa đổi giao diện. |
+Chủ tính năng đã duyệt thay đổi này, chờ review tích hợp web/mobile; chưa merge phần cập nhật. Quyền API/phạm vi xã không đổi. POST/PUT `/api/v1/assets/poles[/{poleId}]`; GET danh sách trong items, chi tiết inventory trong pole, chi tiết map cấp gốc. Không mở rộng map layer/sync.
 
-| Trường | Kiểu / giá trị | Quy tắc |
+| Trường | Kiểu | Quy tắc |
 |---|---|---|
-| `is_owned` | boolean | Thuộc đơn vị quản lý. POST vắng = false, không nhận null. PUT vắng giữ. Đây là thuộc tính tài sản, không thay đổi phân quyền/phạm vi xã. |
-| `material` | string/null: reinforced_concrete, wood, steel, other | POST vắng/null = null. PUT vắng giữ, null xóa. |
-| `height_m` | number/null | Mét, hữu hạn > 0. POST vắng/null = null. PUT vắng giữ, null xóa. |
-| `cross_section_size_mm` | number/null | mm, hữu hạn > 0. Đo chân thân trụ không tính đế móng: tròn = đường kính ngoài, vuông = cạnh, đa giác = khoảng cách hai mặt đối diện. POST vắng/null = null. PUT vắng giữ, null xóa. |
-| `cross_section_shape` | string/null: round, square, polygon, other | POST vắng/null = null. PUT vắng giữ, null xóa. `other` + có kích thước ngang bắt buộc cross_section_shape_other mô tả hình dạng và cách đo. |
+| is_owned | boolean | POST thiếu=false; PUT thiếu giữ; null không hợp lệ |
+| material | string/null | Tự do, trim, tối đa 128; không enum; POST thiếu/null/chuỗi trắng=null; PUT thiếu giữ, null/trắng xóa |
+| height_m | number/null | Mét, hữu hạn >0; PUT thiếu giữ, null xóa |
+| cross_section_size_mm | number/null | mm, hữu hạn >0; PUT thiếu giữ, null xóa; không cần mô tả cách đo |
+| cross_section_shape | string/null | Tự do, trim, tối đa 128; cùng ngữ nghĩa với material |
 
-- **PP-1 (cập nhật 17/12/2026):** Kiểm tra mô tả cách đo trong cross_section_shape_other trên dữ liệu cuối POST/PUT. Other + có kích thước thì null/rỗng/toàn khoảng trắng bị từ chối, kể cả có GPS; trả 400 VALIDATION_FAILED (`details.field=cross_section_shape_other`). PUT note độc lập. BE kiểm tra có nội dung, không suy luận ý nghĩa văn bản.
-- **PP-2:** Excel sheet Cột điện có năm cột tiếng Việt tương ứng. Có/Không, Bê tông cốt thép/Gỗ/Thép/Khác, Tròn/Vuông/Đa giác/Khác được chuẩn hóa thành mã JSON. Hai số đo phải là ô Number, ô chữ như "8.50" bị báo lỗi preview đúng sheet/dòng/trường. Số 8.50 và 8.5 không tạo diff.
-- **PP-3:** Ô trống/thiếu cột giữ dữ liệu trụ đang có; trụ mới mặc định false/null. Preview kết hợp dữ liệu file với giá trị hiện có để xét điều kiện cross_section_shape_other. Commit kiểm tra lại trong giao dịch; preview trước quy tắc mới phải tạo lại.
-- **PP-4:** Migration AddPolePhysicalProperties thêm 5 cột và CHECK số dương hữu hạn/tập mã. Đơn vị triển khai apply migration trước bản app. Mẫu BE và file tĩnh trên web đồng bộ, giữ dropdown/ghi chú, không có Text Box trắng che bảng.
+Bỏ material_other và cross_section_shape_other khỏi request/response và DB. Quy tắc cũ other + kích thước bắt buộc mô tả bị hủy. note chỉ ghi chú vị trí, Excel vẫn yêu cầu note cho trụ mới chưa GPS. Preview xét văn bản tự do, số đo bắt buộc ô Number; ô trống giữ, số 8.50 bằng 8.5; preview cũ phải tạo lại. Bỏ hai cột “khác”, bỏ dropdown chất liệu/hình dạng, các dropdown còn lại giữ nguyên.
 
-Chi tiết và JSON: [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md). Trạng thái chờ review này áp dụng để web và mobile đối chiếu, không ghi nhận đã thông báo ngoài repo.
+Migration PolePhysicalFreeText chuyển dữ liệu trước khi bỏ cột: mã chuẩn sang tên tiếng Việt; other sang mô tả cũ hoặc Khác; null giữ nguyên. Down khôi phục cặp other + mô tả để không mất văn bản tự do. Mẫu BE/web đồng bộ, chỉ sửa file Excel bên web. Chi tiết: [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md).
 
 
 ### ASSET-IMPORT-REVIEW bổ sung Nhà sản xuất (17/12/2026)
@@ -4071,21 +4063,6 @@ Chi tiết và JSON: [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md). Trạ
 Sheet Bóng đèn bổ sung cột tùy chọn **Nhà sản xuất** → `manufacturer` (trim, tối đa 128 ký tự). Preview/commit và export hỗ trợ trường đã có trên Fixture/API CRUD; không thêm cột DB hay endpoint. File cũ/ô trống giữ dữ liệu đang có, bóng mới mặc định null. Trường tham gia so sánh/conflict của bóng đèn; xuất rồi preview lại giữ nguyên. Mẫu tải web đồng bộ với mẫu BE, không thay mã giao diện. Trạng thái: đã được chủ tính năng yêu cầu triển khai, **chờ review liên module**, chưa merge. Chi tiết: [ASSET-WORKBOOK-REVIEW.md](ASSET-WORKBOOK-REVIEW.md#nhà-sản-xuất-bóng-đèn).
 
 
-### ASSET-POLE-PHYSICAL bổ sung tên Khác (17/12/2026)
+### Lịch sử quyết định thuộc tính trụ
 
-**Trạng thái:** chủ tính năng đã đồng ý kế hoạch triển khai, chờ review liên module, chưa merge phần bổ sung này.
-
-- POST/PUT `/api/v1/assets/poles[/{poleId}]` thêm `material_other` và `cross_section_shape_other`, nullable string, trim, tối đa 128 ký tự. Cả hai không bắt buộc. POST vắng/null = null; PUT vắng giữ khi lựa chọn tương ứng vẫn other, null/chuỗi trắng xóa.
-- Tên có nội dung chỉ hợp lệ khi material/cross_section_shape tương ứng là other; sai trả 400 VALIDATION_FAILED (`details.field` tên trường). Đổi lựa chọn sang loại chuẩn/null tự xóa tên đang có nếu không gửi nội dung mới.
-- GET `/assets/poles` trong items, `/assets/poles/{poleId}` trong pole, `/map/poles/{poleId}` cấp gốc thêm hai trường. Không mở rộng map layer/sync. Quyền và phân trang không đổi.
-- Theo cập nhật 17/12/2026, cross_section_shape_other chứa tên tiết diện và cách đo; other + có kích thước bắt buộc trường này, kích thước null không bắt buộc. note dành cho vị trí/hiện trường.
-- Workbook Cột điện thêm **Chất liệu khác**, **Hình dạng tiết diện khác**, hỗ trợ preview/commit/export, file cũ và ô trống giữ dữ liệu khi vẫn other; chuyển loại chuẩn tự xóa tên cũ và tạo diff. Preview trước phiên bản quy tắc mới phải tạo lại.
-- Migration `AddPoleOtherDescriptions` thêm hai cột nullable với CHECK chỉ có tên khi lựa chọn other, không backfill. Apply trước bản ứng dụng.
-- Web chỉ đồng bộ `public/templates/assets-workbook.xlsx`; việc hiển thị ô nhập có điều kiện là hướng dẫn tích hợp, chưa sửa mã giao diện. Chi tiết: [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md#tên-tự-nhập-cho-lựa-chọn-khác).
-
-
-### ASSET-POLE-PHYSICAL — tách ghi chú vị trí và mô tả cách đo (17/12/2026)
-
-Chủ tính năng đã duyệt kế hoạch thay đổi; chờ review tích hợp, chưa merge phần này. Điều kiện other + có kích thước chuyển hoàn toàn từ note sang cross_section_shape_other ở POST/PUT trụ và Excel preview/commit. Lỗi mới chỉ đúng `cross_section_shape_other`; giới hạn 128 ký tự và quy tắc PUT giữ khi thiếu/null xóa không đổi. Kích thước null không bắt buộc mô tả.
-
-PUT `/assets/poles/{poleId}/note` không kiểm tra cách đo. Giữ rule ghi chú vị trí hiện có, gồm Excel yêu cầu ghi chú cho trụ mới chưa GPS. Không tự chuyển dữ liệu note cũ, không migration. Các hồ sơ cũ thiếu mô tả sẽ cần bổ sung khi cập nhật thông số/import. Các phiên preview cũ cần tạo lại. Mẫu BE/web sửa hướng dẫn cột, không đổi code giao diện. Xem [ASSET-POLE-PROPERTIES.md](ASSET-POLE-PROPERTIES.md).
+Các quyết định bổ sung trường `_other` và chuyển kiểm tra mô tả cách đo sang `_other` trước đây được thay thế hoàn toàn bằng quy tắc nhập tự do ở mục ASSET-POLE-PHYSICAL phía trên. Không còn yêu cầu consumer gửi hoặc đọc hai trường `_other`.

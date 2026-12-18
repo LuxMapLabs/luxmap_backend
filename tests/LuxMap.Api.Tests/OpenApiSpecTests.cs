@@ -29,18 +29,19 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
     }
 
     [Fact]
-    public void Pole_custom_other_labels_have_nullable_string_schemas_and_128_character_limits()
+    public void Pole_free_text_has_nullable_string_schemas_no_enums_and_no_other_fields()
     {
         foreach (var name in new[] { "CreatePoleRequest", "UpdatePoleRequest" })
-        foreach (var field in new[] { "material_other", "cross_section_shape_other" })
+        foreach (var field in new[] { "material", "cross_section_shape" })
         {
             var property = Schema(name).GetProperty("properties").GetProperty(field);
             Assert.Equal("string", property.GetProperty("type").GetString());
             Assert.True(property.GetProperty("nullable").GetBoolean());
             Assert.Equal(128, property.GetProperty("maxLength").GetInt32());
+            Assert.False(property.TryGetProperty("enum", out _));
         }
         foreach (var name in new[] { "PoleListItem", "PoleMapDetail" })
-        foreach (var field in new[] { "material_other", "cross_section_shape_other" })
+        foreach (var field in new[] { "material", "cross_section_shape" })
             Assert.True(Schema(name).GetProperty("properties").TryGetProperty(field, out _));
     }
 
@@ -48,7 +49,10 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
     public void Pole_physical_validation_rules_are_published_for_json_and_workbook_clients()
     {
         foreach (var name in new[] { "CreatePoleRequest", "UpdatePoleRequest" })
-            Assert.Contains("details.field=cross_section_shape_other", Schema(name).GetProperty("properties").GetProperty("cross_section_shape_other").GetProperty("description").GetString());
+            Assert.Contains("Free text", Schema(name).GetProperty("properties").GetProperty("cross_section_shape").GetProperty("description").GetString());
+        foreach (var name in new[] { "CreatePoleRequest", "UpdatePoleRequest", "PoleListItem", "PoleMapDetail" })
+        foreach (var field in new[] { "material_other", "cross_section_shape_other" })
+            Assert.False(Schema(name).GetProperty("properties").TryGetProperty(field, out _));
         Assert.Contains("Location/field notes only", Schema("SetPoleNoteRequest").GetProperty("properties").GetProperty("note").GetProperty("description").GetString());
         var paths = Spec.GetProperty("paths");
         var preview = paths.GetProperty("/api/v1/assets/import/workbook/preview").GetProperty("post").GetProperty("description").GetString();

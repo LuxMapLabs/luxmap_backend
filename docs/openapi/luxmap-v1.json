@@ -1573,7 +1573,7 @@
         "tags": [
           "AssetImport"
         ],
-        "description": "Pole height_m and cross_section_size_mm require Excel Number cells, not text such as 8.50. Numeric 8.50 equals stored 8.5. Errors identify sheet, row and field. Fixture manufacturer (Nhà sản xuất) is optional, trimmed, at most 128 characters. Missing/blank preserves an existing value. The effective pole state combines nonblank workbook values with stored values. cross_section_shape=other with a size requires cross_section_shape_other describing the shape and how it was measured, even when GPS exists. material_other and cross_section_shape_other are optional trimmed custom labels (max 128), only for other. Standard choices clear old labels. cross_section_shape_other contains the custom shape and measurement method; note is a location/field note.",
+        "description": "Pole height_m and cross_section_size_mm require Excel Number cells, not text such as 8.50. Numeric 8.50 equals stored 8.5. Errors identify sheet, row and field. Fixture manufacturer (Nhà sản xuất) is optional, trimmed, at most 128 characters. Missing/blank preserves an existing value. The effective pole state combines nonblank workbook values with stored values. material and cross_section_shape are optional free text, trimmed, max 128 characters. Missing/blank preserves existing values. Dimensions may be blank; note is a location/field note, required for a new pole without GPS.",
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -1703,7 +1703,7 @@
         "tags": [
           "AssetImport"
         ],
-        "description": "Rechecks the measurement description in cross_section_shape_other required by cross_section_shape=other with a size before saving. Earlier preview versions must be recreated (409 IMPORT_PREVIEW_STALE). An invalid required cross_section_shape_other returns 400 VALIDATION_FAILED with details.field=cross_section_shape_other.",
+        "description": "Commits reviewed free-text pole properties; no separate other fields or measurement description is required. Earlier preview versions must be recreated (409 IMPORT_PREVIEW_STALE).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -25048,21 +25048,9 @@
             "description": "POST omission defaults to false; PUT omission preserves. Null is invalid."
           },
           "material": {
-            "enum": [
-              "reinforced_concrete",
-              "wood",
-              "steel",
-              "other",
-              null
-            ],
-            "type": "string",
-            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: reinforced_concrete, wood, steel, other.",
-            "nullable": true
-          },
-          "material_other": {
             "maxLength": 128,
             "type": "string",
-            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Optional custom label, trimmed, only when the corresponding material/shape is other. Changing to a standard choice clears it automatically. For cross_section_shape_other, this field must contain the shape and measurement method when other has a size; note is only a location/field note.",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Free text, trimmed; null/blank clears. No fixed choices or measurement-note requirement.",
             "nullable": true
           },
           "height_m": {
@@ -25082,21 +25070,9 @@
             "nullable": true
           },
           "cross_section_shape": {
-            "enum": [
-              "round",
-              "square",
-              "polygon",
-              "other",
-              null
-            ],
-            "type": "string",
-            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: round, square, polygon, other. Size at base of body excluding foundation: diameter / side / across flats in mm. When other and size is set, cross_section_shape_other must describe the shape and how it was measured. Validated on the final POST/PUT state, including preserved fields.",
-            "nullable": true
-          },
-          "cross_section_shape_other": {
             "maxLength": 128,
             "type": "string",
-            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Optional custom label, trimmed, only when the corresponding material/shape is other. Changing to a standard choice clears it automatically. For cross_section_shape_other, this field must contain the shape and measurement method when other has a size; note is only a location/field note. Null/blank is rejected with 400 VALIDATION_FAILED (details.field=cross_section_shape_other) when cross_section_shape=other and cross_section_size_mm is set. Omitted PUT preserves the current description.",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Free text, trimmed; null/blank clears. No fixed choices or measurement-note requirement.",
             "nullable": true
           },
           "install_date": {
@@ -25144,7 +25120,7 @@
           },
           "note": {
             "type": "string",
-            "description": " Location/field notes only. Independent of the cross-section measurement description in cross_section_shape_other.",
+            "description": " Location/field notes only. Independent of the material and cross-section fields.",
             "nullable": true
           },
           "feeder_source": {
@@ -28984,10 +28960,6 @@
             "type": "string",
             "nullable": true
           },
-          "material_other": {
-            "type": "string",
-            "nullable": true
-          },
           "height_m": {
             "type": "number",
             "format": "double",
@@ -28999,10 +28971,6 @@
             "nullable": true
           },
           "cross_section_shape": {
-            "type": "string",
-            "nullable": true
-          },
-          "cross_section_shape_other": {
             "type": "string",
             "nullable": true
           },
@@ -29273,10 +29241,6 @@
             "type": "string",
             "nullable": true
           },
-          "material_other": {
-            "type": "string",
-            "nullable": true
-          },
           "height_m": {
             "type": "number",
             "format": "double",
@@ -29288,10 +29252,6 @@
             "nullable": true
           },
           "cross_section_shape": {
-            "type": "string",
-            "nullable": true
-          },
-          "cross_section_shape_other": {
             "type": "string",
             "nullable": true
           },
@@ -31884,7 +31844,7 @@
         "properties": {
           "note": {
             "type": "string",
-            "description": "The engineer's note on this pole, at most 1000 characters; null or blank clears it. The key is REQUIRED: omitting it is a 400, so an empty body cannot silently clear it. Location/field notes only. Independent of the cross-section measurement description in cross_section_shape_other.",
+            "description": "The engineer's note on this pole, at most 1000 characters; null or blank clears it. The key is REQUIRED: omitting it is a 400, so an empty body cannot silently clear it. Location/field notes only. Independent of the material and cross-section fields.",
             "nullable": true
           }
         },
@@ -33364,21 +33324,9 @@
             "description": "POST omission defaults to false; PUT omission preserves. Null is invalid."
           },
           "material": {
-            "enum": [
-              "reinforced_concrete",
-              "wood",
-              "steel",
-              "other",
-              null
-            ],
-            "type": "string",
-            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: reinforced_concrete, wood, steel, other.",
-            "nullable": true
-          },
-          "material_other": {
             "maxLength": 128,
             "type": "string",
-            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Optional custom label, trimmed, only when the corresponding material/shape is other. Changing to a standard choice clears it automatically. For cross_section_shape_other, this field must contain the shape and measurement method when other has a size; note is only a location/field note.",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Free text, trimmed; null/blank clears. No fixed choices or measurement-note requirement.",
             "nullable": true
           },
           "height_m": {
@@ -33398,21 +33346,9 @@
             "nullable": true
           },
           "cross_section_shape": {
-            "enum": [
-              "round",
-              "square",
-              "polygon",
-              "other",
-              null
-            ],
-            "type": "string",
-            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Values: round, square, polygon, other. Size at base of body excluding foundation: diameter / side / across flats in mm. When other and size is set, cross_section_shape_other must describe the shape and how it was measured. Validated on the final POST/PUT state, including preserved fields.",
-            "nullable": true
-          },
-          "cross_section_shape_other": {
             "maxLength": 128,
             "type": "string",
-            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Optional custom label, trimmed, only when the corresponding material/shape is other. Changing to a standard choice clears it automatically. For cross_section_shape_other, this field must contain the shape and measurement method when other has a size; note is only a location/field note. Null/blank is rejected with 400 VALIDATION_FAILED (details.field=cross_section_shape_other) when cross_section_shape=other and cross_section_size_mm is set. Omitted PUT preserves the current description.",
+            "description": "Nullable asset register field. POST omission/null = unknown; PUT omission preserves, explicit null clears. Free text, trimmed; null/blank clears. No fixed choices or measurement-note requirement.",
             "nullable": true
           },
           "install_date": {
@@ -33455,7 +33391,7 @@
           },
           "note": {
             "type": "string",
-            "description": "The engineer's note. OPTIONAL and the one field this full replacement keeps when absent: leave the key out to keep the note, send null or blank to clear it, text (at most 1000 characters) to overwrite it. Location/field notes only. Independent of the cross-section measurement description in cross_section_shape_other.",
+            "description": "The engineer's note. OPTIONAL and the one field this full replacement keeps when absent: leave the key out to keep the note, send null or blank to clear it, text (at most 1000 characters) to overwrite it. Location/field notes only. Independent of the material and cross-section fields.",
             "nullable": true
           },
           "feeder_source": {
