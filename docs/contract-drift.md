@@ -1,5 +1,20 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## CABINET-RETIRE — ngừng sử dụng tủ điện (18/12/2026)
+
+**Mỹ yêu cầu 18/12/2026 · cộng thêm / SELF-SIGNED, nền tạm tới FW kế tiếp.** Migration `AddCabinetRetirement`; capability sẵn có `ManageAssets`.
+Lý do: tủ đã có phiếu hoặc lịch sử bảo dưỡng không xoá được, mà chưa có cách nào gỡ khỏi màn hình.
+
+| Mã | Quyết định |
+|---|---|
+| CR-1 | `PUT /assets/cabinets/{id}/retirement` ngừng sử dụng, `DELETE` cùng đường dẫn khôi phục; cả hai 204 và lặp lại không đổi gì. Ngoài phạm vi xã → 404 |
+| CR-2 | Còn mạch điện, thiết bị IoT hoặc phiếu bảo dưỡng chưa nhả → **409 `CABINET_IN_USE`**, `details{feeder_ids[], iot_node_ids[], work_order_id}` |
+| CR-3 | Gắn mạch, thiết bị hoặc phiếu bảo dưỡng mới vào tủ đã ngừng → **409 `CABINET_RETIRED`** ở mọi đường ghi (trigger DB), kể cả commit import |
+| CR-4 | `GET /assets/cabinets` mặc định **ẩn** tủ đã ngừng; `include_retired=true` trả cả hai. Item và chi tiết thêm `retired_at` (`string|null`) |
+| CR-5 | Tủ đã ngừng không có trên `GET /map/cabinets`, `maintenance-due`, `statistics/asset-warranty` và file xuất kiểm kê. Chi tiết theo ID, ảnh, lịch sử bảo dưỡng và phiếu cũ đọc như trước; vẫn sửa được hồ sơ |
+
+**Phải báo WP5/WP6:** chạy `npm run gen`; web cần nút ngừng / khôi phục, bộ lọc tủ đã ngừng và nhãn cho hai mã lỗi.
+
 ## LAMP-CODE — `lamp_code` đi cùng `fixture_id` trong response (18/12/2026)
 
 **FE yêu cầu, Mỹ chuyển 18/12/2026 · cộng thêm / SELF-SIGNED, nền tạm tới FW kế tiếp.** Không migration, không endpoint hay capability mới.

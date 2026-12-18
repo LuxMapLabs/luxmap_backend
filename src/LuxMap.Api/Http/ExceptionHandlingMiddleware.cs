@@ -1,3 +1,4 @@
+using Npgsql;
 using System.Net;
 using LuxMap.Shared.Contracts.Errors;
 using LuxMap.Shared.Http;
@@ -32,6 +33,16 @@ public sealed class ExceptionHandlingMiddleware(
 
             await WriteAsync(context, known.StatusCode, known.Code, known.Message, known.Details, correlation);
         }
+        // The retired-cabinet rule lives in triggers so that no write path can skip it; this is its answer on every one.
+        catch (Exception refused) when ((refused as PostgresException ?? refused.InnerException as PostgresException)
+            is { ConstraintName: CabinetRetiredConstraint })
+        {
+            logger.LogWarning("Rejected {Method} {Path}: {Code}",
+                context.Request.Method, context.Request.Path, ErrorCodes.CabinetRetired);
+            await WriteAsync(context, HttpStatusCode.Conflict, ErrorCodes.CabinetRetired,
+                "That cabinet has been retired. Restore it before attaching a feeder, device or work order.",
+                new Dictionary<string, object?>(), correlation);
+        }
         catch (Exception unexpected)
         {
             logger.LogError(
@@ -57,6 +68,8 @@ public sealed class ExceptionHandlingMiddleware(
                 correlation);
         }
     }
+
+    private const string CabinetRetiredConstraint = "cabinet_not_retired";
 
     /// <summary>
     /// 4xx is normal client behaviour, so Warning; only 5xx is our own failure.

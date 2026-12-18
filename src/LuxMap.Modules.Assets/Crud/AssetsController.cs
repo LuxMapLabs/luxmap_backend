@@ -125,8 +125,9 @@ public sealed class AssetsController(
     [ProducesResponseType<PagedResult<CabinetListItem>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<PagedResult<CabinetListItem>>> ListCabinetsAsync(
-        [FromQuery(Name = "commune_id")] string[]? communeId, PageQuery page, CancellationToken ct)
-        => Ok(await service.ListCabinetsAsync(Narrow(communeId), page.ToPageRequest(), ct));
+        [FromQuery(Name = "commune_id")] string[]? communeId, PageQuery page, CancellationToken ct,
+        [FromQuery(Name = "include_retired")] bool includeRetired = false)
+        => Ok(await service.ListCabinetsAsync(Narrow(communeId), includeRetired, page.ToPageRequest(), ct));
 
     /// <summary>One cabinet. Absent and out of scope answer the same 404.</summary>
     [HttpGet("cabinets/{cabinetId}")]
@@ -158,6 +159,31 @@ public sealed class AssetsController(
         string cabinetId, [FromBody] UpdateCabinetRequest request, CancellationToken ct)
     {
         await service.UpdateCabinetAsync(cabinetId, request, ct);
+        return NoContent();
+    }
+
+    /// <summary>Takes a cabinet out of use. <b>409</b> while a feeder, a device or an open maintenance order holds it.</summary>
+    [HttpPut("cabinets/{cabinetId}/retirement")]
+    [Authorize(Policy = LuxMapPolicies.ManageAssets)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RetireCabinetAsync(string cabinetId, CancellationToken ct)
+    {
+        await service.RetireCabinetAsync(cabinetId, ct);
+        return NoContent();
+    }
+
+    /// <summary>Puts a retired cabinet back in service.</summary>
+    [HttpDelete("cabinets/{cabinetId}/retirement")]
+    [Authorize(Policy = LuxMapPolicies.ManageAssets)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RestoreCabinetAsync(string cabinetId, CancellationToken ct)
+    {
+        await service.RestoreCabinetAsync(cabinetId, ct);
         return NoContent();
     }
 

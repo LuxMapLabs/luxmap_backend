@@ -117,6 +117,12 @@ public static class ErrorCodes
     /// why it is a 409 and not a 403. The composite foreign key planned in
     /// <c>docs/contract-drift.md</c> (D-10) will raise the same refusal from the database.
     /// </remarks>
+    /// <summary>A feeder, device or open maintenance order still holds the cabinet, so it cannot be retired.</summary>
+    public const string CabinetInUse = "CABINET_IN_USE";
+
+    /// <summary>The cabinet is retired: nothing new may be attached to it (raised by a database trigger).</summary>
+    public const string CabinetRetired = "CABINET_RETIRED";
+
     public const string CrossCommuneReference = "CROSS_COMMUNE_REFERENCE";
 
     /// <summary>

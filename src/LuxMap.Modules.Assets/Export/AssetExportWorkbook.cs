@@ -39,7 +39,7 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
             return rows;
         }
         var segments = await Load<RoadSegment>("SegmentId");
-        var cabinets = await Load<ElectricalCabinet>("CabinetId");
+        var cabinets = (await Load<ElectricalCabinet>("CabinetId")).Where(c => c.RetiredAt == null).ToList();
         var feeders = await Load<Feeder>("FeederId");
         var poles = await Load<Pole>("PoleId");
         var fixtures = await Load<Fixture>("FixtureId");

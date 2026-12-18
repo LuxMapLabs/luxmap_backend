@@ -472,6 +472,10 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("rated_capacity_kva");
 
+                    b.Property<DateTime?>("RetiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("retired_at");
+
                     b.Property<DateTime>("UpdatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")

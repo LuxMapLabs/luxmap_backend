@@ -109,7 +109,7 @@ public sealed partial class StatisticsService
                            CabinetId = null, CabinetName = null, CommuneId = p.CommuneId, DataSource = p.DataSource,
                            Expiry = f.WarrantyExpiry, NoWarranty = f.WarrantyExpiry == f.InstallDate, CreatedAt = f.CreatedAt,
                        };
-        var cabinets = db.Set<ElectricalCabinet>().AsNoTracking().Select(c => new AssetWarrantyRow
+        var cabinets = db.Set<ElectricalCabinet>().AsNoTracking().Where(c => c.RetiredAt == null).Select(c => new AssetWarrantyRow
         {
             Kind = 1, Id = c.CabinetId, Name = c.CabinetName, PoleId = null, SegmentId = null, SegmentName = null,
             CabinetId = c.CabinetId, CabinetName = c.CabinetName, CommuneId = c.CommuneId, DataSource = c.DataSource,

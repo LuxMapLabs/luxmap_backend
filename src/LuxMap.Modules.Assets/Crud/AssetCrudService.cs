@@ -11,6 +11,7 @@ using LuxMap.Shared.Contracts.Errors;
 using LuxMap.Shared.Contracts.Paging;
 using LuxMap.Shared.Contracts.Warranty;
 using LuxMap.Shared.Http;
+using LuxMap.Shared.Serialization;
 using Microsoft.EntityFrameworkCore;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
@@ -157,9 +158,11 @@ public sealed class AssetCrudService(
     /// <c>iot_node</c>. One query for the whole page, not one per row.
     /// </remarks>
     public async Task<PagedResult<CabinetListItem>> ListCabinetsAsync(
-        IReadOnlyList<string>? communes, PageRequest page, CancellationToken ct)
+        IReadOnlyList<string>? communes, bool includeRetired, PageRequest page, CancellationToken ct)
     {
-        var result = await ListAsync(communes, page, (ElectricalCabinet cabinet) => cabinet.CabinetId, CabinetRow, null, ct);
+        System.Linq.Expressions.Expression<Func<ElectricalCabinet, bool>>? inService =
+            includeRetired ? null : cabinet => cabinet.RetiredAt == null;
+        var result = await ListAsync(communes, page, (ElectricalCabinet cabinet) => cabinet.CabinetId, CabinetRow, inService, ct);
         var dates = await maintenance.DatesAsync(MaintenanceAssetKind.Cabinet, result.Items.Select(i => i.CabinetId).ToArray(), ct);
         var mounted = await devices.DevicesAsync([.. result.Items.Select(item => item.CabinetId)], ct);
         var galleries = await photos.CabinetsAsync([.. result.Items.Select(item => item.CabinetId)], ct);
@@ -368,12 +371,62 @@ public sealed class AssetCrudService(
         await transaction.CommitAsync(ct);
     }
 
+    /// <summary>Takes a cabinet out of use, keeping its history. Retiring a retired cabinet changes nothing.</summary>
+    public async Task RetireCabinetAsync(string cabinetId, CancellationToken ct)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        var cabinet = await LockCabinetAsync(cabinetId, ct);
+        if (cabinet.RetiredAt is not null) return;
+
+        // The row lock holds back the triggers' FOR SHARE, so nothing can attach between these reads and the commit.
+        var feederIds = await dbContext.Set<Feeder>().Where(feeder => feeder.CabinetId == cabinetId)
+            .Select(feeder => feeder.FeederId).ToArrayAsync(ct);
+        var nodeIds = (await devices.DevicesAsync([cabinetId], ct)).GetValueOrDefault(cabinetId) ?? [];
+        var workOrderId = (await maintenance.DatesAsync(MaintenanceAssetKind.Cabinet, [cabinetId], ct))
+            .GetValueOrDefault(cabinetId)?.ActiveMaintenanceWorkOrderId;
+        if (feederIds.Length > 0 || nodeIds.Count > 0 || workOrderId is not null)
+        {
+            throw new LuxMapException(ErrorCodes.CabinetInUse, HttpStatusCode.Conflict,
+                "Detach the cabinet's feeders and devices and finish or cancel its maintenance order before retiring it.",
+                new Dictionary<string, object?>
+                {
+                    ["feeder_ids"] = feederIds, ["iot_node_ids"] = nodeIds, ["work_order_id"] = workOrderId,
+                });
+        }
+
+        cabinet.RetiredAt = UtcMicrosecondClock.UtcNow();
+        Touch(cabinet);
+        await dbContext.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>Puts a retired cabinet back in service. A cabinet in service is left as it is.</summary>
+    public async Task RestoreCabinetAsync(string cabinetId, CancellationToken ct)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        var cabinet = await LockCabinetAsync(cabinetId, ct);
+        if (cabinet.RetiredAt is null) return;
+
+        cabinet.RetiredAt = null;
+        Touch(cabinet);
+        await dbContext.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>Scope first (404 without waiting), then the row lock, then the read the caller writes from.</summary>
+    private async Task<ElectricalCabinet> LockCabinetAsync(string cabinetId, CancellationToken ct)
+    {
+        if (!await dbContext.Set<ElectricalCabinet>().AnyAsync(c => c.CabinetId == cabinetId, ct)) throw NotFound("cabinet");
+        await dbContext.Database.ExecuteSqlAsync($"SELECT 1 FROM electrical_cabinet WHERE cabinet_id = {cabinetId} FOR UPDATE", ct);
+        return await RequireAsync<ElectricalCabinet>(candidate => candidate.CabinetId == cabinetId, "cabinet", ct);
+    }
+
     /// <summary>Deletes a cabinet. The foreign keys decide: a feeder or a device still holding it refuses.</summary>
     public Task DeleteCabinetAsync(string cabinetId, CancellationToken ct)
         => DeleteAsync<ElectricalCabinet>(
             candidate => candidate.CabinetId == cabinetId,
             "cabinet",
-            "That cabinet still has feeders, a device or maintenance history pointing at it, so it cannot be deleted.",
+            "That cabinet still has feeders, a device or maintenance history pointing at it, so it cannot be deleted. Retire it instead.",
             ct);
 
     public async Task<string> CreateSegmentAsync(CreateSegmentRequest request, CancellationToken ct)
@@ -1543,6 +1596,7 @@ public sealed class AssetCrudService(
         cabinet => new CabinetListItem
         {
             CabinetId = cabinet.CabinetId,
+            RetiredAt = cabinet.RetiredAt,
             InstallDate = cabinet.InstallDate,
             ManagingUnit = cabinet.ManagingUnit,
             RatedCapacityKva = cabinet.RatedCapacityKva,

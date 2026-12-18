@@ -447,7 +447,7 @@ public sealed class MapQueryService(LuxMapDbContext dbContext, TimeProvider cloc
         var envelope = Envelope(query.Bbox);
 
         var cabinets = dbContext.Set<ElectricalCabinet>().AsNoTracking()
-            .Where(cabinet => cabinet.Geom.Intersects(envelope));
+            .Where(cabinet => cabinet.Geom.Intersects(envelope) && cabinet.RetiredAt == null);
 
         cabinets = WithDataSource(cabinets, query.DataSource, cabinet => cabinet.DataSource);
 

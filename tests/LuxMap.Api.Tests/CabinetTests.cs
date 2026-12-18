@@ -39,6 +39,69 @@ public sealed class CabinetTests(AssetImportFixture fixture)
     private const double Lng = 108.8;
     private const double Lat = 12.8;
 
+    // ── Retiring (CABINET-RETIRE) ───────────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task A_retired_cabinet_leaves_the_list_and_the_map_keeps_its_detail_and_can_be_restored()
+    {
+        var client = await fixture.ManagerClientAsync();
+        var cabinetId = await NewCabinetAsync(fixture.CommuneId);
+        var retirement = $"{Cabinets}/{cabinetId}/retirement";
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsync(retirement, null)).StatusCode);
+
+        var retiredAt = (await GetAsync(client, $"{Cabinets}/{cabinetId}")).GetProperty("cabinet").GetProperty("retired_at").GetDateTime();
+        Assert.DoesNotContain(cabinetId, (await GetAsync(client, $"{Cabinets}?page_size=200")).GetRawText());
+        Assert.Contains(cabinetId, (await GetAsync(client, $"{Cabinets}?page_size=200&include_retired=true")).GetRawText());
+        Assert.DoesNotContain(cabinetId, (await GetAsync(client, MapCabinets + Box)).GetRawText());
+
+        // Repeating it keeps the first time.
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsync(retirement, null)).StatusCode);
+        Assert.Equal(retiredAt, (await GetAsync(client, $"{Cabinets}/{cabinetId}")).GetProperty("cabinet").GetProperty("retired_at").GetDateTime());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(retirement)).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await FindAsync(client, $"{Cabinets}?page_size=200", "cabinet_id", cabinetId)).GetProperty("retired_at").ValueKind);
+        Assert.Contains(cabinetId, (await GetAsync(client, MapCabinets + Box)).GetRawText());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_cabinet_holding_a_feeder_or_a_device_cannot_be_retired(bool feeder)
+    {
+        var client = await fixture.ManagerClientAsync();
+        var cabinetId = await NewCabinetAsync(fixture.CommuneId);
+        var held = feeder ? await NewFeederAsync(fixture.CommuneId, cabinetId) : await NewNodeAsync(cabinetId);
+
+        var response = await client.PutAsync($"{Cabinets}/{cabinetId}/retirement", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var error = await ErrorAsync(response);
+        Assert.Equal("CABINET_IN_USE", error.GetProperty("code").GetString());
+        Assert.Equal([held], Strings(error.GetProperty("details").GetProperty(feeder ? "feeder_ids" : "iot_node_ids")));
+    }
+
+    [Fact]
+    public async Task Nothing_can_be_attached_to_a_retired_cabinet_and_another_commune_cannot_retire_it()
+    {
+        var client = await fixture.ManagerClientAsync();
+        var cabinetId = await NewCabinetAsync(fixture.CommuneId);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsync($"{Cabinets}/{cabinetId}/retirement", null)).StatusCode);
+
+        var feeder = await client.PostAsJsonAsync(Feeders,
+            new { feeder_name = "late feeder", commune_id = fixture.CommuneId, cabinet_id = cabinetId });
+        var node = await client.PostAsJsonAsync("/api/v1/assets/iot-nodes", new { cabinet_id = cabinetId, data_source = "simulated" });
+
+        foreach (var response in new[] { feeder, node })
+        {
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal("CABINET_RETIRED", await CodeAsync(response));
+        }
+
+        var foreign = await NewCabinetAsync(fixture.ForeignCommuneId);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsync($"{Cabinets}/{foreign}/retirement", null)).StatusCode);
+    }
+
     // ── Inventory read shape (CAB-8) ─────────────────────────────────────────────────────────────
 
     [Fact]
@@ -60,6 +123,8 @@ public sealed class CabinetTests(AssetImportFixture fixture)
             "warranty_expiry", "warranty_status",
             // AM-C11: the maintenance work order still holding the cabinet.
             "active_maintenance_work_order_id",
+            // CABINET-RETIRE: null while in service.
+            "retired_at",
         ];
         Assert.Equal([.. expected.Order(StringComparer.Ordinal)], Keys(row));
 

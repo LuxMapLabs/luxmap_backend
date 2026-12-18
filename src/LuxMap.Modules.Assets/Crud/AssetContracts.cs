@@ -1018,6 +1018,9 @@ public sealed record FeederCabinet
 /// </remarks>
 public sealed record CabinetListItem
 {
+    /// <summary>When the cabinet was taken out of use; null while in service.</summary>
+    public DateTime? RetiredAt { get; init; }
+
     public DateOnly? InstallDate { get; init; }
     public string? ManagingUnit { get; init; }
     public double? RatedCapacityKva { get; init; }

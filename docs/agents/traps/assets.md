@@ -634,3 +634,11 @@ và không để lỗi thành 500. Snapshot audit trước/sau ẩn giữ cả c
   CSV, GeoJSON, workbook) đi qua đây. Đường ghi mới nhận `lat` / `lng` dạng số (vd `PUT …/location`) phải tự kiểm như
   `SetPoleLocationAsync`. Phát hiện khi nạp thử file demo Review 2.
 - Dữ liệu cũ không bị kiểm lại; production 18/11 có 0 tài sản ngoài phạm vi.
+
+## CABINET-RETIRE — tủ đã ngừng sử dụng
+
+- `electrical_cabinet.retired_at` null = đang dùng. Chặn gắn mới nằm ở **trigger DB** `*_cabinet_not_retired` (`feeder`, `iot_node`,
+  `work_order_asset_target`; chỉ có trong SQL của migration `AddCabinetRetirement`), middleware đổi thành 409 `CABINET_RETIRED`.
+  Bảng mới trỏ tới tủ → thêm trigger cùng migration.
+- Đọc danh sách tủ mới (bản đồ, nhắc việc, thống kê, xuất file) phải tự lọc `RetiredAt == null`; không có query filter chung, vì
+  chi tiết, lịch sử và phiếu cũ vẫn phải đọc được tủ đã ngừng.
