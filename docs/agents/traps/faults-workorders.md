@@ -403,6 +403,7 @@ PK occurrence chống đua, bắt đúng tên constraint và rollback transactio
 Không xoá occurrence khi huỷ phiếu; nếu xoá thì job sinh lại. Kiểm survey cùng tuyến/**cùng ngày** không thay cho receipt.
 Đừng nới lại thành cùng tuần (SURVEY-SCHED-2): lịch nhiều thứ trên một tuyến sẽ lặng lẽ chỉ còn một phiếu mỗi tuần.
 `WorkOrderAssignees` và `WorkOrderLoads.Read` dùng chung; `SelectOn` giữ ngày, bỏ quota, khác `Select` tìm ngày.
+TIE-WAIT-1: `Read` trả thêm một phiếu gần nhất TRƯỚC cửa sổ cho mỗi người — bỏ nó đi thì phá hoà rơi về ID, test tải vẫn xanh.
 Job đọc liên xã tường minh (road được lịch tham chiếu, tải và survey đã có); poles vẫn theo scope xã của lịch (Q7),
 mọi ghi vẫn `Open(commune)`.
 Lịch có audit nội bộ `SurveyRecurringSchedule`, action `Created` / `DetailsChanged` / `Deleted`; phiếu tự sinh có actor System,

@@ -52,14 +52,23 @@ internal static class WorkOrderAssignees
 
 internal static class WorkOrderLoads
 {
-    internal static Task<List<EngineerLoad>> Read(LuxMapDbContext db, string[] engineerIds,
+    /// <summary>
+    /// Every load in the window, plus each engineer's latest one before it (TIE-WAIT-1). That extra row lies in an earlier week, so
+    /// it adds to no weekly or daily count; it only says how long they have waited.
+    /// </summary>
+    internal static async Task<List<EngineerLoad>> Read(LuxMapDbContext db, string[] engineerIds,
         DateOnly from, DateOnly to, CancellationToken ct, bool acrossCommunes = false)
     {
         var query = db.Set<WorkOrder>().AsNoTracking();
         if (acrossCommunes) query = query.IgnoreQueryFilters();
-        return query.Where(w => w.AssignedTo != null && engineerIds.Contains(w.AssignedTo)
-                && w.WoStatus != WorkOrderStatus.Cancelled && w.ScheduledDate >= from && w.ScheduledDate <= to)
+        var assigned = query.Where(w => w.AssignedTo != null && engineerIds.Contains(w.AssignedTo)
+            && w.WoStatus != WorkOrderStatus.Cancelled && w.ScheduledDate != null);
+        var loads = await assigned.Where(w => w.ScheduledDate >= from && w.ScheduledDate <= to)
             .Select(w => new EngineerLoad(w.AssignedTo!, w.ScheduledDate!.Value)).ToListAsync(ct);
+        var latest = await assigned.Where(w => w.ScheduledDate < from).GroupBy(w => w.AssignedTo!)
+            .Select(g => new { UserId = g.Key, Date = g.Max(w => w.ScheduledDate) }).ToListAsync(ct);
+        loads.AddRange(latest.Select(x => new EngineerLoad(x.UserId, x.Date!.Value)));
+        return loads;
     }
 }
 

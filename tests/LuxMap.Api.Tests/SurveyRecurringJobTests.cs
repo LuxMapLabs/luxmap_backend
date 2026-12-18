@@ -434,6 +434,25 @@ public partial class WorkOrderTests
     }
 
     [Fact]
+    public async Task Recurring_fallback_tie_goes_to_the_engineer_who_has_waited_longest()
+    {
+        await WithRecurringHost(async (client, clock, services) =>
+        {
+            await NewRecurring(client);
+            // Both idle in the target week; only history before it differs, and the lower ID worked more recently.
+            foreach (var (name, date) in new[] { ("lower", new DateOnly(2025, 11, 7)), ("higher", new DateOnly(2025, 11, 3)),
+                         ("higher", new DateOnly(2025, 10, 1)) })
+            {
+                var order = await Plant(WorkOrderStatus.Assigned, assigned: Eng(name).UserId);
+                await SetDates(order, date, date);
+            }
+            clock.SetUtcNow(DateTimeOffset.Parse("2025-11-06T10:00:00Z", CultureInfo.InvariantCulture));
+            await RunRecurring(services, clock);
+            Assert.Equal(Eng("higher").UserId, Assert.Single(await RecurringOrders()).AssignedTo);
+        });
+    }
+
+    [Fact]
     public async Task Recurring_fallback_uses_week_then_day_load_ignores_quota_and_reserves_each_generated_order()
     {
         await WithRecurringHost(async (client, clock, services) =>
