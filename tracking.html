@@ -1857,6 +1857,12 @@
     <table>
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
+        <td>19/12/2026</td>
+        <td><code>REPORT-PERIOD</code> (FE yêu cầu): báo cáo dashboard lọc theo kỳ — <code>as_of</code> cho tình trạng chiếu sáng, bảo hành, hạn bảo dưỡng; thống kê sự cố, phiếu sửa quá hạn, cảnh báo IoT theo kỳ; <code>from</code>/<code>to</code> trên <code>/faults</code> và email báo cáo. <code>open_overdue</code> đổi sang tính tại cuối đêm <code>to</code>. Không migration. Test API qua; 1 test ffmpeg VFR của Storage (module không sửa) đỏ trên máy này. Còn: báo WP5 chạy <code>npm run gen</code>.</td>
+        <td><code>PeriodStatistics.cs</code>, <code>PoleStatusHistory.cs</code>, <code>StatisticsService.cs</code>, <code>StatisticsController.cs</code>, drift RP-1…RP-9</td>
+        <td><code>feat(statistics): filter dashboard figures by report period</code></td>
+      </tr>
+      <tr>
         <td>18/12/2026</td>
         <td><code>SURVEY-SLOT</code> (review PR #392): giữ một phiếu khảo sát mỗi tuyến/ngày, cả khi tạo tay hoặc job định kỳ đồng thời. Batch khoá tuyến trong scope, phiếu xung đột ngoài scope trả ID null; hai item trùng trả index item giữ chỗ và rollback cả batch. Giải phóng transaction khi kiểm tra đổi ngày thất bại. 68 test tích hợp liên quan qua; 3 test hồi quy đỏ trên service cũ. Chưa báo WP5 về payload lỗi.</td>
         <td><code>SurveySlots.cs</code>, <code>WorkOrderService.cs</code>, <code>WorkOrderBatchTests.cs</code>, <code>SurveyRecurringJobTests.cs</code>, drift, traps</td>

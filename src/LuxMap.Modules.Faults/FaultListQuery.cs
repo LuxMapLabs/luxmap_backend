@@ -21,6 +21,12 @@ public sealed record FaultListQuery
     public string? SegmentId { get; init; }
     public string? ClusterId { get; init; }
 
+    /// <summary><c>detected_at</c> from this instant on; <c>null</c> = no lower bound.</summary>
+    public DateTime? DetectedFrom { get; init; }
+
+    /// <summary><c>detected_at</c> before this instant; <c>null</c> = no upper bound.</summary>
+    public DateTime? DetectedBefore { get; init; }
+
     /// <summary>Already narrowed by <c>CommuneFilter.Narrow</c>; <c>null</c> = the caller's whole scope.</summary>
     public IReadOnlyList<string>? CommuneIds { get; init; }
 

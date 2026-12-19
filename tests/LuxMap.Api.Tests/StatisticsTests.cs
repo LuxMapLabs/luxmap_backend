@@ -3,6 +3,7 @@ using LuxMap.Modules.Citizen.Entities;
 using LuxMap.Modules.Faults.Entities;
 using LuxMap.Modules.Identity.Auth;
 using LuxMap.Modules.Identity.Entities;
+using LuxMap.Modules.IOT.Entities;
 using LuxMap.Modules.WorkOrders.Entities;
 using LuxMap.Persistence;
 using LuxMap.Shared.Contracts.Enums;
@@ -83,7 +84,7 @@ public sealed class StatisticsTests(AssetImportFixture factory) : IAsyncLifetime
             await db.Database.ExecuteSqlRawAsync(
                 "DELETE FROM citizen_photo WHERE submission_id IN (SELECT submission_id FROM citizen_submission WHERE commune_id = {0} OR commune_id = {1})",
                 home, foreign);
-            foreach (var table in new[] { "citizen_submission", "citizen_report", "qr_code", "work_order_segment", "work_order_fault", "work_order", "fault", "pole", "road_segment" })
+            foreach (var table in new[] { "iot_diagnostic_episode", "iot_node", "citizen_submission", "citizen_report", "qr_code", "work_order_segment", "work_order_fault", "work_order", "fault", "pole", "road_segment" })
             {
                 var sql = $"DELETE FROM {table} WHERE commune_id = {{0}} OR commune_id = {{1}}";
                 await db.Database.ExecuteSqlRawAsync(sql, home, foreign);
@@ -464,7 +465,8 @@ public sealed class StatisticsTests(AssetImportFixture factory) : IAsyncLifetime
         await PlantOrder(home, TaskKind.Repair, WorkOrderStatus.Done, due, Local(2026, 9, 11, 22), unassigned: true);
         await PlantOrder(home, TaskKind.Repair, WorkOrderStatus.InProgress, Tonight().AddDays(-1), null, unassigned: true);
 
-        var path = $"repair-timeliness?from=2026-09-01&to=2026-09-30&group_by={(byCommune ? "commune" : "")}";
+        // open_overdue is read at the end of `to`, and these orders were raised today.
+        var path = $"repair-timeliness?from=2026-09-01&to={Tonight():yyyy-MM-dd}&group_by={(byCommune ? "commune" : "")}";
         var filtered = await Get("superior", path + $"&segment_id=%20{road}%20");
         var row = Assert.Single(filtered.GetProperty("rows").EnumerateArray());
         AssertTimeliness(row, completed: 3, onTime: 1, late: 1, noDueDate: 1, overdue: 1, rate: 0.5);
@@ -485,7 +487,7 @@ public sealed class StatisticsTests(AssetImportFixture factory) : IAsyncLifetime
         await PlantOrder(home, TaskKind.Repair, WorkOrderStatus.Done, new DateOnly(2026, 9, 10), Local(2026, 9, 10, 22));
         await PlantOrder(foreign, TaskKind.Repair, WorkOrderStatus.Done, new DateOnly(2026, 9, 10), Local(2026, 9, 10, 22));
         await PlantOrder(foreign, TaskKind.Repair, WorkOrderStatus.Open, Tonight().AddDays(-1), null);
-        var path = "repair-timeliness?from=2026-09-01&to=2026-09-30";
+        var path = $"repair-timeliness?from=2026-09-01&to={Tonight():yyyy-MM-dd}";
         // Prove the foreign orders exist and are visible to their own commune.
         var visible = await Get("foreign_superior", path + $"&segment_id={foreignRoad}");
         AssertTimeliness(Assert.Single(visible.GetProperty("rows").EnumerateArray()), 1, 1, 0, 0, 1, 1);
@@ -1145,6 +1147,121 @@ public sealed class StatisticsTests(AssetImportFixture factory) : IAsyncLifetime
     }
 
     /// <summary>One pole per status; <c>null</c> plants a pole with NO status row (never surveyed).</summary>
+    // ---- period figures ---------------------------------------------------------------------------------
+
+    private Task<string> PlantFault(FaultType type, FaultStatus status, DateTime detected,
+        DateTime? confirmed = null, DateTime? resolved = null)
+        => Db(async db =>
+        {
+            using var system = db.EnterUnscopedSystemWriteBackdoor();
+            var fault = new Fault
+            {
+                CommuneId = home, SegmentId = road, Lat = 16, Lng = 108, FaultType = type, FaultStatus = status,
+                Severity = Severity.Medium, SourceChannel = SourceChannel.FieldReport, DataSource = DataSource.Field,
+                DetectedAt = detected, ConfirmedAt = confirmed, ResolvedAt = resolved,
+                CreatedAt = detected, UpdatedAt = resolved ?? confirmed ?? detected,
+            };
+            db.Add(fault);
+            await db.SaveChangesAsync();
+            return fault.FaultId;
+        });
+
+    [Fact]
+    public async Task Fault_figures_are_read_as_of_the_end_of_the_period_not_as_of_today()
+    {
+        // Period: the nights 01–07/09. Each fault has moved on since.
+        await PlantFault(FaultType.LampOut, FaultStatus.Verified, Local(2026, 9, 2, 20), Local(2026, 9, 3, 9), Local(2026, 9, 5, 20));
+        await PlantFault(FaultType.LampOut, FaultStatus.Resolved, Local(2026, 9, 2, 21), Local(2026, 9, 3, 9), Local(2026, 9, 20, 20));
+        await PlantFault(FaultType.LampOut, FaultStatus.Confirmed, Local(2026, 8, 20, 20), Local(2026, 9, 25, 9));
+        await PlantFault(FaultType.LampDim, FaultStatus.Rejected, Local(2026, 9, 6, 20), Local(2026, 9, 6, 23));
+        // Closed before the period, or detected after it: in no figure.
+        await PlantFault(FaultType.LampDim, FaultStatus.Verified, Local(2026, 8, 1, 20), Local(2026, 8, 2, 9), Local(2026, 8, 3, 20));
+        await PlantFault(FaultType.LampDim, FaultStatus.Detected, Local(2026, 9, 8, 13));
+
+        var body = await Get("superior", $"faults?commune_id={home}&segment_id={road}&from=2026-09-01&to=2026-09-07");
+
+        var rows = body.GetProperty("rows").EnumerateArray().ToDictionary(r => r.GetProperty("fault_type").GetString()!);
+        int Figure(string type, string name) => rows[type].GetProperty(name).GetInt32();
+        Assert.Equal((2, 1, 2), (Figure("lamp_out", "detected"), Figure("lamp_out", "completed"),
+            Figure("lamp_out", "open_detected") + Figure("lamp_out", "open_confirmed")));
+        Assert.Equal((1, 1), (Figure("lamp_out", "open_detected"), Figure("lamp_out", "open_confirmed")));
+        Assert.Equal(2, Figure("lamp_out", "open_unassigned"));
+        Assert.Equal((1, 1, 0), (Figure("lamp_dim", "detected"), Figure("lamp_dim", "detected_rejected"),
+            Figure("lamp_dim", "open_detected") + Figure("lamp_dim", "open_confirmed")));
+
+        var listed = await (await clients["manager"].GetAsync("/api/v1/faults?from=2026-09-02&to=2026-09-06&page_size=200"))
+            .Content.ReadAsStringAsync();
+        Assert.Equal(3, JsonDocument.Parse(listed).RootElement.GetProperty("total").GetInt32());
+        var refused = await clients["manager"].GetAsync("/api/v1/faults?from=2026-09-07&to=2026-09-01");
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task Overdue_is_judged_at_the_end_of_to_and_the_list_matches_the_count()
+    {
+        var raised = Local(2026, 8, 1, 9);
+        // Overdue on 10/09, finished later.
+        await PlantOrder(home, TaskKind.Repair, WorkOrderStatus.Done, new DateOnly(2026, 9, 1), Local(2026, 9, 20, 20), raised: raised);
+        // Still open.
+        await PlantOrder(home, TaskKind.Repair, WorkOrderStatus.Open, new DateOnly(2026, 9, 5), null, raised: raised);
+        // Finished in time, not yet due, and raised after the period.
+        await PlantOrder(home, TaskKind.Repair, WorkOrderStatus.Done, new DateOnly(2026, 9, 1), Local(2026, 9, 2, 20), raised: raised);
+        await PlantOrder(home, TaskKind.Repair, WorkOrderStatus.Open, new DateOnly(2026, 9, 10), null, raised: raised);
+        await PlantOrder(home, TaskKind.Repair, WorkOrderStatus.Open, new DateOnly(2026, 9, 1), null, raised: Local(2026, 9, 15, 9));
+
+        var figures = await Get("superior", $"repair-timeliness?commune_id={home}&from=2026-09-01&to=2026-09-10");
+        var list = await Get("superior", $"overdue-repairs?commune_id={home}&to=2026-09-10");
+
+        Assert.Equal(2, Assert.Single(figures.GetProperty("rows").EnumerateArray()).GetProperty("open_overdue").GetInt32());
+        Assert.Equal(2, list.GetProperty("total").GetInt32());
+        Assert.Equal([9, 5], list.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("overdue_nights").GetInt32()));
+    }
+
+    [Fact]
+    public async Task Iot_alerts_count_the_episodes_that_overlap_the_period()
+    {
+        await Db(async db =>
+        {
+            using var system = db.EnterUnscopedSystemWriteBackdoor();
+            var node = new IotNode { CommuneId = home, CabinetId = null, DataSource = DataSource.CalibrationRig, CreatedAt = Local(2026, 8, 1, 9) };
+            db.Add(node);
+            await db.SaveChangesAsync();
+            foreach (var (code, start, end) in new (string, DateTime, DateTime?)[]
+            {
+                ("current_drop", Local(2026, 9, 2, 20), Local(2026, 9, 2, 21)),
+                ("telemetry_stale", Local(2026, 9, 6, 20), null),
+                ("voltage_low", Local(2026, 8, 2, 20), Local(2026, 8, 2, 21)),
+            })
+                db.Add(new IotDiagnosticEpisode
+                {
+                    CommuneId = home, NodeId = node.NodeId, FeederId = "FDR-TEST", Code = code, Signature = code,
+                    StartedAt = start, EndedAt = end ?? start, ClosedAt = end, Status = end is null ? "active" : "resolved",
+                });
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        var body = await Get("superior", $"iot-alerts?commune_id={home}&from=2026-09-01&to=2026-09-07");
+
+        Assert.Equal((1, 1, 1), (body.GetProperty("node_count").GetInt32(), body.GetProperty("nodes_with_alert").GetInt32(),
+            body.GetProperty("nodes_with_open_alert").GetInt32()));
+        Assert.Equal(["current_drop", "telemetry_stale"],
+            body.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("anomaly_code").GetString()));
+        Assert.StartsWith("2026-08-02", body.GetProperty("recorded_since").GetString());
+    }
+
+    [Theory]
+    [InlineData("faults")]
+    [InlineData("overdue-repairs")]
+    [InlineData("iot-alerts")]
+    [InlineData("fixture-status?as_of=2026-09-01")]
+    public async Task A_period_figure_outside_the_callers_communes_is_refused(string path)
+    {
+        var separator = path.Contains('?') ? '&' : '?';
+        var response = await clients["superior"].GetAsync($"/api/v1/statistics/{path}{separator}commune_id={foreign}");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     private Task PlantPoles(string commune, string segment, DataSource source, params FixtureStatus?[] statuses)
         => Db(async db =>
         {
@@ -1168,11 +1285,12 @@ public sealed class StatisticsTests(AssetImportFixture factory) : IAsyncLifetime
         });
 
     private Task PlantOrder(string commune, TaskKind kind, WorkOrderStatus status, DateOnly? due, DateTime? completed,
-        string? segment = null, bool unassigned = false, DateOnly? scheduled = null, string[]? targets = null)
+        string? segment = null, bool unassigned = false, DateOnly? scheduled = null, string[]? targets = null,
+        DateTime? raised = null)
         => Db(async db =>
         {
             using var system = db.EnterUnscopedSystemWriteBackdoor();
-            var now = DateTime.UtcNow;
+            var now = raised ?? DateTime.UtcNow;
             var assigned = status is not (WorkOrderStatus.Open or WorkOrderStatus.Cancelled);
             var order = new WorkOrder
             {

@@ -54,6 +54,10 @@ public sealed class AssetMaintenanceController(AssetMaintenanceService service) 
             WireEnum.ParseCsv<DataSource>(dataSource, "data_source"), workOrderId, performedBy, from, to, sort ?? "-performed_at"), page.ToPageRequest(), ct));
 
     /// <summary>Combined cabinet/node calendar, default status=due,overdue; unknown dates sort last in either direction.</summary>
+    /// <remarks>
+    /// <c>as_of=YYYY-MM-DD</c> reads that day as today: assets in place at its end, their last visit by then.
+    /// <c>active_maintenance_work_order_id</c> and the maintenance interval stay today's values.
+    /// </remarks>
     [HttpGet("maintenance-due")]
     [Authorize(Policy = LuxMapPolicies.ManageAssets)]
     [ProducesResponseType<PagedResult<MaintenanceDueItem>>(StatusCodes.Status200OK)]
@@ -64,10 +68,10 @@ public sealed class AssetMaintenanceController(AssetMaintenanceService service) 
         [FromQuery(Name = "commune_id")] string[]? communeId, [FromQuery(Name = "data_source")] string? dataSource,
         [FromQuery(Name = "cabinet_id")] string? cabinetId, [FromQuery] string? status,
         [FromQuery(Name = "due_from")] DateOnly? dueFrom, [FromQuery(Name = "due_to")] DateOnly? dueTo,
-        [FromQuery] string? sort, PageQuery page, CancellationToken ct)
+        [FromQuery] string? sort, [FromQuery(Name = "as_of")] DateOnly? asOf, PageQuery page, CancellationToken ct)
         => Ok(await service.DueAsync(new(Kind(assetKind), assetId, communeId,
             WireEnum.ParseCsv<DataSource>(dataSource, "data_source"), cabinetId, WireEnum.ParseCsv<MaintenanceStatus>(status, "status"),
-            dueFrom, dueTo, sort ?? "next_maintenance_due"), page.ToPageRequest(), ct));
+            dueFrom, dueTo, sort ?? "next_maintenance_due", asOf), page.ToPageRequest(), ct));
 
     private static MaintenanceAssetKind? Kind(string? raw) => raw is null ? null : WireEnum.Parse<MaintenanceAssetKind>(raw, "asset_kind");
 }

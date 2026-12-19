@@ -65,6 +65,7 @@ d["info"]["description"] = (
     "/work-orders/{id}/attachments; complete nhận pole_locations, chỉ verify mới ghi vào pole.geom (tất cả hoặc không); verify kiểm hành lang trước (409 POLE_OFF_SEGMENT), ranh giới xã sau (400). "
     "ASSET-MAINTENANCE B (SELF-SIGNED, AM-B): BREAKING — task_kind có giá trị thứ năm maintenance; chỉ mục tiêu tủ/node, log ở done, default sync bundle thêm maintenance_assets. "
     "POLE-STATUS-SOURCE (SELF-SIGNED, PSS-1…PSS-4): current_status trên chi tiết cột trả nguồn đã xác lập phân loại, thêm repair và work_order_id của phiếu nghiệm thu nếu được phép đọc. "
+    "v1.27 (REPORT-PERIOD, SELF-SIGNED — drift RP-1…RP-9): báo cáo dashboard theo kỳ — as_of trên fixture-status, warranty và maintenance-due; GET /statistics/faults, /statistics/overdue-repairs, /statistics/iot-alerts; from/to trên GET /faults và report-email; open_overdue tính tại cuối đêm to. "
     "Sinh bằng docs/openapi/tools/gen_consolidated_spec.py từ docs/openapi/luxmap-v1.json (spec xuất từ "
     f"code, {n_from_code} operation implemented) cộng các endpoint Contract chưa có code (x-luxmap-status = "
     "not_implemented). Quy ước: JSON snake_case, enum chuỗi thường, ISO 8601 UTC hậu tố Z, EPSG:4326, "
@@ -465,7 +466,13 @@ SUMMARY[("get", "/api/v1/statistics/fixture-status")] = (
 SUMMARY[("get", "/api/v1/statistics/work-orders")] = (
     "[TẠM — STAT-WO ST-12] Đếm phiếu theo wo_status và task_kind; lọc scheduled_date không cửa sổ mặc định, tuyến gồm target survey; nhóm maintenance sau pole_gps_update, lọc tuyến loại maintenance không tuyến (AM-B); format=csv")
 SUMMARY[("get", "/api/v1/statistics/repair-timeliness")] = (
-    "[TẠM — BE-28] Phiếu sửa chữa xong trong các đêm from..to: đúng hạn / trễ / không hạn, on_time_rate; open_overdue tính tới hiện tại")
+    "[TẠM — BE-28] Phiếu sửa chữa xong trong các đêm from..to: đúng hạn / trễ / không hạn, on_time_rate; open_overdue tính tại cuối đêm to (RP-5)")
+SUMMARY[("get", "/api/v1/statistics/faults")] = (
+    "[TẠM — REPORT-PERIOD] Sự cố phát hiện / xử lý xong trong kỳ và còn mở tại cuối kỳ, theo fault_type và data_source; format=csv")
+SUMMARY[("get", "/api/v1/statistics/overdue-repairs")] = (
+    "[TẠM — REPORT-PERIOD] Danh sách phiếu sửa chữa quá hạn tại cuối đêm to, khớp open_overdue; format=csv")
+SUMMARY[("get", "/api/v1/statistics/iot-alerts")] = (
+    "[TẠM — REPORT-PERIOD] Đợt cảnh báo IoT trong kỳ theo anomaly_code, kèm số node và mốc recorded_since; format=csv")
 SUMMARY[("post", "/api/v1/qr-codes")] = (
     "[TẠM — CITIZEN-QR] Cấp mã QR cho cột (thu hồi mã đang dùng nếu có); url là trang công khai web vẽ thành ảnh QR")
 SUMMARY[("post", "/api/v1/qr-codes/{qrId}/revoke")] = "[TẠM — CITIZEN-QR] Thu hồi mã QR; mã đã thu hồi không dùng lại được (409)"

@@ -61,4 +61,4 @@ public sealed record MaintenanceHistoryFilter(MaintenanceAssetKind? AssetKind = 
 public sealed record MaintenanceDueFilter(MaintenanceAssetKind? AssetKind = null, string? AssetId = null,
     IReadOnlyList<string>? Communes = null, IReadOnlyList<DataSource>? Sources = null, string? CabinetId = null,
     IReadOnlyList<MaintenanceStatus>? Statuses = null, DateOnly? DueFrom = null, DateOnly? DueTo = null,
-    string Sort = "next_maintenance_due");
+    string Sort = "next_maintenance_due", DateOnly? AsOf = null);

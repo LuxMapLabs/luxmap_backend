@@ -38,7 +38,7 @@ public sealed partial class AssetMaintenanceService(LuxMapDbContext db, IMainten
     {
         AssetKind = MaintenanceAssetKind.Cabinet, AssetId = c.CabinetId, CabinetId = c.CabinetId, CommuneId = c.CommuneId,
         DataSource = c.DataSource, Lat = c.Geom.Y, Lng = c.Geom.X, InstallDate = c.InstallDate,
-        MaintenanceIntervalMonths = c.MaintenanceIntervalMonths, AssetCreatedAt = c.CreatedAt,
+        MaintenanceIntervalMonths = c.MaintenanceIntervalMonths, AssetCreatedAt = c.CreatedAt, AssetRetiredAt = c.RetiredAt,
     });
 
     private IQueryable<MaintenanceAssetRow> Assets(MaintenanceAssetKind? kind, bool inServiceOnly = false) => kind switch
@@ -180,7 +180,7 @@ public sealed partial class AssetMaintenanceService(LuxMapDbContext db, IMainten
     }
 
     /// <summary>Adds calendar months to the last visit's local date or the installation date (PostgreSQL clamps month ends).</summary>
-    private IQueryable<DueRow> Dates(IQueryable<MaintenanceAssetRow> assets)
+    private IQueryable<DueRow> Dates(IQueryable<MaintenanceAssetRow> assets, DateTime? before = null)
     {
         var zone = calendar.TimeZone;
         var last = assets.Select(a => new
@@ -188,9 +188,9 @@ public sealed partial class AssetMaintenanceService(LuxMapDbContext db, IMainten
             Asset = a,
             // UNION's projected kind is a CLR enum constant (integer in SQL), whereas the stored
             // history kind uses a text converter. Match the typed XOR references, not those two SQL types.
-            Last = db.Set<AssetMaintenance>().Where(m =>
-                (a.AssetKind == MaintenanceAssetKind.Cabinet && m.CabinetId == a.AssetId) ||
-                (a.AssetKind == MaintenanceAssetKind.IotNode && m.NodeId == a.AssetId))
+            Last = db.Set<AssetMaintenance>().Where(m => (before == null || m.PerformedAt < before) &&
+                ((a.AssetKind == MaintenanceAssetKind.Cabinet && m.CabinetId == a.AssetId) ||
+                (a.AssetKind == MaintenanceAssetKind.IotNode && m.NodeId == a.AssetId)))
                 .Max(m => (DateTime?)m.PerformedAt),
         });
         return from a in last
@@ -224,19 +224,23 @@ public sealed partial class AssetMaintenanceService(LuxMapDbContext db, IMainten
         ValidateTarget(filter.AssetKind, filter.AssetId);
         if (filter.DueFrom > filter.DueTo) throw OptionalJson.Invalid("due_to");
         var communes = CommuneFilter.Narrow(scope.Scope, filter.Communes);
-        var assets = Assets(filter.AssetKind, inServiceOnly: true);
+        NightRange.Require(("as_of", filter.AsOf));
+        DateTime? end = filter.AsOf is { } day ? calendar.EndOfDayUtc(day) : null;
+        var assets = end is { } standing
+            ? Assets(filter.AssetKind).Where(a => a.AssetCreatedAt < standing && (a.AssetRetiredAt == null || a.AssetRetiredAt >= standing))
+            : Assets(filter.AssetKind, inServiceOnly: true);
         if (communes is not null) assets = assets.Where(a => communes.Contains(a.CommuneId));
         if (filter.AssetId is { } id) assets = assets.Where(a => a.AssetId == id);
         if (filter.CabinetId is { } cabinet) assets = assets.Where(a => a.CabinetId == cabinet);
         if (filter.Sources is { } sources) assets = assets.Where(a => sources.Contains(a.DataSource));
-        var rows = Dates(assets);
+        var rows = Dates(assets, end);
         var statuses = filter.Statuses ?? [MaintenanceStatus.Due, MaintenanceStatus.Overdue];
         if (statuses.Any(s => !Enum.IsDefined(s))) throw OptionalJson.Invalid("status");
         var unknown = statuses.Contains(MaintenanceStatus.Unknown);
         var due = statuses.Contains(MaintenanceStatus.Due);
         var overdue = statuses.Contains(MaintenanceStatus.Overdue);
         var upcoming = statuses.Contains(MaintenanceStatus.Upcoming);
-        var today = Today;
+        var today = filter.AsOf ?? Today;
         rows = rows.Where(r => (unknown && r.Next == null) || (due && r.Next == today) || (overdue && r.Next < today) || (upcoming && r.Next > today));
         if (filter.DueFrom is { } from) rows = rows.Where(r => r.Next >= from);
         if (filter.DueTo is { } to) rows = rows.Where(r => r.Next <= to);

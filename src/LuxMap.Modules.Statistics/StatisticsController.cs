@@ -40,20 +40,22 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status502BadGateway)]
     public Task<ReportEmailResult> SendReportEmailAsync(IFormFile? file, [FromForm] string? target,
         [FromForm(Name = "segment_id")] string? segmentId, [FromForm] string? note,
+        [FromForm] string? from, [FromForm] string? to,
         [FromServices] ReportEmailService reports, CancellationToken ct)
     {
         if (Request.Form.ContainsKey("recipients") || Request.Form.Files.GetFiles("recipients").Count > 0)
             throw ReportEmailService.Invalid("recipients", "Người nhận do LuxMap xác định.");
         if (Request.Form.Files.GetFiles("file").Count > 1)
             throw ReportEmailService.Invalid("file", "Chỉ được gửi một file PDF.");
-        return reports.SendAsync(file, target, segmentId, note, ct);
+        return reports.SendAsync(file, target, segmentId, note, from, to, ct);
     }
 
     /// <summary>Poles by fixture status, one row per group; <c>data_source</c> is always a group.</summary>
     /// <remarks>
     /// <c>group_by</c> adds <c>commune</c> and/or <c>segment</c>. <c>data_source</c> defaults to everything except
     /// <c>calibration_rig</c>, as on the map. A pole no sweep has covered counts as <c>unknown</c> AND in
-    /// <c>never_surveyed</c>. Only groups that have poles come back.
+    /// <c>never_surveyed</c>. Only groups that have poles come back. <c>as_of=YYYY-MM-DD</c> gives the figures at the end of
+    /// that night, rebuilt from the recorded observations: the poles standing then, each at its latest observation by then.
     /// </remarks>
     [HttpGet("fixture-status")]
     [Authorize(Policy = LuxMapPolicies.ReadStatistics)]
@@ -67,6 +69,7 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
         [FromQuery(Name = "commune_id")] string[]? communeId,
         [FromQuery(Name = "segment_id")] string? segmentId,
         [FromQuery(Name = "data_source")] string? dataSource,
+        [FromQuery(Name = "as_of")] DateOnly? asOf,
         [FromQuery] string? format,
         CancellationToken ct)
     {
@@ -76,9 +79,11 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
                 WireEnum.ParseCsv<StatisticsDimension>(groupBy, "group_by") ?? [],
                 CommuneFilter.Narrow(scopeAccessor.Scope, communeId),
                 string.IsNullOrWhiteSpace(segmentId) ? null : segmentId.Trim(),
-                WireEnum.ParseCsv<DataSource>(dataSource, "data_source")),
+                WireEnum.ParseCsv<DataSource>(dataSource, "data_source"),
+                asOf),
             ct);
-        return csv ? Csv(body.Rows, "fixture-status", body.AsOf) : body;
+        if (!csv) return body;
+        return body.AsOfNight is { } night ? Csv(body.Rows, "fixture-status", night) : Csv(body.Rows, "fixture-status", body.AsOf);
     }
 
     /// <summary>Citizen feedback queue items by status (ST-13).</summary>
@@ -154,7 +159,7 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
                 WireEnum.ParseCsv<DataSource>(dataSource, "data_source"), from, to), ct);
     }
 
-    /// <summary>Repair work orders finished in the nights <c>from</c>..<c>to</c>, on time or late, plus those overdue now.</summary>
+    /// <summary>Repair work orders finished in the nights <c>from</c>..<c>to</c>, on time or late, plus those overdue at the end of <c>to</c>.</summary>
     /// <remarks>
     /// Nights, not calendar days: a repair finished at 01:00 belongs to the night before, like the agenda. Both
     /// bounds are optional — the last 30 nights by default. <c>group_by=commune</c> splits by commune;
@@ -231,6 +236,7 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
     /// from today through <c>today + within_days</c> (default 90), <c>active</c> after, <c>unknown</c> when no expiry is on
     /// record or no lamp is in service. <c>data_source</c> is the pole's and defaults to everything except
     /// <c>calibration_rig</c>. <c>format=csv</c> returns every matching row (no paging, at most 10 000 — else 413).
+    /// <c>as_of=YYYY-MM-DD</c> reads that calendar day as today, over the poles and fittings in place at its end.
     /// </remarks>
     [HttpGet("warranty")]
     [Authorize(Policy = LuxMapPolicies.ReadStatistics)]
@@ -245,6 +251,7 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
         [FromQuery(Name = "segment_id")] string? segmentId,
         [FromQuery(Name = "data_source")] string? dataSource,
         [FromQuery(Name = "within_days")] int? withinDays,
+        [FromQuery(Name = "as_of")] DateOnly? asOf,
         [FromQuery] string? format,
         PageQuery page,
         CancellationToken ct)
@@ -256,7 +263,8 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
                 CommuneFilter.Narrow(scopeAccessor.Scope, communeId),
                 string.IsNullOrWhiteSpace(segmentId) ? null : segmentId.Trim(),
                 WireEnum.ParseCsv<DataSource>(dataSource, "data_source"),
-                withinDays),
+                withinDays,
+                asOf),
             csv ? null : page.ToPageRequest(),
             ct);
         return csv ? Csv(body.Items, "warranty", body.Today) : body;
@@ -289,6 +297,85 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
             CommuneFilter.Narrow(scopeAccessor.Scope, communeId),
             WireEnum.ParseCsv<DataSource>(dataSource, "data_source"), withinDays), csv ? null : page.ToPageRequest(), ct);
         return csv ? Csv(body.Items, "asset-warranty", body.Today) : body;
+    }
+
+    /// <summary>Faults detected and resolved in the nights <c>from</c>..<c>to</c>, and those still open at their end.</summary>
+    /// <remarks>
+    /// The last 30 nights by default. One row per <c>data_source</c> (default: all but <c>calibration_rig</c>) and fault type.
+    /// <c>segment_id</c> matches the fault's segment, as on <c>GET /faults</c>.
+    /// </remarks>
+    [HttpGet("faults")]
+    [Authorize(Policy = LuxMapPolicies.ReadStatistics)]
+    [ProducesResponseType<FaultPeriodStatistics>(StatusCodes.Status200OK, "application/json")]
+    [CsvExport]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status413PayloadTooLarge)]
+    public async Task<ActionResult<FaultPeriodStatistics>> FaultsAsync(
+        [FromQuery(Name = "commune_id")] string[]? communeId,
+        [FromQuery(Name = "segment_id")] string? segmentId,
+        [FromQuery(Name = "data_source")] string? dataSource,
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        [FromQuery] string? format,
+        CancellationToken ct)
+    {
+        var csv = CsvExport.IsRequested(format);
+        var body = await service.FaultsAsync(
+            new FaultPeriodQuery(
+                CommuneFilter.Narrow(scopeAccessor.Scope, communeId),
+                string.IsNullOrWhiteSpace(segmentId) ? null : segmentId.Trim(),
+                WireEnum.ParseCsv<DataSource>(dataSource, "data_source"), from, to), ct);
+        return csv ? Csv(body.Rows, "faults", body.To) : body;
+    }
+
+    /// <summary>Repair work orders overdue at the end of night <c>to</c> (tonight by default), longest first.</summary>
+    /// <remarks>The list behind <c>open_overdue</c> of <c>repair-timeliness</c>. <c>format=csv</c> returns every row.</remarks>
+    [HttpGet("overdue-repairs")]
+    [Authorize(Policy = LuxMapPolicies.ReadStatistics)]
+    [ProducesResponseType<OverdueRepairList>(StatusCodes.Status200OK, "application/json")]
+    [CsvExport]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status413PayloadTooLarge)]
+    public async Task<ActionResult<OverdueRepairList>> OverdueRepairsAsync(
+        [FromQuery(Name = "commune_id")] string[]? communeId,
+        [FromQuery(Name = "segment_id")] string? segmentId,
+        [FromQuery] DateOnly? to,
+        [FromQuery] string? format, PageQuery page, CancellationToken ct)
+    {
+        var csv = CsvExport.IsRequested(format);
+        var body = await service.OverdueRepairsAsync(new OverdueRepairQuery(
+            CommuneFilter.Narrow(scopeAccessor.Scope, communeId),
+            string.IsNullOrWhiteSpace(segmentId) ? null : segmentId.Trim(), to), csv ? null : page.ToPageRequest(), ct);
+        return csv ? Csv(body.Items, "overdue-repairs", body.To) : body;
+    }
+
+    /// <summary>IoT diagnostic anomalies observed in the nights <c>from</c>..<c>to</c> (last 30 by default).</summary>
+    /// <remarks>
+    /// Every <c>data_source</c> by default. There is no history of normal, stale or silent nodes; <c>recorded_since</c> is
+    /// where the anomaly record begins.
+    /// </remarks>
+    [HttpGet("iot-alerts")]
+    [Authorize(Policy = LuxMapPolicies.ReadStatistics)]
+    [ProducesResponseType<IotAlertStatistics>(StatusCodes.Status200OK, "application/json")]
+    [CsvExport]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status413PayloadTooLarge)]
+    public async Task<ActionResult<IotAlertStatistics>> IotAlertsAsync(
+        [FromQuery(Name = "commune_id")] string[]? communeId,
+        [FromQuery(Name = "data_source")] string? dataSource,
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        [FromQuery] string? format,
+        CancellationToken ct)
+    {
+        var csv = CsvExport.IsRequested(format);
+        var body = await service.IotAlertsAsync(new IotAlertQuery(
+            CommuneFilter.Narrow(scopeAccessor.Scope, communeId),
+            WireEnum.ParseCsv<DataSource>(dataSource, "data_source"), from, to), ct);
+        return csv ? Csv(body.Rows, "iot-alerts", body.To) : body;
     }
 
     private FileContentResult Csv<T>(IReadOnlyCollection<T> rows, string name, DateTime asOf)
