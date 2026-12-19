@@ -81,6 +81,10 @@ public sealed class FaultReviewService(
             throw Error("FAULT_IN_ACTIVE_REPAIR", HttpStatusCode.Conflict, ("fault_id", id), ("work_order_id", repairId));
         }
 
+        var reports = await inspections.ReportsAsync([id], ct);
+        if (target == FaultStatus.Rejected && FaultReviewRules.ReportedToAdmin(fault, reports.GetValueOrDefault(id)))
+            throw Error("FAULT_REPORTED_TO_ADMIN", HttpStatusCode.Conflict, ("fault_id", id));
+
         var awaiting = await inspections.AwaitingInspectionAsync([id], ct);
         var foundAbsent = awaiting.GetValueOrDefault(id);
         var transition = target != fault.FaultStatus;

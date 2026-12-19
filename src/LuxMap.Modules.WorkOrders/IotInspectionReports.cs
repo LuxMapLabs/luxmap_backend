@@ -30,6 +30,8 @@ public sealed partial class WorkOrderService
     {
         var ids = links.Select(l => l.FaultId).ToArray();
         var faults = await db.Set<Fault>().Where(f => ids.Contains(f.FaultId)).ToDictionaryAsync(f => f.FaultId, ct);
+        if (outcomes.Any(o => o.Diagnosis == "iot_measurement_fault" && !FaultStatusSets.IsOpen(faults[o.FaultId].FaultStatus)))
+            throw Error("INVALID_STATE_TRANSITION", HttpStatusCode.Conflict);
         // Validate the entire submission before staging reports, deliveries or notifications.
         foreach (var outcome in outcomes)
         {
@@ -126,17 +128,28 @@ public sealed class IotInspectionReportService(LuxMapDbContext db, ICurrentActor
         // Same lock order as engineer submission/manager return, preventing completion of a superseded report.
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM work_order WHERE work_order_id = {report.WorkOrderId} FOR UPDATE", ct);
         await db.Entry(report).ReloadAsync(ct);
+        await FaultLocks.LockAsync(db, [report.FaultId], ct);
+        var fault = await db.Set<Fault>().SingleOrDefaultAsync(f => f.FaultId == report.FaultId, ct)
+            ?? throw new LuxMapException("FAULT_NOT_FOUND", HttpStatusCode.NotFound, "Không tìm thấy sự cố.");
         if (report.CompletedAt != null) return Item(report);
         if (report.Diagnosis != "iot_measurement_fault" || report.SupersededAt != null)
             throw new LuxMapException("IOT_INSPECTION_REPORT_NOT_ALLOWED", HttpStatusCode.Conflict, "Report is not an active IoT measurement report.");
+        if (!FaultStatusSets.IsOpen(fault.FaultStatus))
+            throw new LuxMapException("IOT_INSPECTION_REPORT_NOT_ALLOWED", HttpStatusCode.Conflict, "Sự cố đã đóng.");
         var now = UtcMicrosecondClock.UtcNow();
+        var before = new { Report = Item(report), Fault = new { fault.FaultStatus, fault.ResolvedAt, fault.ResolvedBy, fault.UpdatedAt } };
+        fault.FaultStatus = FaultStatus.Resolved;
+        fault.ResolvedAt = now;
+        fault.ResolvedBy = actor.UserId;
+        fault.UpdatedAt = now;
         report.CompletedAt = now; report.CompletedBy = actor.UserId; report.CompletionNote = note.Trim();
         var managers = await Notifier.ManagersCoveringAsync(db, [report.CommuneId], ct);
         Notifier.Stage(db, new(NotificationType.FaultReported, report.CommuneId, NotificationEntityType.WorkOrder,
             report.WorkOrderId, "Admin đã kiểm tra IoT đo sai", $"{report.FaultId}: {report.CompletionNote}"),
             managers.Append(report.ReportedBy), actor.UserId, now);
-        audit.Record(new(now, AuditActorKind.User, actor.UserId, actor.Role, report.CommuneId, AuditEntityType.WorkOrder,
-            report.WorkOrderId, AuditAction.DetailsChanged, null, Item(report), note));
+        audit.Record(new(now, AuditActorKind.User, actor.UserId, actor.Role, fault.CommuneId,
+            AuditEntityType.Fault, fault.FaultId, AuditAction.Completed, before,
+            new { Report = Item(report), Fault = new { fault.FaultStatus, fault.ResolvedAt, fault.ResolvedBy, fault.UpdatedAt } }, note));
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return Item(report);
     }
 }
