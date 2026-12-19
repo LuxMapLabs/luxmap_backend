@@ -13,7 +13,7 @@ public static class FaultReviewRules
     /// A fault is reviewable while it is open and no repair holds it (WO-10). Advisory for the UI:
     /// a concurrent change can still turn the PATCH into a 409.
     /// </summary>
-    public static string[] AllowedActions(Fault fault, bool heldByRepair, bool foundAbsent = false)
+    public static string[] AllowedActions(Fault fault, bool heldByRepair, bool foundAbsent = false, bool reportedToAdmin = false)
     {
         if (heldByRepair || !FaultStatusSets.IsOpen(fault.FaultStatus))
         {
@@ -24,11 +24,11 @@ public static class FaultReviewRules
         if (fault.FaultStatus == FaultStatus.Detected)
         {
             actions.Add("confirm");
-            actions.Add("reject");
+            if (!reportedToAdmin && fault.AdminReportedAt is null) actions.Add("reject");
         }
         else if (RejectableWhenConfirmed(fault, foundAbsent))
         {
-            actions.Add("reject");
+            if (!reportedToAdmin && fault.AdminReportedAt is null) actions.Add("reject");
         }
 
         if (Reclassifiable.Contains(fault.EffectiveType))
@@ -40,6 +40,10 @@ public static class FaultReviewRules
         actions.Add("edit_note");
         return [.. actions];
     }
+
+    public static bool ReportedToAdmin(Fault fault, IEnumerable<InspectionReportReference>? reports)
+        => fault.AdminReportedAt is not null || reports?.Any(r => r.Diagnosis == "iot_measurement_fault"
+            && r.Status is "reported" or "completed") == true;
 
     /// <summary>The only transitions PATCH makes (D-2); the rest belong to repair work orders.</summary>
     public static bool IsReviewTransition(Fault fault, FaultStatus to, bool foundAbsent = false)

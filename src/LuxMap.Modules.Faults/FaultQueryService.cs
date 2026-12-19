@@ -177,7 +177,8 @@ public sealed class FaultQueryService(LuxMapDbContext db, IActiveWorkOrderLookup
             ReviewNote = row.Fault.ReviewNote,
             AllowedActions = reviewer
                 ? FaultReviewRules.AllowedActions(row.Fault, repairs.ContainsKey(row.Fault.FaultId),
-                    awaiting.GetValueOrDefault(row.Fault.FaultId))
+                    awaiting.GetValueOrDefault(row.Fault.FaultId),
+                    FaultReviewRules.ReportedToAdmin(row.Fault, inspectionReports.GetValueOrDefault(row.Fault.FaultId)))
                 : [],
             NeedsInspection = FaultStatusSets.IsOpen(row.Fault.FaultStatus) && awaiting.ContainsKey(row.Fault.FaultId),
         }).ToArray();

@@ -1,5 +1,15 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## IoT inspection Admin handoff lifecycle
+
+User-approved change: active `iot_measurement_fault` inspection reports transfer fault resolution to System Administrator.
+Manager PATCH rejection returns 409 `FAULT_REPORTED_TO_ADMIN` after handoff. Fault `allowed_actions` omits `reject`.
+Manager verification of the inspection preserves the fault status while it awaits Admin.
+Admin POST `/api/v1/iot/inspection-reports/{id}/complete` atomically completes the report and sets the fault to `resolved`, with `resolved_at`, `resolved_by` and one audit event containing both snapshots.
+Superseded reports do not hold rejection permission. Existing completed reports remain idempotent and are not rewritten automatically.
+FE integration and examples: `docs/IOT-ADMIN-HANDOFF-FE.md`.
+
+
 ## APH-2 — chọn ảnh chính cho cột / tủ (18/12/2026)
 
 **FE yêu cầu, Mỹ chuyển 18/12/2026 · SELF-SIGNED, nền tạm tới FW kế tiếp.** Contract giữ version hiện hành. Có migration (`AddAssetPhotoCover`).

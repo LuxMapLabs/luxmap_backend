@@ -706,7 +706,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             await LockRepairOrderAsync(wo, ct);
         else if (action is "start" or "cancel")
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM work_order WHERE work_order_id = {id} FOR UPDATE", ct);
-        if (wo.TaskKind == TaskKind.Inspection && action is "complete" or "return" or "cancel")
+        if (wo.TaskKind == TaskKind.Inspection && action is "complete" or "return" or "cancel" or "verify")
         {
             await db.Database.ExecuteSqlAsync($"SELECT 1 FROM work_order WHERE work_order_id = {id} FOR UPDATE", ct);
             await db.Entry(wo).ReloadAsync(ct);
@@ -733,6 +733,8 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             throw Error("AFTER_EVIDENCE_REQUIRED", HttpStatusCode.Conflict);
         var links = await db.Set<WorkOrderFault>().Where(x => x.WorkOrderId == id).ToListAsync(ct);
         var ids = links.Select(x => x.FaultId).ToArray();
+        if (wo.TaskKind == TaskKind.Inspection)
+            await FaultLocks.LockAsync(db, ids, ct);
         var targets = await db.Set<WorkOrderPoleTarget>().Where(x => x.WorkOrderId == id).OrderBy(x => x.Position).ToListAsync(ct);
         var assetTargets = await db.Set<WorkOrderAssetTarget>().Where(t => t.WorkOrderId == id).OrderBy(t => t.Position).ToListAsync(ct);
         var before = Snapshot(wo, ids, links: links);
@@ -813,7 +815,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             }
         }
         // Drift FR-2a (C): verifying an inspection IS the Manager confirming what the engineer saw.
-        // IoT fault_absent is a Manager rejection; inconclusive remains pending. Other channels keep FR-2a.
+        // IoT measurement reports await Admin resolution; inconclusive remains pending. Other channels keep FR-2a.
         if (wo.TaskKind == TaskKind.Inspection && action == "verify")
         {
             var decided = links.Where(x => x.InspectionOutcome is InspectionOutcome.FaultPresent or InspectionOutcome.FaultAbsent)
@@ -823,8 +825,11 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             var faults = await db.Set<Fault>().Where(x => decidedIds.Contains(x.FaultId)).ToListAsync(ct);
             foreach (var fault in faults)
             {
+                // An IoT measurement report hands this fault to Admin, including after completion.
+                if (measurementFaults.Contains(fault.FaultId) || FaultReviewRules.ReportedToAdmin(fault, null))
+                { skipped.Add(fault.FaultId); continue; }
                 if (fault.FaultStatus != FaultStatus.Detected) { skipped.Add(fault.FaultId); continue; }
-                var absent = decided[fault.FaultId] == InspectionOutcome.FaultAbsent || measurementFaults.Contains(fault.FaultId);
+                var absent = decided[fault.FaultId] == InspectionOutcome.FaultAbsent;
                 if (absent && fault.SourceChannel != SourceChannel.Iot) continue;
                 var target = absent ? FaultStatus.Rejected : FaultStatus.Confirmed;
                 transitions.Apply(fault, target, now, ActorId);
