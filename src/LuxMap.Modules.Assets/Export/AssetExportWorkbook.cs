@@ -107,6 +107,13 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
             var book = package.WorkbookPart!;
             var sharedStrings = book.SharedStringTablePart?.SharedStringTable?.Elements<SharedStringItem>()
                 .Select(item => item.InnerText).ToArray() ?? [];
+            // Optional decimal placeholders can leave a trailing separator on whole numbers.
+            // General retains fractional values and lets Excel apply the user's decimal separator.
+            var stylesheet = book.WorkbookStylesPart!.Stylesheet!;
+            foreach (var format in stylesheet.NumberingFormats!.Elements<NumberingFormat>())
+                if (format.FormatCode?.Value is "0.######" or "0.##")
+                    format.FormatCode = "General";
+            stylesheet.Save();
             var dateStyle = DateStyle(book);
             foreach (var layout in WorkbookSheets.All)
             {
