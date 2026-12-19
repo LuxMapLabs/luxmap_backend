@@ -22,7 +22,7 @@ public sealed class MaintenanceNodeLookup : IMaintenanceNodeLookup
            {
                AssetKind = MaintenanceAssetKind.IotNode, AssetId = node.NodeId, CabinetId = node.CabinetId,
                CommuneId = node.CommuneId, DataSource = node.DataSource, InstallDate = node.InstallDate,
-               MaintenanceIntervalMonths = node.MaintenanceIntervalMonths, AssetCreatedAt = node.CreatedAt,
+               MaintenanceIntervalMonths = node.MaintenanceIntervalMonths, AssetCreatedAt = node.CreatedAt, AssetRetiredAt = null,
                Lat = cabinet == null ? null : cabinet.Geom.Y, Lng = cabinet == null ? null : cabinet.Geom.X,
            };
 

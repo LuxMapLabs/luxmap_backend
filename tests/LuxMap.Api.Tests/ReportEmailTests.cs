@@ -70,6 +70,8 @@ public sealed class ReportEmailTests(AssetImportFixture fixture)
             using var form = Form("superiors", Pdf);
             form.Add(new StringContent(segment), "segment_id");
             form.Add(new StringContent("<b>Private note</b>"), "note");
+            form.Add(new StringContent("2026-09-01"), "from");
+            form.Add(new StringContent("2026-09-30"), "to");
             using var response = await client.PostAsync(Path, form);
             var json = await response.Content.ReadFromJsonAsync<JsonElement>();
             Assert.True(response.IsSuccessStatusCode, json.ToString());
@@ -78,6 +80,7 @@ public sealed class ReportEmailTests(AssetImportFixture fixture)
             var output = json.GetProperty("recipients").EnumerateArray().ToArray();
             Assert.Equal(new[] { "A Failed", "B Accepted" }, output.Select(r => r.GetProperty("display_name").GetString()));
             Assert.Equal(new[] { "failed", "sent" }, output.Select(r => r.GetProperty("status").GetString()));
+            Assert.All(mail.Messages, m => Assert.Contains("đêm 01/09/2026 đến đêm 30/09/2026", m.Body));
             Assert.DoesNotContain("@example.test", json.ToString());
             Assert.Equal(contacts.Take(2).Select(c => c.Email), mail.Messages.Select(m => m.ToAddress));
             var fileName = json.GetProperty("file_name").GetString();

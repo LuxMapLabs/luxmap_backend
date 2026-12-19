@@ -18,6 +18,9 @@ public sealed record FixtureStatusStatistics
 {
     public required DateTime AsOf { get; init; }
 
+    /// <summary>The <c>as_of</c> night asked for; <c>null</c> = the current figures. <c>as_of</c> is then the instant it ended.</summary>
+    public required DateOnly? AsOfNight { get; init; }
+
     /// <summary>The dimensions the rows are grouped by, <c>data_source</c> first.</summary>
     public required IReadOnlyList<string> GroupBy { get; init; }
 
@@ -79,7 +82,7 @@ public sealed record RepairTimelinessRow
     /// <summary><c>on_time / (on_time + late)</c>, 4 decimals; <c>null</c> when nothing finished had a due date.</summary>
     public required double? OnTimeRate { get; init; }
 
-    /// <summary>Repair work orders not finished whose due date is already behind tonight — as of now, whatever the window.</summary>
+    /// <summary>Repair work orders overdue at the end of night <c>to</c>: not finished by then and due before that night.</summary>
     public required int OpenOverdue { get; init; }
 }
 
@@ -420,4 +423,92 @@ public sealed record CitizenScreeningVersion
 
     /// <summary>Photos in these reports carrying a hint of this version.</summary>
     public required int Photos { get; init; }
+}
+
+/// <summary><c>GET /statistics/faults</c>: faults over the nights <c>from</c>..<c>to</c> and those still open at the end.</summary>
+public sealed record FaultPeriodStatistics
+{
+    public required DateOnly From { get; init; }
+    public required DateOnly To { get; init; }
+
+    /// <summary>The instant the open figures describe: the end of night <c>to</c>, or now while it is still running.</summary>
+    public required DateTime AsOf { get; init; }
+
+    public required IReadOnlyList<FaultPeriodRow> Rows { get; init; }
+}
+
+/// <summary>One <c>data_source</c> and fault type with at least one figure. Totals are sums over rows.</summary>
+public sealed record FaultPeriodRow
+{
+    public required DataSource DataSource { get; init; }
+    public required FaultType FaultType { get; init; }
+
+    /// <summary>Detected during the period, rejected ones included.</summary>
+    public required int Detected { get; init; }
+
+    /// <summary>The part of <see cref="Detected"/> rejected since.</summary>
+    public required int DetectedRejected { get; init; }
+
+    /// <summary>Resolved during the period, whenever it was detected.</summary>
+    public required int Completed { get; init; }
+
+    public required int OpenDetected { get; init; }
+    public required int OpenConfirmed { get; init; }
+    public required int OpenInProgress { get; init; }
+
+    /// <summary>Open at the end and on no work order then. A subset of the three open figures.</summary>
+    public required int OpenUnassigned { get; init; }
+}
+
+/// <summary><c>GET /statistics/overdue-repairs</c>: repair orders overdue at the end of night <c>to</c>, longest first.</summary>
+public sealed record OverdueRepairList
+{
+    public required DateOnly To { get; init; }
+    public required int Page { get; init; }
+    public required int PageSize { get; init; }
+    public required int Total { get; init; }
+    public required IReadOnlyList<OverdueRepairItem> Items { get; init; }
+}
+
+public sealed record OverdueRepairItem
+{
+    public required string WorkOrderId { get; init; }
+    public required string Title { get; init; }
+    public required string CommuneId { get; init; }
+    public required string? SegmentId { get; init; }
+    public required DateOnly? ScheduledDate { get; init; }
+    public required DateOnly DueDate { get; init; }
+
+    /// <summary>Nights between <c>due_date</c> and <c>to</c>.</summary>
+    public required int OverdueNights { get; init; }
+
+    /// <summary>The order's status today, which may have moved on since <c>to</c>.</summary>
+    public required WorkOrderStatus WoStatus { get; init; }
+}
+
+/// <summary><c>GET /statistics/iot-alerts</c>: the diagnostic anomalies observed during the period.</summary>
+public sealed record IotAlertStatistics
+{
+    public required DateOnly From { get; init; }
+    public required DateOnly To { get; init; }
+    public required DateTime AsOf { get; init; }
+
+    /// <summary>The oldest anomaly on record in this scope; <c>null</c> = none. Nothing is known before it.</summary>
+    public required DateTime? RecordedSince { get; init; }
+
+    /// <summary>Nodes on the register now that existed at the end of the period.</summary>
+    public required int NodeCount { get; init; }
+
+    public required int NodesWithAlert { get; init; }
+    public required int NodesWithOpenAlert { get; init; }
+    public required IReadOnlyList<IotAlertRow> Rows { get; init; }
+}
+
+public sealed record IotAlertRow
+{
+    public required DataSource DataSource { get; init; }
+    public required string AnomalyCode { get; init; }
+    public required int Alerts { get; init; }
+    public required int Nodes { get; init; }
+    public required int OpenAtEnd { get; init; }
 }

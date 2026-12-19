@@ -40,6 +40,10 @@ public sealed record WarrantyOptions
         Zone();
     }
 
+    /// <summary>The instant calendar day <paramref name="day"/> ends in the communes' zone.</summary>
+    public DateTime EndOfDayUtc(DateOnly day)
+        => TimeZoneInfo.ConvertTimeToUtc(day.AddDays(1).ToDateTime(TimeOnly.MinValue), Zone());
+
     public TimeZoneInfo Zone()
     {
         try { return TimeZoneInfo.FindSystemTimeZoneById(TimeZone); }
@@ -55,8 +59,11 @@ public sealed class WarrantyCalendar(WarrantyOptions options, TimeProvider clock
 {
     public int DefaultExpiringWithinDays => options.ExpiringWithinDays;
 
+    public DateTime EndOfDayUtc(DateOnly day) => options.EndOfDayUtc(day);
+
     /// <param name="expiringWithinDays">Overrides the configured window for one request (<c>within_days</c>).</param>
-    public WarrantyWindow Window(int? expiringWithinDays = null)
-        => new(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), options.Zone()).DateTime),
+    /// <param name="today">A past report's day, read in place of today (<c>as_of</c>).</param>
+    public WarrantyWindow Window(int? expiringWithinDays = null, DateOnly? today = null)
+        => new(today ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), options.Zone()).DateTime),
             expiringWithinDays ?? options.ExpiringWithinDays);
 }

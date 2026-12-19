@@ -109,6 +109,26 @@ public sealed class WarrantyTests(AssetImportFixture factory) : IAsyncLifetime
     // ---- GET /statistics/warranty -----------------------------------------------------------------------
 
     [Fact]
+    public async Task As_of_reads_that_day_as_today()
+    {
+        var pole = await Plant(home, road, DataSource.Field, -30);
+        await Db(async db =>
+        {
+            using var system = db.EnterUnscopedSystemWriteBackdoor();
+            return await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE pole SET created_at = {clock.GetUtcNow().UtcDateTime.AddDays(-400)} WHERE pole_id = {pole}");
+        });
+        var day = Today.AddDays(-40).ToString("yyyy-MM-dd");
+
+        var body = await Get("manager", $"warranty?commune_id={home}&as_of={day}");
+
+        Assert.Equal(day, body.GetProperty("today").GetString());
+        var item = Assert.Single(body.GetProperty("items").EnumerateArray());
+        Assert.Equal("expiring", item.GetProperty("warranty_status").GetString());
+        Assert.Equal(10, item.GetProperty("days_remaining").GetInt32());
+    }
+
+    [Fact]
     public async Task Each_pole_carries_its_status_and_days_left_soonest_expiry_first_and_unknown_last()
     {
         var gone = await Plant(home, road, DataSource.Field, -30);

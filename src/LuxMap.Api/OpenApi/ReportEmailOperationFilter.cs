@@ -26,6 +26,8 @@ public sealed class ReportEmailOperationFilter : IOperationFilter
         };
         if (properties["note"] is OpenApiSchema note) note.MaxLength = 1000;
         if (properties["segment_id"] is OpenApiSchema segment) segment.MaxLength = 32;
+        foreach (var bound in new[] { "from", "to" })
+            if (properties[bound] is OpenApiSchema night) night.Format = "date";
 
         multipart.Encoding ??= new Dictionary<string, OpenApiEncoding>();
         multipart.Encoding["file"] = new OpenApiEncoding { ContentType = "application/pdf" };
