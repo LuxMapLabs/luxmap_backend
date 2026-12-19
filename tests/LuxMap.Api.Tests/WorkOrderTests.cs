@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -769,7 +770,7 @@ public partial class WorkOrderTests(AssetImportFixture factory, ITestOutputHelpe
     public async Task Concurrency_verify_return_has_one_success_one_conflict_and_one_audit()
     {
         var id = await Plant(WorkOrderStatus.Done);
-        var barrier = new SaveBarrier(id);
+        var barrier = new ReviewLockBarrier(id);
         await using var raceFactory = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
             services.AddDbContext<LuxMapDbContext>((_, options) => options.AddInterceptors(barrier))));
         using var client = raceFactory.CreateClient();
@@ -777,7 +778,7 @@ public partial class WorkOrderTests(AssetImportFixture factory, ITestOutputHelpe
         var responses = await Task.WhenAll(client.PostAsJsonAsync(Route + "/" + id + "/verify", new { note = "Accepted" }),
             client.PostAsJsonAsync(Route + "/" + id + "/return", new { note = "Check again" }));
         Assert.Equal(new[] { 200, 409 }, responses.Select(x => (int)x.StatusCode).Order());
-        Assert.Contains("CONCURRENT_MODIFICATION", await responses.Single(x => x.StatusCode == HttpStatusCode.Conflict).Content.ReadAsStringAsync());
+        Assert.Contains("INVALID_STATE_TRANSITION", await responses.Single(x => x.StatusCode == HttpStatusCode.Conflict).Content.ReadAsStringAsync());
         Assert.Equal(1, await AuditCount(id));
         Assert.Equal(2, barrier.Arrivals);
     }
@@ -1580,6 +1581,27 @@ public partial class WorkOrderTests(AssetImportFixture factory, ITestOutputHelpe
         {
             if (create ? data.Context!.ChangeTracker.Entries<WorkOrderFault>().Any(x => x.Entity.FaultId == id && x.State == EntityState.Added)
                 : data.Context!.ChangeTracker.Entries<WorkOrder>().Any(x => x.Entity.WorkOrderId == id && x.State == EntityState.Modified))
+            {
+                if (Interlocked.Increment(ref arrivals) == 2) ready.TrySetResult();
+                await ready.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+            }
+            return result;
+        }
+    }
+
+
+    // Rendezvous before the row lock: the losing request cannot reach SaveChanges while the winner holds it.
+    private sealed class ReviewLockBarrier(string id) : DbCommandInterceptor
+    {
+        private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int arrivals;
+        public int Arrivals => arrivals;
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
+            CommandEventData data, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("SELECT 1 FROM work_order WHERE work_order_id", StringComparison.Ordinal)
+                && command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal)
+                && command.Parameters.Cast<DbParameter>().Any(p => Equals(p.Value, id)))
             {
                 if (Interlocked.Increment(ref arrivals) == 2) ready.TrySetResult();
                 await ready.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
