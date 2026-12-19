@@ -235,7 +235,7 @@ public sealed class WorkOrdersController(WorkOrderService service, WorkOrderPole
     /// <summary>Engineer submits inspection findings or completes assigned work.</summary>
     /// <remarks>Electrical IoT fault_present requires diagnosis=circuit_fault or iot_measurement_fault,
     /// and a nonblank diagnosis_note up to 2000 characters per fault_outcomes item. Fault_absent/inconclusive must omit both diagnosis fields, including explicit null. Fault_absent creates no inspection report or Admin email.
-    /// Completing stages reports, notifications and Admin email deliveries atomically; it never changes the original Fault type.
+    /// Completing stages reports and Manager notifications atomically; measurement reports start pending_review. Manager verifies then explicitly forwards to Admin. Submission queues no Admin email and never changes the original Fault type.
     /// Returned inspections supersede prior reports. Offline sync uses the same service and receipt mechanism.</remarks>
     [HttpPost("{id}/complete")]
     [Authorize(Policy = LuxMapPolicies.ExecuteWorkOrders)]

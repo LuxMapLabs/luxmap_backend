@@ -1,6 +1,17 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## IoT measurement review through Manager
+
+Approved workflow: Engineer submits to Manager only; Manager verifies the inspection and explicitly forwards its latest active measurement report using POST /api/v1/iot/inspection-reports/{id}/report-to-admin. Add nullable admin_reported_at, admin_reported_by and admin_report_note on iot_inspection_report (migration authorised by this workflow). Status pending_review precedes reported; Admin reads only forwarded/completed reports. Mail is queued only on Manager forwarding; retries are idempotent. Both pending review and pending Admin handoffs are excluded from scheduling suggestions and auto-dispatch. Verification of a different inspection cannot reject a fault still waiting on a measurement review.
+
+Admin completion also stamps fault.admin_completed_* and resolves open faults, preserving already closed statuses. A scoped, audited, idempotent reconciliation job repairs historical completed reports (including already resolved faults missing completion markers). Migration preserves legacy automatic handoffs proven by a mail row or completion; it does not invent a Manager identity. New fault episodes after confirmed recovery use the normal diagnostic recurrence rule once completion markers are present. No FE source changes.
+
+The `AllowResolvedIotFaultRecurrence` migration changes the unique active-diagnostic index: resolved rows leave the active key only when both Admin completion and recovery are recorded. Open or continuously faulty rows remain protected. Apply both migrations. Downgrade to the former unique index can fail after multiple historical episodes exist; retain data and review rollback rather than deleting history.
+
+
 ## IoT inspection Admin handoff lifecycle
+
+Historical note: the Manager review workflow above supersedes automatic Engineer-to-Admin delivery described in this section.
 
 User-approved change: active `iot_measurement_fault` inspection reports transfer fault resolution to System Administrator.
 Manager PATCH rejection returns 409 `FAULT_REPORTED_TO_ADMIN` after handoff. Fault `allowed_actions` omits `reject`.
@@ -4207,3 +4218,5 @@ API mới GET /iot/inspection-reports, GET /iot/inspection-reports/{id}, POST /i
 - Tương thích báo cáo đã lưu: giữ nguyên outcome/diagnosis, vẫn đọc, verify và Admin complete; request mới phải theo rule mới. Không thêm migration cho thay đổi này. Chưa merge; không sửa giao diện.
 
 Hướng dẫn tích hợp: docs/IOT-ELECTRICAL-INSPECTION-WEB-MOBILE.md.
+
+The `AllowResolvedIotFaultRecurrence` migration changes the unique active-diagnostic index: resolved rows leave the active key only when both Admin completion and recovery are recorded. Open or continuously faulty rows remain protected. Apply both migrations. Downgrade to the former unique index can fail after multiple historical episodes exist; retain data and review rollback rather than deleting history.
