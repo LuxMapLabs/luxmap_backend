@@ -25367,7 +25367,7 @@
             "items": {
               "$ref": "#/components/schemas/FaultOutcomeRequest"
             },
-            "description": "Required exactly once per linked fault for inspection; forbidden for maintenance, repair, survey, GPS or segment-only inspection. Electrical IoT fault_present requires diagnosis=circuit_fault; fault_absent requires diagnosis=iot_measurement_fault; either requires diagnosis_note (trimmed, 1..2000 chars). Inconclusive requires no diagnosis and leaves the fault pending."
+            "description": "Required exactly once per linked fault for inspection; forbidden for maintenance, repair, survey, GPS or segment-only inspection. Electrical IoT fault_present requires circuit_fault or iot_measurement_fault and diagnosis_note (trimmed, 1..2000 chars). Omit both diagnosis fields for fault_absent/inconclusive (explicit null is rejected). IoT measurement faults are rejected at Manager verification and excluded from repair follow-up; legacy reports remain readable and actionable."
           },
           "pole_locations": {
             "minItems": 1,
@@ -26833,18 +26833,16 @@
           "diagnosis": {
             "enum": [
               "circuit_fault",
-              "iot_measurement_fault",
-              null
+              "iot_measurement_fault"
             ],
             "type": "string",
-            "description": "Only decisive electrical IoT inspection outcomes: fault_present -> circuit_fault, fault_absent -> iot_measurement_fault. No diagnosis for inconclusive or other fault channels.",
-            "nullable": true
+            "description": "Only decisive electrical IoT inspection outcomes: fault_present requires circuit_fault or iot_measurement_fault. Omit both diagnosis fields for fault_absent, inconclusive or other fault channels; even explicit null is rejected."
           },
           "diagnosis_note": {
             "maxLength": 2000,
+            "minLength": 1,
             "type": "string",
-            "description": "Required nonblank description for electrical IoT diagnoses, trimmed; otherwise omitted.",
-            "nullable": true
+            "description": "Required nonblank description for fault_present electrical IoT diagnoses, trimmed (1..2000 chars); otherwise omit, including null."
           }
         },
         "additionalProperties": false

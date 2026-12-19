@@ -101,7 +101,7 @@ public sealed class FollowUpWorkOrderRequest
     [StringLength(200, MinimumLength = 1)] public string? Title { get; init; }
     /// <summary>
     /// A subset of the faults the parent carries, to split the next step; defaults to all of them. An inspection carries
-    /// its fault_present faults; a survey the open faults on the poles its accepted result found out / dim (drift WSC-2).
+    /// its fault_present faults excluding active iot_measurement_fault reports; a survey the open faults on the poles its accepted result found out / dim (drift WSC-2).
     /// </summary>
     public string[]? FaultIds { get; init; }
     public string? AssignedTo { get; init; }
@@ -126,7 +126,17 @@ public sealed class ReviewWorkOrderRequest
     public string? Note { get; init; }
 }
 
-public sealed record FaultOutcomeRequest(string FaultId, InspectionOutcome? Outcome, string? Diagnosis = null, string? DiagnosisNote = null);
+public sealed class FaultOutcomeRequest
+{
+    public string FaultId { get; init; } = null!;
+    public InspectionOutcome? Outcome { get; init; }
+    private string? diagnosis;
+    private string? diagnosisNote;
+    public string? Diagnosis { get => diagnosis; init { diagnosis = value; DiagnosisProvided = true; } }
+    public string? DiagnosisNote { get => diagnosisNote; init { diagnosisNote = value; DiagnosisNoteProvided = true; } }
+    [JsonIgnore] public bool DiagnosisProvided { get; private set; }
+    [JsonIgnore] public bool DiagnosisNoteProvided { get; private set; }
+}
 
 /// <summary>One position an engineer took at a pole (WO-POLE-GPS PG-10). Nullable members so an omitted value is missing, not 0.</summary>
 /// <param name="ObservedLampState">

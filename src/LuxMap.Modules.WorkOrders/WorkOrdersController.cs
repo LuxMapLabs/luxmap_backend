@@ -233,8 +233,8 @@ public sealed class WorkOrdersController(WorkOrderService service, WorkOrderPole
         => service.RepairFeederAsync(id, request, ct);
 
     /// <summary>Engineer submits inspection findings or completes assigned work.</summary>
-    /// <remarks>Electrical IoT faults with a decisive outcome require diagnosis=circuit_fault for fault_present or iot_measurement_fault for fault_absent,
-    /// and a nonblank diagnosis_note up to 2000 characters per fault_outcomes item. Inconclusive keeps the fault pending and carries no diagnosis.
+    /// <remarks>Electrical IoT fault_present requires diagnosis=circuit_fault or iot_measurement_fault,
+    /// and a nonblank diagnosis_note up to 2000 characters per fault_outcomes item. Fault_absent/inconclusive must omit both diagnosis fields, including explicit null. Fault_absent creates no inspection report or Admin email.
     /// Completing stages reports, notifications and Admin email deliveries atomically; it never changes the original Fault type.
     /// Returned inspections supersede prior reports. Offline sync uses the same service and receipt mechanism.</remarks>
     [HttpPost("{id}/complete")]

@@ -95,13 +95,13 @@ public sealed class WorkOrderSchemaFilter : ISchemaFilter, IOperationFilter
         if (context.Type == typeof(FaultOutcomeRequest))
         {
             concrete.Properties["diagnosis"] = new OpenApiSchema {
-                Type = JsonSchemaType.String | JsonSchemaType.Null,
-                Enum = [System.Text.Json.Nodes.JsonValue.Create("circuit_fault")!, System.Text.Json.Nodes.JsonValue.Create("iot_measurement_fault")!, null!],
-                Description = "Only decisive electrical IoT inspection outcomes: fault_present -> circuit_fault, fault_absent -> iot_measurement_fault. No diagnosis for inconclusive or other fault channels."
+                Type = JsonSchemaType.String,
+                Enum = [System.Text.Json.Nodes.JsonValue.Create("circuit_fault")!, System.Text.Json.Nodes.JsonValue.Create("iot_measurement_fault")!],
+                Description = "Only decisive electrical IoT inspection outcomes: fault_present requires circuit_fault or iot_measurement_fault. Omit both diagnosis fields for fault_absent, inconclusive or other fault channels; even explicit null is rejected."
             };
             concrete.Properties["diagnosis_note"] = new OpenApiSchema {
-                Type = JsonSchemaType.String | JsonSchemaType.Null, MaxLength = 2000,
-                Description = "Required nonblank description for electrical IoT diagnoses, trimmed; otherwise omitted."
+                Type = JsonSchemaType.String, MinLength = 1, MaxLength = 2000,
+                Description = "Required nonblank description for fault_present electrical IoT diagnoses, trimmed (1..2000 chars); otherwise omit, including null."
             };
         }
         if (context.Type == typeof(CompleteWorkOrderRequest))
@@ -110,7 +110,7 @@ public sealed class WorkOrderSchemaFilter : ISchemaFilter, IOperationFilter
             {
                 Type = JsonSchemaType.Array,
                 Items = context.SchemaGenerator.GenerateSchema(typeof(FaultOutcomeRequest), context.SchemaRepository),
-                Description = "Required exactly once per linked fault for inspection; forbidden for maintenance, repair, survey, GPS or segment-only inspection. Electrical IoT fault_present requires diagnosis=circuit_fault; fault_absent requires diagnosis=iot_measurement_fault; either requires diagnosis_note (trimmed, 1..2000 chars). Inconclusive requires no diagnosis and leaves the fault pending.",
+                Description = "Required exactly once per linked fault for inspection; forbidden for maintenance, repair, survey, GPS or segment-only inspection. Electrical IoT fault_present requires circuit_fault or iot_measurement_fault and diagnosis_note (trimmed, 1..2000 chars). Omit both diagnosis fields for fault_absent/inconclusive (explicit null is rejected). IoT measurement faults are rejected at Manager verification and excluded from repair follow-up; legacy reports remain readable and actionable.",
             };
             concrete.Properties["report_note"] = new OpenApiSchema
             {

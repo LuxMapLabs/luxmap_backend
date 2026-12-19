@@ -9,7 +9,9 @@ Trạng thái: BE đã triển khai theo yêu cầu chủ tính năng, chờ rev
 3. Kỹ sư được giao POST /work-orders/{id}/start rồi kiểm tra, tải ảnh qua API evidence hiện có.
 4. POST /work-orders/{id}/complete báo kết quả từng Fault. Một phiếu có thể có cả lỗi mạch thật và IoT đo sai.
 5. Lỗi mạch: báo cáo đến Manager qua thông báo trong app. Manager verify phiếu; lỗi phát hiện được xác nhận và có thể tạo repair qua follow-up hiện có.
-6. IoT đo sai: báo cáo đến Manager và Admin trong app, email đến các Admin đang hoạt động. Gửi trực tiếp khi kỹ sư complete, không chờ Manager verify. Admin có thể ghi kết quả kiểm tra riêng; không đổi loại Fault gốc.
+6. IoT đo sai: kỹ sư chọn fault_present + iot_measurement_fault. Báo cáo đến Manager và Admin trong app, email xếp gửi ngay khi complete qua outbox hiện có, không chờ Manager verify. Admin có thể ghi kết quả kiểm tra riêng; không đổi loại Fault gốc.
+7. Khi Manager verify: fault_present + circuit_fault chuyển Fault detected → confirmed; fault_present + iot_measurement_fault và fault_absent chuyển Fault detected → rejected. Fault đã ở trạng thái khác giữ quy tắc hiện có. Inconclusive không tự đổi trạng thái.
+8. Follow-up repair chỉ mang lỗi mạch thực tế; loại mọi Fault có báo cáo iot_measurement_fault còn hiệu lực, kể cả khi outcome là fault_present và kể cả Admin đã hoàn thành báo cáo. Nếu yêu cầu chỉ định lại mã lỗi đo sai, BE từ chối; nếu không còn lỗi phù hợp thì trả 409 NOTHING_TO_FOLLOW_UP. Báo cáo superseded không ảnh hưởng kết luận mới. Báo cáo lịch sử fault_absent + iot_measurement_fault cũng bị loại khỏi repair.
 
 Không tự suy IoT đo sai từ việc không tìm thấy lỗi. Chưa đủ căn cứ thì lưu nháp cục bộ hoặc dùng kết luận inconclusive hiện có, chưa gửi báo cáo IoT đo sai. Với inconclusive, Fault tiếp tục chờ kết luận, không có diagnosis.
 
@@ -29,7 +31,7 @@ POST /work-orders/{workOrderId}/complete, Bearer token của kỹ sư được g
     },
     {
       "fault_id": "FAULT-0035",
-      "outcome": "fault_absent",
+      "outcome": "fault_present",
       "diagnosis": "iot_measurement_fault",
       "diagnosis_note": "Đồng hồ đối chiếu đo bình thường nhưng INA226 báo dòng thấp."
     }
@@ -40,11 +42,13 @@ POST /work-orders/{workOrderId}/complete, Bearer token của kỹ sư được g
 | Trường | Quy tắc |
 |---|---|
 | outcome | fault_present, fault_absent hoặc inconclusive như API hiện có |
-| diagnosis | circuit_fault đi với fault_present; iot_measurement_fault đi với fault_absent; bắt buộc với kết luận quyết định của lỗi điện IoT |
-| diagnosis_note | Bắt buộc khi có diagnosis, trim, 1–2000 ký tự |
+| diagnosis | Với fault_present của bốn mã điện IoT: bắt buộc circuit_fault hoặc iot_measurement_fault. Với fault_absent/inconclusive hoặc lỗi ngoài bốn mã: không gửi trường này, kể cả null |
+| diagnosis_note | Với fault_present của bốn mã điện IoT: bắt buộc, trim, 1–2000 ký tự. Các trường hợp khác phải bỏ hẳn trường, kể cả null |
 | performed_at | Tùy chọn, thời gian thực tế hoàn thành khi gửi muộn/offline, giữ quy tắc hiện có |
 
-Không gửi hai trường diagnosis với lỗi CV/field/hardware hoặc kết luận inconclusive. Phạm vi mới chỉ áp dụng bốn mã lỗi điện nói trên, không thay toàn bộ báo cáo inspection khác. Payload cũ cho lỗi điện có kết luận quyết định phải được mobile bổ sung hai trường mới trước khi phát hành.
+Không gửi diagnosis và diagnosis_note với fault_absent, inconclusive hoặc lỗi ngoài bốn mã điện IoT; nếu gửi kèm, kể cả null, BE trả 400 VALIDATION_FAILED. fault_absent nghĩa là không có sự cố, không tạo inspection_report, không gửi thông báo/email Admin; thông báo hoàn thành phiếu cho Manager vẫn theo cơ chế hiện có. Ví dụ một dòng không có sự cố: `{"fault_id":"FAULT-0036","outcome":"fault_absent"}`.
+
+Mobile phải cập nhật cả POST complete và payload work_order_complete trong sync/push theo cùng rule. Báo cáo cũ đã lưu với fault_absent + iot_measurement_fault vẫn đọc được và Admin vẫn hoàn thành được nếu chưa superseded. BE không sửa outcome/diagnosis lịch sử; request mới theo cặp cũ bị trả 400.
 
 GET /work-orders/{id} và phản hồi complete trả thêm inspection_reports[]. Mỗi báo cáo là một kết luận theo Fault và phiên bản. Ảnh dùng GET /work-orders/{id}/evidence; evidence_url trả chính URL này, không phải ảnh gắn riêng với phiên bản báo cáo. Web/mobile đọc ảnh theo Fault trong phiếu khi cần đối chiếu. Đợt này không thêm API upload mới.
 
@@ -126,6 +130,6 @@ Email có outbox bền vững, khóa theo report+Admin, tối đa ba lần thử
 
 ## Lỗi và phát hành
 
-400 VALIDATION_FAILED: sai cặp outcome/diagnosis, thiếu ghi chú, thiếu/trùng Fault, bộ lọc/thời gian không hợp lệ. 403: sai vai trò. 404: báo cáo/phiếu không tồn tại hoặc ngoài phạm vi/phân công. 409 IOT_INSPECTION_REPORT_NOT_ALLOWED: báo cáo cũ hoặc không thuộc IoT đo sai. 409 FAULT_ADMIN_NO_RECIPIENT: không có Admin hoạt động; rollback hoàn thành phiếu để tránh mất báo cáo.
+400 VALIDATION_FAILED: thiếu/sai diagnosis khi fault_present, gửi kèm diagnosis/diagnosis_note ở trường hợp không được phép (kể cả null), thiếu ghi chú, thiếu/trùng Fault, bộ lọc/thời gian không hợp lệ. 403: sai vai trò. 404: báo cáo/phiếu không tồn tại hoặc ngoài phạm vi/phân công. 409 IOT_INSPECTION_REPORT_NOT_ALLOWED: báo cáo đã superseded hoặc không thuộc IoT đo sai. 409 FAULT_ADMIN_NO_RECIPIENT: không có Admin hoạt động; rollback hoàn thành phiếu để tránh mất báo cáo.
 
-Apply migration AddIotInspectionReports trước BE mới, đồng bộ OpenAPI và nâng cấp payload mobile. Chưa merge và không sửa giao diện. Cần kiểm tra tích hợp hai kết luận cùng phiếu, double-tap/offline retry, Admin hoàn thành, trả lại/sửa kết luận và phân quyền xã/người được giao.
+Lần cài tính năng báo cáo đầu tiên cần migration AddIotInspectionReports. Đợt đổi rule outcome này không thêm migration, không viết lại báo cáo cũ. Đồng bộ OpenAPI và nâng cấp payload mobile. Chưa merge và không sửa giao diện. Cần kiểm tra tích hợp hai kết luận cùng phiếu, double-tap/offline retry, Admin hoàn thành, trả lại/sửa kết luận và phân quyền xã/người được giao.

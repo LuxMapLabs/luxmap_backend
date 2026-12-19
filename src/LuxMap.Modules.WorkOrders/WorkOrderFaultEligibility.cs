@@ -32,6 +32,10 @@ public sealed class WorkOrderFaultEligibility(LuxMapDbContext db, ICitizenFaultL
             r.ReportId, r.WorkOrderId, r.Diagnosis, r.SupersededAt != null ? "superseded" : r.CompletedAt != null ? "completed" : "reported", r.ReportedAt)).ToArray());
     }
 
+    internal IQueryable<string> MeasurementFaultIds(string workOrderId)
+        => db.Set<IotInspectionReport>().Where(r => r.WorkOrderId == workOrderId && r.SupersededAt == null
+            && r.Diagnosis == "iot_measurement_fault").Select(r => r.FaultId);
+
     internal IQueryable<string> AwaitingInspection()
     {
         var present = Inspected(InspectionOutcome.FaultPresent);
@@ -42,7 +46,11 @@ public sealed class WorkOrderFaultEligibility(LuxMapDbContext db, ICitizenFaultL
     private IQueryable<string> Inspected(InspectionOutcome outcome)
         => from link in db.Set<WorkOrderFault>()
            join order in db.Set<WorkOrder>() on link.WorkOrderId equals order.WorkOrderId
-           where link.InspectionOutcome == outcome
+           where (outcome == InspectionOutcome.FaultPresent
+                    ? link.InspectionOutcome == InspectionOutcome.FaultPresent && !db.Set<IotInspectionReport>().Any(r =>
+                        r.WorkOrderId == link.WorkOrderId && r.FaultId == link.FaultId && r.SupersededAt == null && r.Diagnosis == "iot_measurement_fault")
+                    : link.InspectionOutcome == outcome || (outcome == InspectionOutcome.FaultAbsent && db.Set<IotInspectionReport>().Any(r =>
+                        r.WorkOrderId == link.WorkOrderId && r.FaultId == link.FaultId && r.SupersededAt == null && r.Diagnosis == "iot_measurement_fault")))
                && order.TaskKind == TaskKind.Inspection && order.WoStatus == WorkOrderStatus.Verified
            select link.FaultId;
 

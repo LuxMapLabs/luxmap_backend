@@ -29,6 +29,22 @@ public class OpenApiSpecTests(LuxMapSwaggerFactory factory) : IClassFixture<LuxM
     }
 
     [Fact]
+    public void Electrical_inspection_diagnosis_is_optional_but_not_nullable_and_describes_new_rule()
+    {
+        var properties = Schema("FaultOutcomeRequest").GetProperty("properties");
+        var diagnosis = properties.GetProperty("diagnosis");
+        Assert.Equal(new[] { "circuit_fault", "iot_measurement_fault" }, diagnosis.GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+        Assert.False(diagnosis.TryGetProperty("nullable", out var nullable) && nullable.GetBoolean());
+        Assert.Contains("fault_present requires circuit_fault or iot_measurement_fault", diagnosis.GetProperty("description").GetString());
+        var note = properties.GetProperty("diagnosis_note");
+        Assert.Equal(1, note.GetProperty("minLength").GetInt32());
+        Assert.Equal(2000, note.GetProperty("maxLength").GetInt32());
+        Assert.False(note.TryGetProperty("nullable", out nullable) && nullable.GetBoolean());
+        Assert.False(properties.TryGetProperty("diagnosis_provided", out _));
+        Assert.False(properties.TryGetProperty("diagnosis_note_provided", out _));
+    }
+
+    [Fact]
     public void Pole_free_text_has_nullable_string_schemas_no_enums_and_no_other_fields()
     {
         foreach (var name in new[] { "CreatePoleRequest", "UpdatePoleRequest" })

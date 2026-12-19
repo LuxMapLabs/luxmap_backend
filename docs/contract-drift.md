@@ -4181,6 +4181,19 @@ Khóa Fault và delivery hiện có tiếp tục chống trùng theo fault_id. R
 
 ## IOT-ELECTRICAL-INSPECTION — kết luận lỗi mạch hoặc IoT đo sai
 
-Chủ tính năng duyệt triển khai BE, chờ review web/mobile, chưa merge. Complete inspection mở rộng fault_outcomes với diagnosis (circuit_fault/iot_measurement_fault) và diagnosis_note cho bốn mã lỗi điện IoT. Fault hiện tại không đổi loại; Manager verify vẫn quyết định fault_present/fault_absent theo luồng cũ. Báo cáo riêng lưu snapshot và revision; return/cancel giữ lịch sử và supersede. Admin nhận thông báo/email khi IoT đo sai, hoàn thành báo cáo qua API mới, Manager/kỹ sư xem được.
+Chủ tính năng duyệt triển khai BE, chờ review web/mobile, chưa merge. Complete inspection mở rộng fault_outcomes với diagnosis (circuit_fault/iot_measurement_fault) và diagnosis_note cho bốn mã lỗi điện IoT. Fault hiện tại không đổi loại; rule outcome/verify được cập nhật theo mục dưới. Báo cáo riêng lưu snapshot và revision; return/cancel giữ lịch sử và supersede. Admin nhận thông báo/email khi IoT đo sai, hoàn thành báo cáo qua API mới, Manager/kỹ sư xem được.
 
 API mới GET /iot/inspection-reports, GET /iot/inspection-reports/{id}, POST /iot/inspection-reports/{id}/complete. Quyền đọc: Manager/FieldEngineer/SystemAdmin với phạm vi xã/phân công; hoàn thành chỉ SystemAdmin. GET WorkOrder thêm inspection_reports; Fault thêm liên kết báo cáo khi có quyền truy cập. Migration thêm bảng report và outbox email; chống trùng trong transaction hoàn thành và unique (work_order_id,fault_id,revision), sync receipt giữ nguyên. Không sửa FE. [Hướng dẫn web/mobile](IOT-ELECTRICAL-INSPECTION-WEB-MOBILE.md).
+
+
+## IoT electrical inspection: outcome/diagnosis mới (chủ tính năng đã duyệt)
+
+Áp dụng POST /api/v1/work-orders/{id}/complete và work_order_complete trong POST /api/v1/sync/push cho current_drop, current_when_off, voltage_loss, voltage_deviation. Thay thế quy tắc ghép diagnosis trước đây.
+
+- fault_present: bắt buộc diagnosis = circuit_fault hoặc iot_measurement_fault và diagnosis_note trim 1–2000 ký tự. Circuit gửi Manager; IoT đo sai gửi Manager/Admin và xếp email Admin ngay khi complete, dùng chống trùng hiện có.
+- fault_absent, inconclusive và lỗi ngoài bốn mã: bỏ hẳn diagnosis/diagnosis_note; gửi kèm kể cả null trả 400 VALIDATION_FAILED. fault_absent không tạo iot_inspection_report và không báo/email Admin.
+- Manager verify: lỗi mạch detected → confirmed; IoT đo sai hoặc không có sự cố detected → rejected, giữ fault_type gốc. Trạng thái khác/inconclusive theo quy tắc hiện có.
+- Follow-up repair loại báo cáo iot_measurement_fault còn hiệu lực, gồm outcome fault_present và báo cáo cũ fault_absent; explicit fault_ids cũng không được đưa lại lỗi này. Superseded không ảnh hưởng kết luận mới.
+- Tương thích báo cáo đã lưu: giữ nguyên outcome/diagnosis, vẫn đọc, verify và Admin complete; request mới phải theo rule mới. Không thêm migration cho thay đổi này. Chưa merge; không sửa giao diện.
+
+Hướng dẫn tích hợp: docs/IOT-ELECTRICAL-INSPECTION-WEB-MOBILE.md.

@@ -431,7 +431,8 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             present = candidates.Where(keep).Select(x => x.FaultId).ToList();
         }
         else present = await db.Set<WorkOrderFault>()
-            .Where(x => x.WorkOrderId == id && x.InspectionOutcome == InspectionOutcome.FaultPresent)
+            .Where(x => x.WorkOrderId == id && x.InspectionOutcome == InspectionOutcome.FaultPresent
+                && !faultEligibility.MeasurementFaultIds(id).Contains(x.FaultId))
             .Select(x => x.FaultId).ToListAsync(ct);
         if (present.Count == 0) throw Error("NOTHING_TO_FOLLOW_UP", HttpStatusCode.Conflict, ("work_order_id", id));
         var ids = request.FaultIds ?? present.ToArray();
@@ -817,12 +818,13 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         {
             var decided = links.Where(x => x.InspectionOutcome is InspectionOutcome.FaultPresent or InspectionOutcome.FaultAbsent)
                 .ToDictionary(x => x.FaultId, x => x.InspectionOutcome);
+            var measurementFaults = (await faultEligibility.MeasurementFaultIds(id).ToArrayAsync(ct)).ToHashSet(StringComparer.Ordinal);
             var decidedIds = decided.Keys.ToArray();
             var faults = await db.Set<Fault>().Where(x => decidedIds.Contains(x.FaultId)).ToListAsync(ct);
             foreach (var fault in faults)
             {
                 if (fault.FaultStatus != FaultStatus.Detected) { skipped.Add(fault.FaultId); continue; }
-                var absent = decided[fault.FaultId] == InspectionOutcome.FaultAbsent;
+                var absent = decided[fault.FaultId] == InspectionOutcome.FaultAbsent || measurementFaults.Contains(fault.FaultId);
                 if (absent && fault.SourceChannel != SourceChannel.Iot) continue;
                 var target = absent ? FaultStatus.Rejected : FaultStatus.Confirmed;
                 transitions.Apply(fault, target, now, ActorId);
