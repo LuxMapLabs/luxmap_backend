@@ -34,19 +34,18 @@ public sealed partial class WorkOrderService
         foreach (var outcome in outcomes)
         {
             var fault = faults[outcome.FaultId];
-            var decided = outcome.Outcome is InspectionOutcome.FaultPresent or InspectionOutcome.FaultAbsent;
+            var decided = outcome.Outcome == InspectionOutcome.FaultPresent;
             if (!Electrical(fault))
             {
-                if (outcome.Diagnosis != null || outcome.DiagnosisNote != null) throw OptionalJson.Invalid("diagnosis");
+                if (outcome.DiagnosisProvided || outcome.DiagnosisNoteProvided) throw OptionalJson.Invalid("diagnosis");
                 continue;
             }
             if (!decided)
             {
-                if (outcome.Diagnosis != null || outcome.DiagnosisNote != null) throw OptionalJson.Invalid("diagnosis");
+                if (outcome.DiagnosisProvided || outcome.DiagnosisNoteProvided) throw OptionalJson.Invalid("diagnosis");
                 continue;
             }
-            var expected = outcome.Outcome == InspectionOutcome.FaultPresent ? "circuit_fault" : "iot_measurement_fault";
-            if (outcome.Diagnosis != expected) throw OptionalJson.Invalid("diagnosis");
+            if (outcome.Diagnosis is not ("circuit_fault" or "iot_measurement_fault")) throw OptionalJson.Invalid("diagnosis");
             if (string.IsNullOrWhiteSpace(outcome.DiagnosisNote) || outcome.DiagnosisNote.Trim().Length > 2000)
                 throw OptionalJson.Invalid("diagnosis_note");
         }

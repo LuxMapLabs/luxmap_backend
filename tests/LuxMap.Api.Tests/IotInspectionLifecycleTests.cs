@@ -105,8 +105,10 @@ public sealed class IotInspectionLifecycleTests(AssetImportFixture fixture)
         }), HttpStatusCode.Created);
         var id = order.GetProperty("work_order_id").GetString();
         await Ok(await engineer.PostAsJsonAsync($"/api/v1/work-orders/{id}/start", new { }));
+        var finding = new Dictionary<string, object?> { ["fault_id"] = fault, ["outcome"] = outcome };
+        if (outcome == "fault_present") { finding["diagnosis"] = "circuit_fault"; finding["diagnosis_note"] = "Đã đối chiếu và kiểm tra mạch."; }
         await Ok(await engineer.PostAsJsonAsync($"/api/v1/work-orders/{id}/complete", new {
-            report_note = "Inspection finished", fault_outcomes = new[] { new { fault_id = fault, outcome, diagnosis = outcome == "fault_present" ? "circuit_fault" : outcome == "fault_absent" ? "iot_measurement_fault" : null, diagnosis_note = outcome == "inconclusive" ? null : "Đã đối chiếu số đo và kiểm tra mạch." } }
+            report_note = "Inspection finished", fault_outcomes = new[] { finding }
         }));
         var pending = await manager.GetFromJsonAsync<JsonElement>($"/api/v1/faults/{fault}");
         Assert.Equal("detected", pending.GetProperty("fault_status").GetString());
