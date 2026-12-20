@@ -39,7 +39,10 @@ public sealed record ImportDecision(string ConflictId, string Action);
 public sealed record CommitReviewedImport(Guid ImportSessionId, IReadOnlyList<ImportDecision>? Decisions);
 public sealed record ReviewedImportField(string Field, string? Existing, string? Incoming);
 public sealed record ReviewedImportItem(string Sheet, int Row, string AssetType, string AssetCode, string Status, string? ConflictId);
-public sealed record ReviewedImportIssue(string? Sheet, int Row, string? AssetCode, string? Field, string Message, string? Code = null);
+/// <param name="Cell">Excel address of the offending cell (e.g. <c>M2</c>); null when the issue names no single column.</param>
+/// <param name="Value">What that cell holds, date serials shown as <c>yyyy-MM-dd</c>; null when it is empty.</param>
+public sealed record ReviewedImportIssue(string? Sheet, int Row, string? AssetCode, string? Field, string Message, string? Code = null,
+    string? Cell = null, string? Value = null);
 public sealed record ReviewedImportRelated(string AssetType, string AssetCode);
 public sealed record ReviewedImportConflict(string ConflictId, string ConflictType, string AssetType, string AssetCode,
     IReadOnlyDictionary<string, string?>? ExistingData, IReadOnlyDictionary<string, string?> IncomingData,

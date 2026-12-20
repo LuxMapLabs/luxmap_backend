@@ -115,6 +115,11 @@ public sealed partial class AssetImportService
                     ParentColumn(parent.Kind), $"Không tìm thấy mã {parent.Code}.", "MISSING_PARENT"));
         }
         if (rows.Count == 0 && issues.Count == 0) issues.Add(new(null, 0, null, null, "Tệp không có dòng tài sản."));
+        for (var i = 0; i < issues.Count; i++)
+        {
+            var (cell, value) = workbook.Locate(issues[i].Sheet, issues[i].Row, issues[i].Field);
+            issues[i] = issues[i] with { Cell = cell, Value = value };
+        }
         var invalid = issues.Select(issue => (issue.Sheet, issue.Row)).ToHashSet();
         var conflicts = new List<ReviewedImportConflict>();
         var newPoleConflicts = new Dictionary<AssetKey, string>();
