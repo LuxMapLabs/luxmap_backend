@@ -1,5 +1,6 @@
 using System.Net;
 using Asp.Versioning;
+using LuxMap.Modules.WorkOrders.Entities;
 using LuxMap.Shared.Authorization;
 using LuxMap.Shared.Contracts.Enums;
 using LuxMap.Shared.Contracts.Errors;
@@ -189,7 +190,8 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
     /// <remarks>
     /// Nights, not calendar days: a repair finished at 01:00 belongs to the night before, like the agenda. Both
     /// bounds are optional — the last 30 nights by default. <c>group_by=commune</c> splits by commune;
-    /// <c>group_by=segment</c> is not supported. Optional <c>segment_id</c> filters by the work order's single
+    /// <c>group_by=segment</c> is not supported. Optional <c>task_kind</c> (CSV) counts other kinds of order too; with it,
+    /// an order without a due date is judged against its scheduled date. Absent: repair orders on their due date. Optional <c>segment_id</c> filters by the work order's single
     /// assigned segment, including <c>open_overdue</c>. Blank values mean no filter; only groups with data return.
     /// </remarks>
     [HttpGet("repair-timeliness")]
@@ -206,6 +208,7 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
         [FromQuery] DateOnly? from,
         [FromQuery] DateOnly? to,
         [FromQuery] string? format,
+        [FromQuery(Name = "task_kind")] string? taskKind,
         CancellationToken ct)
     {
         var csv = CsvExport.IsRequested(format);
@@ -215,7 +218,8 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
                 CommuneFilter.Narrow(scopeAccessor.Scope, communeId),
                 string.IsNullOrWhiteSpace(segmentId) ? null : segmentId.Trim(),
                 from,
-                to),
+                to,
+                WireEnum.ParseCsv<TaskKind>(taskKind, "task_kind")),
             ct);
         return csv ? Csv(body.Rows, "repair-timeliness", body.AsOf) : body;
     }

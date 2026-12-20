@@ -13,6 +13,7 @@ Thay các câu về phản hồi 200 / 502 của DASHBOARD-REPORT-PDF; phần c�
 | RS-4 | Tiêu đề và thân thư mang số liệu do BE tính (cùng luật quá hạn và chưa phân lịch với dashboard), mục "Cần chú ý", ghi chú của Quản lý, nút mở LuxMap |
 | RS-5 | `GET/PUT /statistics/report-schedule` (`weekly_enabled`, `monthly_enabled`), cùng capability `cap:send_statistics_report`, theo xã trong JWT |
 | RS-6 | Thư tuần gửi 07:00 thứ Hai (7 đêm trước), thư tháng 07:00 ngày 1 (tháng trước), cho cấp trên của xã. **Không đính kèm PDF** (PDF dựng ở trình duyệt). Chỉ kỳ đến hạn sau lúc bật; mỗi kỳ gửi một lần |
+| RS-7 | `GET /statistics/repair-timeliness` nhận `task_kind` (CSV). Có tham số: tính các loại đó, phiếu không có `due_date` xét theo `scheduled_date`. Không có: giữ nguyên (chỉ sửa chữa, theo `due_date`). Web gửi cả năm loại |
 
 **Phải báo WP5:** chạy `npm run gen`; web và backend phải deploy cùng đợt.
 

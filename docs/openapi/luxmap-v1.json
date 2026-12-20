@@ -17927,6 +17927,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "task_kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

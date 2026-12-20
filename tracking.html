@@ -1858,6 +1858,12 @@
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
         <td>20/12/2026</td>
+        <td><code>REPORT-SCHEDULE</code>: tỷ lệ đúng hạn tính được cho mọi loại phiếu (<code>task_kind</code>), không chỉ sửa chữa.</td>
+        <td><code>StatisticsService.cs</code>, <code>StatisticsController.cs</code>, drift RS-7</td>
+        <td><code>feat(statistics): on-time rate across work order kinds</code></td>
+      </tr>
+      <tr>
+        <td>20/12/2026</td>
         <td><code>REPORT-SCHEDULE</code>: (kèm logo LuxMap trong thư) gửi báo cáo cho cấp trên chạy nền (202 + hỏi lại trạng thái), thư có số liệu chính và mục cần chú ý, bật báo cáo định kỳ tuần / tháng. Web đi cùng ở nhánh <code>feat/report-schedule</code>; phải deploy cùng đợt.</td>
         <td><code>ReportEmailService.cs</code>, <code>ReportSummary.cs</code>, <code>ReportMailJobs.cs</code>, <code>ReportScheduleService.cs</code>, migration <code>AddReportMailQueue</code>, drift RS-1…RS-6</td>
         <td><code>feat(statistics): queue dashboard report mail and schedule it</code></td>

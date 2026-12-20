@@ -51,7 +51,8 @@ public sealed record RepairTimelinessQuery(
     IReadOnlyList<string>? CommuneIds,
     string? SegmentId,
     DateOnly? From,
-    DateOnly? To);
+    DateOnly? To,
+    IReadOnlyList<TaskKind>? TaskKinds = null);
 
 public sealed record WorkOrderStatusQuery(
     IReadOnlyList<WorkOrderStatisticsDimension> GroupBy,
@@ -380,7 +381,11 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
         var (from, to) = Period(query.From, query.To);
 
         var byCommune = query.GroupBy.Contains(StatisticsDimension.Commune);
-        var repairs = db.Set<WorkOrder>().Where(w => w.TaskKind == TaskKind.Repair);
+        // Without task_kind the figures stay repair-only, on due_date alone. Asked for by kind, an order with no
+        // due date is judged against its scheduled date, as Lịch làm việc does (drift RS-7).
+        var scheduledFallback = query.TaskKinds is not null;
+        TaskKind[] kinds = [.. query.TaskKinds ?? [TaskKind.Repair]];
+        var repairs = db.Set<WorkOrder>().Where(w => kinds.Contains(w.TaskKind));
         if (query.CommuneIds is { } communes) repairs = repairs.Where(w => communes.Contains(w.CommuneId));
         if (query.SegmentId is { } segment) repairs = repairs.Where(w => w.SegmentId == segment);
 
@@ -391,10 +396,15 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
         var finished = await repairs
             .Where(w => (w.WoStatus == WorkOrderStatus.Done || w.WoStatus == WorkOrderStatus.Verified)
                 && w.CompletedAt >= start && w.CompletedAt < end)
-            .Select(w => new { w.CommuneId, w.DueDate, CompletedAt = w.CompletedAt!.Value })
+            .Select(w => new
+            {
+                w.CommuneId,
+                DueDate = w.DueDate ?? (scheduledFallback ? w.ScheduledDate : null),
+                CompletedAt = w.CompletedAt!.Value,
+            })
             .ToListAsync(ct);
 
-        var overdue = await OverdueAt(repairs, to)
+        var overdue = await OverdueAt(repairs, to, scheduledFallback)
             .GroupBy(w => byCommune ? w.CommuneId : null)
             .Select(g => new { CommuneId = g.Key, Count = g.Count() })
             .ToListAsync(ct);
@@ -452,12 +462,12 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
     /// Orders that were overdue at the end of night <paramref name="to"/>: raised by then, not finished or cancelled by then,
     /// and due before that night. A night not over yet is read as tonight, so a future <c>to</c> invents no overdue work.
     /// </summary>
-    private IQueryable<WorkOrder> OverdueAt(IQueryable<WorkOrder> orders, DateOnly to)
+    private IQueryable<WorkOrder> OverdueAt(IQueryable<WorkOrder> orders, DateOnly to, bool scheduledFallback = false)
     {
         var tonight = nights.NightOf(clock.GetUtcNow());
         var night = to < tonight ? to : tonight;
         var end = EndOfNight(night);
-        return orders.Where(w => w.CreatedAt < end && w.DueDate < night
+        return orders.Where(w => w.CreatedAt < end && (w.DueDate ?? (scheduledFallback ? w.ScheduledDate : null)) < night
             && !((w.WoStatus == WorkOrderStatus.Done || w.WoStatus == WorkOrderStatus.Verified) && w.CompletedAt < end)
             && !(w.WoStatus == WorkOrderStatus.Cancelled && w.ClosedAt < end));
     }
