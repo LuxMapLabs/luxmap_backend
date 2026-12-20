@@ -118,4 +118,47 @@ public sealed class IotInspectionLifecycleTests(AssetImportFixture fixture)
         Assert.Equal(expected, row.FaultStatus);
         Assert.Equal(expected == FaultStatus.Detected ? null : fixture.ManagerUserId, row.ConfirmedBy);
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Completed_measurement_handoff_creates_a_new_fault_only_after_recovery_and_recurrence(bool legacy)
+    {
+        var rig = await new LightingTestRig(fixture).RigAsync(issueSecret: false);
+        await Pass(rig, 1, "current_drop"); var original = await FaultId(rig.Node, "current_drop");
+        using var manager = await fixture.ManagerClientAsync(); using var engineer = await fixture.FieldEngineerClientAsync();
+        using var admin = await fixture.SeededClientAsync("admin", "SEED_ADMIN_PASSWORD");
+        var me = await engineer.GetFromJsonAsync<JsonElement>("/api/v1/auth/me");
+        var order = await Ok(await manager.PostAsJsonAsync("/api/v1/work-orders", new { task_kind = "inspection", title = "Check measurement fault",
+            fault_ids = new[] { original }, assigned_to = me.GetProperty("user_id").GetString() }), HttpStatusCode.Created);
+        var url = "/api/v1/work-orders/" + order.GetProperty("work_order_id").GetString();
+        await Ok(await engineer.PostAsJsonAsync(url + "/start", new { }));
+        var completed = await Ok(await engineer.PostAsJsonAsync(url + "/complete", new { report_note = "Đã kiểm chứng cảm biến IoT đo sai.", fault_outcomes = new[] {
+            new { fault_id = original, outcome = "fault_present", diagnosis = "iot_measurement_fault", diagnosis_note = "Đã kiểm tra bằng đồng hồ đối chứng." } } }));
+        var report = completed.GetProperty("inspection_reports")[0].GetProperty("report_id").GetGuid();
+        await Ok(await manager.PostAsJsonAsync(url + "/verify", new { }));
+        await Ok(await manager.PostAsJsonAsync($"/api/v1/iot/inspection-reports/{report}/report-to-admin", new { }));
+        await Ok(await admin.PostAsJsonAsync($"/api/v1/iot/inspection-reports/{report}/complete", new { note = "Đã sửa cảm biến." }));
+        if (legacy)
+        {
+            await fixture.QueryAsync(async db => {
+                using var system = db.EnterUnscopedSystemWriteBackdoor();
+                var fault = await db.Set<Fault>().IgnoreQueryFilters().SingleAsync(f => f.FaultId == original);
+                fault.AdminCompletedAt = null; fault.AdminCompletedBy = null;
+                await db.SaveChangesAsync(); return true;
+            });
+            await new LuxMap.Modules.WorkOrders.Jobs.IotInspectionReconcileJob(Contexts,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<LuxMap.Modules.WorkOrders.Jobs.IotInspectionReconcileJob>.Instance)
+                .RunAsync(DateTime.UtcNow, "test:legacy-recurrence", default);
+        }
+        await Pass(rig, 2, "current_drop"); // continuous failure must not create another fault
+        await Pass(rig, 3); await Pass(rig, 60); await Pass(rig, 94); // sustained recovery, distinct samples
+        await Pass(rig, 95, "current_drop"); await Pass(rig, 96, "current_drop");
+        await using var db = Contexts.Open(fixture.CommuneId);
+        var faults = await db.Set<Fault>().Where(f => f.OriginNodeId == rig.Node && f.IotAnomalyCode == "current_drop").ToListAsync();
+        Assert.Equal(2, faults.Count);
+        Assert.Equal(FaultStatus.Resolved, faults.Single(f => f.FaultId == original).FaultStatus);
+        Assert.NotNull(faults.Single(f => f.FaultId == original).RecoveredAt);
+        Assert.Equal(FaultStatus.Detected, faults.Single(f => f.FaultId != original).FaultStatus);
+    }
+
 }

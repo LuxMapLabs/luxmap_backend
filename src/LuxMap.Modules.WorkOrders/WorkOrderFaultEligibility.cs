@@ -29,12 +29,19 @@ public sealed class WorkOrderFaultEligibility(LuxMapDbContext db, ICitizenFaultL
         var rows = await db.Set<IotInspectionReport>().AsNoTracking().Where(r => faultIds.Contains(r.FaultId)
             && db.Set<WorkOrder>().Any(w => w.WorkOrderId == r.WorkOrderId)).OrderByDescending(r => r.ReportedAt).ToListAsync(ct);
         return rows.GroupBy(r => r.FaultId).ToDictionary(g => g.Key, g => g.Select(r => new InspectionReportReference(
-            r.ReportId, r.WorkOrderId, r.Diagnosis, r.SupersededAt != null ? "superseded" : r.CompletedAt != null ? "completed" : "reported", r.ReportedAt)).ToArray());
+            r.ReportId, r.WorkOrderId, r.Diagnosis, IotInspectionReportService.Status(r), r.ReportedAt)).ToArray());
     }
 
     internal IQueryable<string> MeasurementFaultIds(string workOrderId)
         => db.Set<IotInspectionReport>().Where(r => r.WorkOrderId == workOrderId && r.SupersededAt == null
             && r.Diagnosis == "iot_measurement_fault").Select(r => r.FaultId);
+
+    internal IQueryable<string> PendingMeasurementFaultIds()
+        => db.Set<IotInspectionReport>().Where(r => r.SupersededAt == null && r.CompletedAt == null
+            && r.Diagnosis == "iot_measurement_fault" && r.ReportId == db.Set<IotInspectionReport>()
+                .Where(other => other.FaultId == r.FaultId && other.SupersededAt == null)
+                .OrderByDescending(other => other.ReportedAt).ThenByDescending(other => other.ReportId)
+                .Select(other => other.ReportId).First()).Select(r => r.FaultId);
 
     internal IQueryable<string> AwaitingInspection()
     {
@@ -58,9 +65,10 @@ public sealed class WorkOrderFaultEligibility(LuxMapDbContext db, ICitizenFaultL
     {
         var open = FaultStatusSets.Open.ToArray();
         var awaiting = AwaitingInspection();
+        var pending = PendingMeasurementFaultIds();
         // Schedule uninspected QR faults like detected faults, including previously confirmed ones.
         // The API still displays their actual status.
-        return db.Set<Fault>().AsNoTracking().Where(fault => open.Contains(fault.FaultStatus)
+        return db.Set<Fault>().AsNoTracking().Where(fault => open.Contains(fault.FaultStatus) && fault.AdminReportedAt == null && !pending.Contains(fault.FaultId)
                 && (fault.PoleId == null || db.Set<Pole>().Any(p => p.PoleId == fault.PoleId && p.RetiredAt == null)))
             .Select(fault => new SchedulingFault
             {

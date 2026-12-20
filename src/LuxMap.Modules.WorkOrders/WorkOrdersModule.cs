@@ -28,6 +28,7 @@ public sealed class WorkOrdersModule : ILuxMapModule
         services.AddScoped<WorkOrderService>();
         services.AddScoped<IotInspectionReportService>();
         services.AddSingleton<LuxMap.Persistence.Jobs.IScheduledJob, Jobs.IotInspectionMailJob>();
+        services.AddSingleton<LuxMap.Persistence.Jobs.IScheduledJob, Jobs.IotInspectionReconcileJob>();
         services.AddSingleton(new FixtureChangePolicy(configuration.GetValue<bool>(FixtureChangePolicy.Key)));
         services.AddScoped<LuxMap.Modules.Assets.Maintenance.IActiveAssetMaintenanceLookup, ActiveAssetMaintenanceLookup>();
         services.AddScoped<SurveyRecurringService>();

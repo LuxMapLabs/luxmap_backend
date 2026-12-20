@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using LuxMap.Modules.Faults;
 using LuxMap.Shared.Authorization;
 using LuxMap.Shared.Contracts.Paging;
 using Microsoft.AspNetCore.Authorization;
@@ -25,9 +26,24 @@ public sealed class IotInspectionReportsController(IotInspectionReportService re
     [HttpGet("{id:guid}"), Authorize(Policy = LuxMapPolicies.ReadIotInspectionReports)]
     [ProducesResponseType<IotInspectionReportItem>(200)]
     public Task<IotInspectionReportItem> Detail(Guid id, CancellationToken ct) => reports.Detail(id, ct);
-    /// <summary>Admin completes an active IoT measurement report; repeat requests return the original result.</summary>
+    /// <summary>Manager forwards the latest verified IoT measurement report to Admin once.</summary>
+    /// <remarks>Before forwarding, the report is pending_review and only Manager is notified. Requires a verified inspection and an open fault.</remarks>
+    [HttpPost("{id:guid}/report-to-admin"), Authorize(Policy = LuxMapPolicies.ReviewFaults)]
+    [ProducesResponseType<IotInspectionReportItem>(200)]
+    [ProducesResponseType<LuxMap.Shared.Contracts.Errors.ApiErrorResponse>(400)]
+    [ProducesResponseType<LuxMap.Shared.Contracts.Errors.ApiErrorResponse>(403)]
+    [ProducesResponseType<LuxMap.Shared.Contracts.Errors.ApiErrorResponse>(404)]
+    [ProducesResponseType<LuxMap.Shared.Contracts.Errors.ApiErrorResponse>(409)]
+    public Task<IotInspectionReportItem> ReportToAdmin(Guid id, FaultAdminReportRequest request, CancellationToken ct)
+        => reports.ReportToAdmin(id, request.Note, ct);
+
+    /// <summary>Admin completes a forwarded IoT measurement report; closed faults retain their status.</summary>
     [HttpPost("{id:guid}/complete"), Authorize(Policy = LuxMapPolicies.MonitorSystem)]
     [ProducesResponseType<IotInspectionReportItem>(200)]
+    [ProducesResponseType<LuxMap.Shared.Contracts.Errors.ApiErrorResponse>(400)]
+    [ProducesResponseType<LuxMap.Shared.Contracts.Errors.ApiErrorResponse>(403)]
+    [ProducesResponseType<LuxMap.Shared.Contracts.Errors.ApiErrorResponse>(404)]
+    [ProducesResponseType<LuxMap.Shared.Contracts.Errors.ApiErrorResponse>(409)]
     public Task<IotInspectionReportItem> Complete(Guid id, CompleteIotInspectionReportRequest request, CancellationToken ct)
         => reports.Complete(id, request.Note, ct);
 }

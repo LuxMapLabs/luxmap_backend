@@ -820,7 +820,8 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
         {
             var decided = links.Where(x => x.InspectionOutcome is InspectionOutcome.FaultPresent or InspectionOutcome.FaultAbsent)
                 .ToDictionary(x => x.FaultId, x => x.InspectionOutcome);
-            var measurementFaults = (await faultEligibility.MeasurementFaultIds(id).ToArrayAsync(ct)).ToHashSet(StringComparer.Ordinal);
+            var measurementFaults = (await faultEligibility.MeasurementFaultIds(id)
+                .Union(faultEligibility.PendingMeasurementFaultIds()).ToArrayAsync(ct)).ToHashSet(StringComparer.Ordinal);
             var decidedIds = decided.Keys.ToArray();
             var faults = await db.Set<Fault>().Where(x => decidedIds.Contains(x.FaultId)).ToListAsync(ct);
             foreach (var fault in faults)
