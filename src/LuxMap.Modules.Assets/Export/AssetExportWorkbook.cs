@@ -66,7 +66,7 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
         {
             [ImportKind.Segments] = segments.Where(x => Include("segments", x.SegmentId, x.CommuneId, x.ExternalRef))
                 .Select(x => Values(("external_ref", x.ExternalRef), ("segment_name", x.SegmentName),
-                    ("road_class", WireEnum.Name(x.RoadClass)), ("length_m", x.LengthM), ("geom_wkt", x.Geom?.AsText()))).ToList(),
+                    ("road_class", Choice("road_class", WireEnum.Name(x.RoadClass))), ("length_m", x.LengthM), ("geom_wkt", x.Geom?.AsText()))).ToList(),
             [ImportKind.Cabinets] = cabinets.Where(x => Include("cabinets", x.CabinetId, x.CommuneId, x.ExternalRef))
                 .Select(x => Values(("external_ref", x.ExternalRef), ("cabinet_name", x.CabinetName), ("geom_wkt", x.Geom.AsText()),
                     ("install_date", x.InstallDate), ("managing_unit", x.ManagingUnit), ("rated_capacity_kva", x.RatedCapacityKva),
@@ -74,15 +74,15 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
             [ImportKind.Feeders] = feeders.Where(x => Include("feeders", x.FeederId, x.CommuneId, x.ExternalRef))
                 .Select(x => Values(("external_ref", x.ExternalRef), ("feeder_name", x.FeederName),
                     ("cabinet_external_ref", x.CabinetId is null ? null : cabinetRefs.GetValueOrDefault(x.CabinetId)),
-                    ("cabinet_source", x.CabinetSource is { } cs ? WireEnum.Name(cs) : null))).ToList(),
+                    ("cabinet_source", Choice("cabinet_source", x.CabinetSource is { } cs ? WireEnum.Name(cs) : null)))).ToList(),
             [ImportKind.Poles] = poles.Where(x => Include("poles", x.PoleId, x.CommuneId, x.ExternalRef,
                     x.FeederId is not null && feederRefs.GetValueOrDefault(x.FeederId) is null ? "Mạch của cột thiếu mã kiểm kê hoặc ngoài phạm vi." : null))
                 .Select(x => Values(("external_ref", x.ExternalRef),
                     ("segment_external_ref", x.SegmentId is null ? null : segmentRefs.GetValueOrDefault((x.CommuneId, x.SegmentId))),
                     ("feeder_external_ref", x.FeederId is null ? null : feederRefs.GetValueOrDefault(x.FeederId)),
-                    ("feeder_source", x.FeederSource is { } fs ? WireEnum.Name(fs) : null), ("geom_wkt", x.Geom?.AsText()),
-                    ("near_sensitive_poi", x.NearSensitivePoi ? "true" : "false"), ("note", x.Note), ("install_date", x.InstallDate),
-                    ("managing_unit", x.ManagingUnit), ("is_owned", x.IsOwned ? "Có" : "Không"),
+                    ("feeder_source", Choice("feeder_source", x.FeederSource is { } fs ? WireEnum.Name(fs) : null)), ("geom_wkt", x.Geom?.AsText()),
+                    ("near_sensitive_poi", Choice("near_sensitive_poi", x.NearSensitivePoi ? "true" : "false")), ("note", x.Note), ("install_date", x.InstallDate),
+                    ("managing_unit", x.ManagingUnit), ("is_owned", Choice("is_owned", x.IsOwned ? "true" : "false")),
                     ("material", x.Material), ("height_m", x.HeightM),
                     ("cross_section_size_mm", x.CrossSectionSizeMm),
                     ("cross_section_shape", x.CrossSectionShape))).ToList(),
@@ -90,10 +90,11 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
                     string.IsNullOrWhiteSpace(x.LampCode) ? "Bộ đèn thiếu mã đèn thực tế." :
                     poleRefs.GetValueOrDefault(x.PoleId) is null ? "Cột của bộ đèn thiếu mã kiểm kê hoặc ngoài phạm vi." : null))
                 .Select(x => Values(("pole_external_ref", poleRefs[x.PoleId]), ("lamp_code", x.LampCode), ("lamp_model", x.LampModel), ("manufacturer", x.Manufacturer),
-                    ("fixture_type", WireEnum.Name(x.FixtureType)), ("power_source", WireEnum.Name(x.PowerSource)), ("lamp_watt", x.LampWatt),
+                    ("fixture_type", WireEnum.Name(x.FixtureType)), ("power_source", Choice("power_source", WireEnum.Name(x.PowerSource))), ("lamp_watt", x.LampWatt),
                     ("install_date", x.InstallDate), ("removed_date", x.RemovedDate), ("warranty_expiry", x.WarrantyExpiry),
                     ("note", x.Note), ("rated_lifetime_hours", x.RatedLifetimeHours))).ToList(),
         };
+        static string? Choice(string column, string? wire) => PolePhysicalWorkbook.Label(column, wire);
         static Dictionary<string, object?> Values(params (string Key, object? Value)[] fields)
             => fields.ToDictionary(field => field.Key, field => field.Value, StringComparer.Ordinal);
 
