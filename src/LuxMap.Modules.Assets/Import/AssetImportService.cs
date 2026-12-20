@@ -240,6 +240,7 @@ public sealed partial class AssetImportService(
     private async Task<WritePlan> PlanCabinetsAsync(List<ImportRowReader> readers, CancellationToken cancellationToken)
     {
         var existing = await ExistingByRefAsync<ElectricalCabinet>(readers, cabinet => cabinet.ExternalRef, cancellationToken);
+        var segments = await ReferenceIndexAsync<RoadSegment>(readers, "segment_external_ref", cancellationToken);
         // COMMUNE-BOUNDARY-GUARD D-5: one SHARE lock and one read of every outline this file touches, not one per row. Rows
         // naming a commune outside the caller's scope are already row errors, so they are not worth locking.
         var outlines = await CommuneBoundaryGuard.LockAndReadAsync(
@@ -258,6 +259,9 @@ public sealed partial class AssetImportService(
             var expiry = reader.Date("warranty_expiry", required: false);
             var dataSource = reader.RequiredEnum<DataSource>("data_source");
             var geometry = reader.Geometry<Point>(CsvImportRow.GeometryColumn);
+            // Where the cabinet stands. Optional: blank keeps what is stored, an unknown code is a row error. The commune is
+            // not compared, as for pole.segment_id.
+            var segment = Resolve(reader, segments, "segment_external_ref", required: false);
 
             ElectricalCabinet? cabinet = null;
             if (communeId is not null && externalRef is not null)
@@ -288,6 +292,7 @@ public sealed partial class AssetImportService(
                 cabinet.Geom = geometry!;
                 cabinet.DataSource = dataSource;
                 if (expiry is not null) cabinet.WarrantyExpiry = expiry;
+                if (segment is not null) cabinet.SegmentId = segment.Id;
                 Count(cabinet, ref updated, ref unchanged);
                 continue;
             }
@@ -297,6 +302,7 @@ public sealed partial class AssetImportService(
                 ExternalRef = externalRef,
                 CabinetName = name!,
                 WarrantyExpiry = expiry,
+                SegmentId = segment?.Id,
                 CommuneId = communeId!,
                 Geom = geometry!,
                 DataSource = dataSource,

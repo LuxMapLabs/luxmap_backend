@@ -129,6 +129,7 @@ erDiagram
         text cabinet_name
         text commune_id FK
         text external_ref
+        text segment_id FK "nullable — tủ đặt cạnh tuyến nào (CABINET-SEGMENT)"
         point geom "BẮT BUỘC (CAB-1)"
         text data_source
         date install_date "nullable — AM-C1"
@@ -391,6 +392,7 @@ erDiagram
         bigint audit_id PK "SỬA: mở rộng entity/action"
     }
 
+    road_segment |o--o{ electrical_cabinet : "đặt cạnh, Restrict"
     electrical_cabinet ||--o{ feeder : "cấp"
     electrical_cabinet ||--o{ iot_node : "chứa"
     electrical_cabinet |o--o{ asset_maintenance : "XOR node / pole, Restrict"

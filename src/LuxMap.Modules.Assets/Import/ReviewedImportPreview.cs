@@ -203,7 +203,8 @@ public sealed partial class AssetImportService
     {
         var related = kind switch
         {
-            ImportKind.Feeders => new[] { ImportKind.Cabinets },
+            ImportKind.Cabinets => new[] { ImportKind.Segments },
+            ImportKind.Feeders => [ImportKind.Cabinets],
             ImportKind.Poles => [ImportKind.Segments, ImportKind.Feeders],
             ImportKind.Fixtures => [ImportKind.Poles],
             _ => [],

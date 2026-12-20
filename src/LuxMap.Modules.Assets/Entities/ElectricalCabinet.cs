@@ -36,6 +36,12 @@ public class ElectricalCabinet : ICommuneScoped, IExternallyReferenced, IUpdateS
     public required string CommuneId { get; set; }
 
     /// <summary>
+    /// The road segment the cabinet STANDS beside (CABINET-SEGMENT), or <c>null</c> when nobody recorded one. It says nothing about
+    /// which roads the cabinet powers: that stays cabinet → feeder → <c>pole.segment_id</c>.
+    /// </summary>
+    public string? SegmentId { get; set; }
+
+    /// <summary>
     /// <c>geometry(Point, 4326)</c>, REQUIRED (CAB-1). A cabinet is something a surveyor can stand next
     /// to and photograph — unlike a cable route, there is no honest reason not to know where it is.
     /// </summary>

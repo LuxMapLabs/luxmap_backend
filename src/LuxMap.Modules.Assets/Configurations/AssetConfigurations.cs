@@ -166,6 +166,11 @@ public sealed class ElectricalCabinetConfiguration : IEntityTypeConfiguration<El
 
         builder.Property(cabinet => cabinet.CabinetId).HasPrefixedId(PrefixedIds.ElectricalCabinet);
         builder.Property(cabinet => cabinet.CabinetName).HasColumnType("text").IsRequired();
+        builder.Property(cabinet => cabinet.SegmentId).HasColumnType("text");
+        // No same-commune key, like pole.segment_id: an inter-commune road is owned by one commune and serves others.
+        builder.HasOne<RoadSegment>().WithMany()
+            .HasForeignKey(cabinet => cabinet.SegmentId)
+            .OnDelete(DeleteBehavior.Restrict);
         // A retired cabinet gives its code back (CABINET-RETIRE CR-6): only cabinets in service compete for it.
         builder.HasExternalRef("electrical_cabinet", $"{ExternalRefColumn.NotNullFilter} AND retired_at IS NULL");
         builder.Property(cabinet => cabinet.Geom).HasColumnType(GeometryColumns.Point).IsRequired();

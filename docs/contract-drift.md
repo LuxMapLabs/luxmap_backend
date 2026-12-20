@@ -4277,3 +4277,21 @@ Mỹ chọn trong chat. Vì sao: một cột vừa import đã hiện "Chờ 52 
 Sự cố đã tạo trước thay đổi này **không** được sửa.
 
 **Phải báo:** WP6 (PG-25: chặn hoặc báo lỗi khi chọn ảnh cũ), WP5 (FW-1). Chưa báo.
+
+## CABINET-SEGMENT — tủ điện ghi tuyến nơi tủ đặt (20/12/2026, SELF-SIGNED, nền tạm tới FW)
+
+Mỹ duyệt trong chat. Mục đích: form thêm cột gợi ý được tủ khi chọn tuyến, kể cả tuyến chưa có cột.
+
+- `electrical_cabinet.segment_id` `text NULL`, FK `road_segment` **Restrict**, không ghép `commune_id` (giống `pole.segment_id`: tuyến liên xã).
+  Migration `AddCabinetSegment` chỉ thêm cột + index + FK; không backfill, tủ cũ là `null`. `Down()` bỏ cột (mất giá trị đã nhập).
+- **Là vị trí đặt tủ, không phải phạm vi cấp điện.** "Tủ cấp cho tuyến nào" vẫn suy từ tủ → mạch → `pole.segment_id`.
+- `POST /assets/cabinets`: `segment_id` tuỳ chọn; chuỗi trắng → 400, tuyến không có / ngoài phạm vi → 404.
+  `PUT`: **vắng khoá = giữ**, `null` = xoá; chỉ tra cứu khi đổi sang tuyến khác.
+- `GET /assets/cabinets` và `/{id}`: thêm `segment_id`, `segment_name` (`null` khi chưa ghi; `segment_name` `null` khi tuyến ngoài phạm vi).
+- `DELETE /assets/segments/{id}` trả 409 `ASSET_IN_USE` khi còn tủ ghi tuyến đó (kể cả tủ đã ngừng dùng).
+- **File Excel / CSV:** sheet Tủ điện thêm cột không bắt buộc `segment_external_ref` (tiêu đề tiếng Việt **Đặt trên tuyến**).
+  Ô trống hoặc thiếu cột **giữ** tuyến đã lưu; mã không tìm thấy là lỗi dòng; không đối chiếu xã của tủ với xã của tuyến ở CRUD,
+  còn file Excel chỉ nhận mã tuyến của đúng xã đang nạp (như cột). Xem trước: đổi tuyến là `RELATION_CONFLICT`; bỏ tuyến mới
+  thì tủ vẫn tạo, không gắn tuyến. File xuất ghi cột này. Muốn gỡ tuyến khỏi tủ thì dùng web hoặc `PUT` với `null`.
+- Chưa làm: lớp bản đồ `/map/cabinets`, gói sync.
+- **FE:** lưu ô chọn tuyến ở form thêm / sửa tủ; gợi ý tủ ở form thêm cột (ưu tiên tủ đang cấp nhiều cột nhất trên tuyến, rồi tủ đặt trên tuyến).

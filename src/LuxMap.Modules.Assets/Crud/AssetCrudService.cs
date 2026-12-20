@@ -307,8 +307,17 @@ public sealed class AssetCrudService(
 
     public async Task<string> CreateCabinetAsync(CreateCabinetRequest request, CancellationToken ct)
     {
+        // First, so a malformed segment_id is a 400 before any lookup.
+        var segmentId = request.ReadSegmentId();
+
         var communeId = await CheckedCommuneAsync(request.CommuneId!, ct);
         await RejectDuplicateRefAsync<ElectricalCabinet>(communeId, request.ExternalRef, ct);
+
+        // Through the query filter: a segment the caller cannot see is not there (404), as for a pole.
+        if (segmentId is not null)
+        {
+            await RequireAsync<RoadSegment>(segment => segment.SegmentId == segmentId, "road segment", ct);
+        }
 
         // COMMUNE-BOUNDARY-GUARD D-12: after every existing 400/409, before the write. A cabinet always has a point.
         var geometry = Read<Point>(request.GeomWkt);
@@ -320,6 +329,7 @@ public sealed class AssetCrudService(
             CabinetName = request.CabinetName!,
             WarrantyExpiry = request.WarrantyExpiry,
             CommuneId = communeId,
+            SegmentId = segmentId,
             Geom = geometry,
             DataSource = request.DataSource!.Value,
             InstallDate = AssetRegisterInput.Date(request.InstallDate),
@@ -344,6 +354,13 @@ public sealed class AssetCrudService(
 
         await RejectDuplicateRefAsync<ElectricalCabinet>(cabinet.CommuneId, request.ExternalRef, ct, cabinet.ExternalRef);
 
+        // Only a NEW segment is looked up: keeping one the caller cannot see (an inter-commune road) must not fail the edit.
+        var segmentId = request.ReadSegmentId(cabinet.SegmentId);
+        if (segmentId is not null && segmentId != cabinet.SegmentId)
+        {
+            await RequireAsync<RoadSegment>(segment => segment.SegmentId == segmentId, "road segment", ct);
+        }
+
         // D-4: this PUT always rewrites geom, so only a REAL move is checked; editing a cabinet that already sits outside
         // the outline without moving it stays possible.
         var geometry = Read<Point>(request.GeomWkt);
@@ -364,6 +381,7 @@ public sealed class AssetCrudService(
         cabinet.MaintenanceIntervalMonths = interval;
         cabinet.ExternalRef = request.ExternalRef;
         cabinet.CabinetName = request.CabinetName!;
+        cabinet.SegmentId = segmentId;
         cabinet.Geom = geometry;
         cabinet.DataSource = request.DataSource!.Value;
         Touch(cabinet);
@@ -949,8 +967,8 @@ public sealed class AssetCrudService(
     /// Deletes a road segment. The foreign keys decide whether it may go (BE-12).
     /// </summary>
     /// <remarks>
-    /// Three tables hold a segment with RESTRICT and they are in TWO modules: <c>pole.segment_id</c>
-    /// here, <c>fault.segment_id</c> and <c>fault_cluster.segment_id</c> in Faults. So a segment that
+    /// Tables in more than one module hold a segment with RESTRICT, among them <c>pole.segment_id</c>
+    /// and <c>electrical_cabinet.segment_id</c> here, <c>fault.segment_id</c> and <c>fault_cluster.segment_id</c> in Faults. So a segment that
     /// looks empty of poles can still be refused, and the constraint name in <c>details</c> is the
     /// only thing that says which one spoke.
     /// <para>
@@ -963,7 +981,7 @@ public sealed class AssetCrudService(
         => DeleteAsync<RoadSegment>(
             candidate => candidate.SegmentId == segmentId,
             "road segment",
-            "That road segment still has poles, faults or fault clusters pointing at it, so it cannot be deleted.",
+            "That road segment still has poles, cabinets, faults or fault clusters pointing at it, so it cannot be deleted.",
             ct);
 
     /// <summary>
@@ -1647,6 +1665,8 @@ public sealed class AssetCrudService(
             CabinetName = cabinet.CabinetName,
             CommuneId = cabinet.CommuneId,
             CommuneName = dbContext.Set<AdministrativeUnit>().Where(unit => unit.CommuneId == cabinet.CommuneId).Select(unit => unit.Name).FirstOrDefault()!,
+            SegmentId = cabinet.SegmentId,
+            SegmentName = dbContext.Set<RoadSegment>().Where(segment => segment.SegmentId == cabinet.SegmentId).Select(segment => segment.SegmentName).FirstOrDefault(),
             DataSource = cabinet.DataSource,
             Location = new AssetLocation { Lat = cabinet.Geom.Y, Lng = cabinet.Geom.X },
 

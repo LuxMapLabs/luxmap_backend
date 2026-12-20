@@ -58,6 +58,7 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
         sheets[0].Rows.Add((3, Row(("external_ref", "EMPTY-ROUTE"), ("segment_name", "No poles"), ("road_class", "inter_village"))));
         sheets[1].Rows.Add((3, Row(("external_ref", "EMPTY-CAB"), ("cabinet_name", "No circuits"), ("geom_wkt", "POINT(106.50 10.98)"))));
         sheets[2].Rows.Add((3, Row(("external_ref", "EMPTY-FEEDER"), ("feeder_name", "No poles"))));
+        sheets[1].Rows[0].Cells["segment_external_ref"] = "TUYEN-A";
         Committed(await Import(sheets));
         await SeedLampCodes();
         await SetFeederRoute("MACH-A", "LINESTRING(106.49 10.97, 106.50 10.98)");
@@ -77,7 +78,10 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
         using (var book = SpreadsheetDocument.Open(stream, true))
         {
             var sheet = Sheet(book, "Tủ điện");
-            var cell = Rows(book, sheet).Single(row => row["Mã tủ"].InnerText == "TU-A")["Tên tủ"];
+            var exported = Rows(book, sheet).Single(row => row["Mã tủ"].InnerText == "TU-A");
+            // A blank cell would also preview as unchanged, so the export must be checked for the value itself.
+            Assert.Equal("TUYEN-A", exported["Đặt trên tuyến"].InnerText);
+            var cell = exported["Tên tủ"];
             cell.RemoveAllChildren();
             cell.DataType = CellValues.InlineString;
             cell.InlineString = new InlineString(new Text("Tủ đã sửa"));
@@ -293,5 +297,38 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
         Assert.Equal(HttpStatusCode.OK, both.StatusCode);
         using var stream = new MemoryStream(await both.Content.ReadAsByteArrayAsync()); using var book = SpreadsheetDocument.Open(stream, false);
         Assert.Single(Rows(book, Sheet(book, "Cột điện")));
+    }
+
+    [Fact]
+    public async Task A_road_of_another_exported_commune_still_writes_its_code()
+    {
+        Committed(await Import(Full()));
+        var road = "SEG-X" + Guid.NewGuid().ToString("N")[..8];
+        try
+        {
+            await Fixture.QueryAsync(async db =>
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"INSERT INTO road_segment (segment_id, commune_id, external_ref, segment_name, road_class, data_source) VALUES ({road}, {OtherCommune}, 'LIEN-XA', 'Lien xa', 'inter_commune', 'public_imagery')");
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE electrical_cabinet SET segment_id = {road} WHERE commune_id = {Commune}");
+                return await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE pole SET segment_id = {road} WHERE commune_id = {Commune}");
+            });
+            using var wide = Client(communes: [Commune, OtherCommune]);
+            using var response = await wide.GetAsync(Url + "?commune_id=" + Commune + "&commune_id=" + OtherCommune);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var stream = new MemoryStream(await response.Content.ReadAsByteArrayAsync());
+            using var book = SpreadsheetDocument.Open(stream, false);
+            Assert.Equal("LIEN-XA", Assert.Single(Rows(book, Sheet(book, "Tủ điện")))["Đặt trên tuyến"].InnerText);
+            Assert.Equal("LIEN-XA", Assert.Single(Rows(book, Sheet(book, "Cột điện")))["Thuộc tuyến"].InnerText);
+        }
+        finally
+        {
+            await Fixture.QueryAsync(async db =>
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE electrical_cabinet SET segment_id = NULL WHERE segment_id = {road}");
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE pole SET segment_id = NULL WHERE segment_id = {road}");
+                return await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM road_segment WHERE segment_id = {road}");
+            });
+        }
     }
 }

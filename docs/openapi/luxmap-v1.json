@@ -24794,6 +24794,14 @@
           "commune_id": {
             "type": "string"
           },
+          "segment_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "segment_name": {
+            "type": "string",
+            "nullable": true
+          },
           "commune_name": {
             "type": "string"
           },
@@ -26427,6 +26435,11 @@
             "maxLength": 32,
             "minLength": 1,
             "type": "string"
+          },
+          "segment_id": {
+            "maxLength": 32,
+            "type": "string",
+            "nullable": true
           },
           "geom_wkt": {
             "minLength": 1,
@@ -35335,6 +35348,12 @@
             "maxLength": 256,
             "minLength": 1,
             "type": "string"
+          },
+          "segment_id": {
+            "maxLength": 32,
+            "type": "string",
+            "description": "The road segment the cabinet stands beside (CABINET-SEGMENT), at most 32 characters. OPTIONAL and KEPT when absent: send null to clear it. An unknown or out-of-scope segment is a 404.",
+            "nullable": true
           },
           "geom_wkt": {
             "minLength": 1,
