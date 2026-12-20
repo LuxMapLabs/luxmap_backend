@@ -180,6 +180,7 @@ public sealed class FaultQueryService(LuxMapDbContext db, IActiveWorkOrderLookup
             StatusConfidence = row.Fault.StatusConfidence,
             ClusterId = row.Fault.ClusterId,
             DetectedAt = row.Fault.DetectedAt,
+            ConfirmedAt = row.Fault.ConfirmedAt,
             UpdatedAt = row.Fault.UpdatedAt,
             WorkOrderId = held.GetValueOrDefault(row.Fault.FaultId),
             Note = row.Fault.Note,

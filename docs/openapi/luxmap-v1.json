@@ -26298,7 +26298,7 @@
             "items": {
               "$ref": "#/components/schemas/PoleLocationReport"
             },
-            "description": "WO-POLE-GPS PG-10: required for pole_gps_update (each a pole of the order, once); forbidden for other kinds. Kept on the order until verify. observed_lamp_state (PG-17) is optional, on any pole of the order (PG-23). A pole in gps_optional_pole_ids may omit lat, lng and accuracy_m when it sends observed_lamp_state (PG-24); it is then not moved."
+            "description": "WO-POLE-GPS PG-10: required for pole_gps_update (each a pole of the order, once); forbidden for other kinds. Kept on the order until verify. observed_lamp_state (PG-17) is optional, on any pole of the order (PG-23). A pole in gps_optional_pole_ids may omit lat, lng and accuracy_m when it sends observed_lamp_state (PG-24); it is then not moved. captured_at before the day the order was created (Asia/Ho_Chi_Minh) is refused with 400 (PG-25)."
           },
           "performed_at": {
             "type": "string",
@@ -27636,6 +27636,12 @@
             "type": "string",
             "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
             "format": "date-time"
+          },
+          "confirmed_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
           },
           "updated_at": {
             "type": "string",
@@ -33068,6 +33074,12 @@
             "type": "string",
             "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
             "format": "date-time"
+          },
+          "confirmed_at": {
+            "type": "string",
+            "description": "ISO 8601 UTC with a Z suffix. Example: 2026-08-20T04:00:00Z.",
+            "format": "date-time",
+            "nullable": true
           },
           "updated_at": {
             "type": "string",

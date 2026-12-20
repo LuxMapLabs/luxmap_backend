@@ -265,6 +265,7 @@ public sealed class FaultReportService(
             Location = item.Location, FaultType = item.FaultType, FaultStatus = item.FaultStatus, Severity = item.Severity,
             SourceChannel = item.SourceChannel, DataSource = item.DataSource, PriorityScore = item.PriorityScore,
             StatusConfidence = item.StatusConfidence, ClusterId = item.ClusterId, DetectedAt = item.DetectedAt,
+            ConfirmedAt = item.ConfirmedAt,
             UpdatedAt = item.UpdatedAt, WorkOrderId = item.WorkOrderId, Note = item.Note, ReportedBy = item.ReportedBy,
             ReviewNote = item.ReviewNote, AllowedActions = item.AllowedActions, NeedsInspection = item.NeedsInspection,
             ClientOpId = key,
