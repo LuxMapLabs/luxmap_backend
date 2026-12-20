@@ -1899,7 +1899,7 @@ namespace LuxMap.Persistence.Migrations
                     b.HasIndex("CommuneId", "OriginNodeId", "FeederId", "IotAnomalyCode")
                         .IsUnique()
                         .HasDatabaseName("ux_fault_iot_diagnostic_active")
-                        .HasFilter("iot_anomaly_code IS NOT NULL AND fault_status IN ('detected','confirmed','in_progress','resolved')");
+                        .HasFilter("iot_anomaly_code IS NOT NULL AND fault_status IN ('detected','confirmed','in_progress','resolved') AND (fault_status <> 'resolved' OR admin_completed_at IS NULL OR recovered_at IS NULL)");
 
                     b.HasIndex(new[] { "OriginNodeId", "CommuneId" }, "ix_fault_origin_node_id_commune_id")
                         .HasDatabaseName("ix_fault_origin_node_id_commune_id");
@@ -5218,6 +5218,19 @@ namespace LuxMap.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("report_id");
+
+                    b.Property<string>("AdminReportNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("admin_report_note");
+
+                    b.Property<DateTime?>("AdminReportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("admin_reported_at");
+
+                    b.Property<string>("AdminReportedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("admin_reported_by");
 
                     b.Property<string>("AnomalyCode")
                         .IsRequired()

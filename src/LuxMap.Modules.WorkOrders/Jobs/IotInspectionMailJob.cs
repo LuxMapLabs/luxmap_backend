@@ -31,10 +31,10 @@ public sealed class IotInspectionMailJob(JobContextFactory contexts, IEmailSende
             var admin = await db.Set<AppUser>().AsNoTracking().SingleOrDefaultAsync(u => u.UserId == item.RecipientId &&
                 u.Role == UserRole.SystemAdmin && !u.IsLocked && u.PasswordSetAt != null, ct);
             mail.NextAttemptAt = null;
-            if (report.SupersededAt == null && admin != null)
+            if (report.SupersededAt == null && report.AdminReportedAt != null && report.CompletedAt == null && admin != null)
             {
                 mail.Attempts++;
-                var body = $"Kỹ sư hiện trường báo IoT đo sai.\nPhiếu: {report.WorkOrderId}\nSự cố: {report.FaultId} ({report.AnomalyCode})\nNode: {report.NodeId}\nMạch: {report.FeederId}\nTủ: {report.CabinetId}\nKỹ sư: {report.ReportedBy}\nKết luận: {report.DiagnosisNote}";
+                var body = $"Manager đã chuyển báo cáo IoT đo sai.\nPhiếu: {report.WorkOrderId}\nSự cố: {report.FaultId} ({report.AnomalyCode})\nNode: {report.NodeId}\nMạch: {report.FeederId}\nTủ: {report.CabinetId}\nKỹ sư: {report.ReportedBy}\nManager: {report.AdminReportedBy}\nGhi chú Manager: {report.AdminReportNote}\nKết luận: {report.DiagnosisNote}";
                 var link = new Uri(options.WebAppBaseUrl, $"/admin/iot-bridge?inspection_report={report.ReportId}");
                 var (subject, text, html) = AccountMailTemplate.RenderHardwareFault(admin.FullName, report.FaultId, body, link);
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct); deadline.CancelAfter(TimeSpan.FromSeconds(15));

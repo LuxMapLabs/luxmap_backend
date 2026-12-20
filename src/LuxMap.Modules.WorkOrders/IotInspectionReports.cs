@@ -19,7 +19,8 @@ namespace LuxMap.Modules.WorkOrders;
 public sealed record IotInspectionReportItem(Guid ReportId, string WorkOrderId, string FaultId, int Revision,
     string CommuneId, string Diagnosis, string DiagnosisNote, string Status, string ReportedBy, DateTime ReportedAt,
     string? ServerId, string? NodeId, string? FeederId, string? CabinetId, string AnomalyCode, DateTime? SupersededAt,
-    DateTime? CompletedAt, string? CompletedBy, string? CompletionNote, string EvidenceUrl);
+    DateTime? CompletedAt, string? CompletedBy, string? CompletionNote, string EvidenceUrl,
+    DateTime? AdminReportedAt, string? AdminReportedBy, string? AdminReportNote);
 
 public sealed partial class WorkOrderService
 {
@@ -68,16 +69,7 @@ public sealed partial class WorkOrderService
             var body = $"Phiếu {wo.WorkOrderId}, sự cố {fault.FaultId}: {report.Diagnosis}. {report.DiagnosisNote}";
             Notifier.Stage(db, new(NotificationType.FaultReported, wo.CommuneId, NotificationEntityType.WorkOrder,
                 wo.WorkOrderId, report.Diagnosis == "circuit_fault" ? "Kỹ sư xác nhận lỗi mạch" : "Kỹ sư báo IoT đo sai", body), managers, ActorId, now);
-            if (report.Diagnosis == "iot_measurement_fault")
-            {
-                var admins = await db.Set<AppUser>().Where(u => u.Role == UserRole.SystemAdmin && !u.IsLocked && u.PasswordSetAt != null)
-                    .Select(u => u.UserId).ToArrayAsync(ct);
-                if (admins.Length == 0) throw Error("FAULT_ADMIN_NO_RECIPIENT", HttpStatusCode.Conflict);
-                Notifier.Stage(db, new(NotificationType.FaultReported, wo.CommuneId, NotificationEntityType.WorkOrder,
-                    wo.WorkOrderId, "Kỹ sư báo IoT đo sai", body), admins, ActorId, now);
-                foreach (var admin in admins) db.Add(new IotInspectionMail { ReportId = report.ReportId,
-                    RecipientId = admin, CommuneId = wo.CommuneId, NextAttemptAt = now });
-            }
+
         }
     }
 
@@ -95,12 +87,18 @@ public sealed class IotInspectionReportService(LuxMapDbContext db, ICurrentActor
     {
         if (actor.Role is not (UserRole.Manager or UserRole.FieldEngineer or UserRole.SystemAdmin))
             throw new LuxMapException("ROLE_FORBIDDEN", HttpStatusCode.Forbidden, "Role cannot read inspection reports.");
-        return db.Set<IotInspectionReport>().Where(r => db.Set<WorkOrder>().Any(w => w.WorkOrderId == r.WorkOrderId));
+        var reports = db.Set<IotInspectionReport>().Where(r => db.Set<WorkOrder>().Any(w => w.WorkOrderId == r.WorkOrderId));
+        return actor.Role == UserRole.SystemAdmin
+            ? reports.Where(r => r.AdminReportedAt != null || r.CompletedAt != null) : reports;
     }
+    internal static string Status(IotInspectionReport r) => r.SupersededAt != null ? "superseded"
+        : r.CompletedAt != null ? "completed" : r.Diagnosis == "iot_measurement_fault" && r.AdminReportedAt == null
+            ? "pending_review" : "reported";
     internal static IotInspectionReportItem Item(IotInspectionReport r) => new(r.ReportId, r.WorkOrderId, r.FaultId, r.Revision,
-        r.CommuneId, r.Diagnosis, r.DiagnosisNote, r.SupersededAt != null ? "superseded" : r.CompletedAt != null ? "completed" : "reported",
+        r.CommuneId, r.Diagnosis, r.DiagnosisNote, Status(r),
         r.ReportedBy, r.ReportedAt, r.ServerId, r.NodeId, r.FeederId, r.CabinetId, r.AnomalyCode, r.SupersededAt,
-        r.CompletedAt, r.CompletedBy, r.CompletionNote, $"/api/v1/work-orders/{r.WorkOrderId}/evidence");
+        r.CompletedAt, r.CompletedBy, r.CompletionNote, $"/api/v1/work-orders/{r.WorkOrderId}/evidence",
+        r.AdminReportedAt, r.AdminReportedBy, r.AdminReportNote);
     public async Task<PagedResult<IotInspectionReportItem>> List(PageRequest page, string? workOrderId, string? faultId,
         string? diagnosis, DateTime? from, DateTime? to, CancellationToken ct)
     {
@@ -118,6 +116,43 @@ public sealed class IotInspectionReportService(LuxMapDbContext db, ICurrentActor
     }
     public async Task<IotInspectionReportItem> Detail(Guid id, CancellationToken ct) => Item(await Visible().AsNoTracking().SingleOrDefaultAsync(r => r.ReportId == id, ct)
         ?? throw new LuxMapException("IOT_INSPECTION_REPORT_NOT_FOUND", HttpStatusCode.NotFound, "Report not found in scope."));
+    public async Task<IotInspectionReportItem> ReportToAdmin(Guid id, string? note, CancellationToken ct)
+    {
+        if (actor.Role != UserRole.Manager) throw new LuxMapException("ROLE_FORBIDDEN", HttpStatusCode.Forbidden, "Manager only.");
+        if (note?.Trim().Length > 500) throw OptionalJson.Invalid("note");
+        var report = await Visible().SingleOrDefaultAsync(r => r.ReportId == id, ct)
+            ?? throw new LuxMapException("IOT_INSPECTION_REPORT_NOT_FOUND", HttpStatusCode.NotFound, "Report not found in scope.");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM work_order WHERE work_order_id = {report.WorkOrderId} FOR UPDATE", ct);
+        await db.Entry(report).ReloadAsync(ct);
+        var order = await db.Set<WorkOrder>().SingleOrDefaultAsync(w => w.WorkOrderId == report.WorkOrderId, ct)
+            ?? throw new LuxMapException("IOT_INSPECTION_REPORT_NOT_FOUND", HttpStatusCode.NotFound, "Report not found in scope.");
+        await FaultLocks.LockAsync(db, [report.FaultId], ct);
+        var fault = await db.Set<Fault>().SingleAsync(f => f.FaultId == report.FaultId, ct);
+        if (report.SupersededAt != null || report.Diagnosis != "iot_measurement_fault")
+            throw new LuxMapException("IOT_INSPECTION_REPORT_NOT_ALLOWED", HttpStatusCode.Conflict, "Report is not an active IoT measurement report.");
+        if (report.AdminReportedAt != null) return Item(report);
+        var latest = await db.Set<IotInspectionReport>().Where(r => r.FaultId == report.FaultId && r.SupersededAt == null)
+            .OrderByDescending(r => r.ReportedAt).ThenByDescending(r => r.ReportId).Select(r => r.ReportId).FirstAsync(ct);
+        if (order.WoStatus != WorkOrderStatus.Verified || latest != id || fault.AdminReportedAt != null || !FaultStatusSets.IsOpen(fault.FaultStatus))
+            throw new LuxMapException("IOT_INSPECTION_REPORT_NOT_ALLOWED", HttpStatusCode.Conflict, "Verify the latest inspection before forwarding an open fault to Admin.");
+        var admins = await db.Set<AppUser>().Where(u => u.Role == UserRole.SystemAdmin && !u.IsLocked && u.PasswordSetAt != null)
+            .Select(u => u.UserId).ToArrayAsync(ct);
+        if (admins.Length == 0) throw new LuxMapException("FAULT_ADMIN_NO_RECIPIENT", HttpStatusCode.Conflict, "Không có quản trị viên đang hoạt động.");
+        var now = UtcMicrosecondClock.UtcNow();
+        var before = new { Report = Item(report), fault.AdminReportedAt, fault.AdminReportedBy, fault.UpdatedAt };
+        report.AdminReportedAt = now; report.AdminReportedBy = actor.UserId; report.AdminReportNote = note?.Trim();
+        fault.AdminReportedAt ??= now; fault.AdminReportedBy ??= actor.UserId; fault.UpdatedAt = now;
+        Notifier.Stage(db, new(NotificationType.FaultReported, report.CommuneId, NotificationEntityType.WorkOrder,
+            report.WorkOrderId, "Manager chuyển báo cáo IoT đo sai", $"{report.FaultId}: {report.DiagnosisNote}"), admins, actor.UserId, now);
+        foreach (var admin in admins) db.Add(new IotInspectionMail { ReportId = report.ReportId,
+            RecipientId = admin, CommuneId = report.CommuneId, NextAttemptAt = now });
+        audit.Record(new(now, AuditActorKind.User, actor.UserId, actor.Role, fault.CommuneId,
+            AuditEntityType.Fault, fault.FaultId, AuditAction.Reported, before,
+            new { Report = Item(report), fault.AdminReportedAt, fault.AdminReportedBy, fault.UpdatedAt }, note));
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return Item(report);
+    }
+
     public async Task<IotInspectionReportItem> Complete(Guid id, string? note, CancellationToken ct)
     {
         if (actor.Role != UserRole.SystemAdmin) throw new LuxMapException("ROLE_FORBIDDEN", HttpStatusCode.Forbidden, "Admin only.");
@@ -132,16 +167,13 @@ public sealed class IotInspectionReportService(LuxMapDbContext db, ICurrentActor
         var fault = await db.Set<Fault>().SingleOrDefaultAsync(f => f.FaultId == report.FaultId, ct)
             ?? throw new LuxMapException("FAULT_NOT_FOUND", HttpStatusCode.NotFound, "Không tìm thấy sự cố.");
         if (report.CompletedAt != null) return Item(report);
-        if (report.Diagnosis != "iot_measurement_fault" || report.SupersededAt != null)
+        if (report.Diagnosis != "iot_measurement_fault" || report.SupersededAt != null || report.AdminReportedAt == null)
             throw new LuxMapException("IOT_INSPECTION_REPORT_NOT_ALLOWED", HttpStatusCode.Conflict, "Report is not an active IoT measurement report.");
-        if (!FaultStatusSets.IsOpen(fault.FaultStatus))
-            throw new LuxMapException("IOT_INSPECTION_REPORT_NOT_ALLOWED", HttpStatusCode.Conflict, "Sự cố đã đóng.");
         var now = UtcMicrosecondClock.UtcNow();
-        var before = new { Report = Item(report), Fault = new { fault.FaultStatus, fault.ResolvedAt, fault.ResolvedBy, fault.UpdatedAt } };
-        fault.FaultStatus = FaultStatus.Resolved;
-        fault.ResolvedAt = now;
-        fault.ResolvedBy = actor.UserId;
-        fault.UpdatedAt = now;
+        var before = new { Report = Item(report), Fault = FaultAdminCompletion.Snapshot(fault) };
+        FaultAdminCompletion.Apply(fault, now, actor.UserId, note.Trim());
+        fault.AdminReportedAt ??= report.AdminReportedAt;
+        fault.AdminReportedBy ??= report.AdminReportedBy;
         report.CompletedAt = now; report.CompletedBy = actor.UserId; report.CompletionNote = note.Trim();
         var managers = await Notifier.ManagersCoveringAsync(db, [report.CommuneId], ct);
         Notifier.Stage(db, new(NotificationType.FaultReported, report.CommuneId, NotificationEntityType.WorkOrder,
@@ -149,7 +181,7 @@ public sealed class IotInspectionReportService(LuxMapDbContext db, ICurrentActor
             managers.Append(report.ReportedBy), actor.UserId, now);
         audit.Record(new(now, AuditActorKind.User, actor.UserId, actor.Role, fault.CommuneId,
             AuditEntityType.Fault, fault.FaultId, AuditAction.Completed, before,
-            new { Report = Item(report), Fault = new { fault.FaultStatus, fault.ResolvedAt, fault.ResolvedBy, fault.UpdatedAt } }, note));
+            new { Report = Item(report), Fault = FaultAdminCompletion.Snapshot(fault) }, note));
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return Item(report);
     }
 }

@@ -23,6 +23,9 @@ public sealed class IotInspectionReport : ICommuneScoped
     public required string AnomalyCode { get; set; }
     public DateTime ReportedAt { get; set; }
     public DateTime? SupersededAt { get; set; }
+    public DateTime? AdminReportedAt { get; set; }
+    public string? AdminReportedBy { get; set; }
+    public string? AdminReportNote { get; set; }
     public DateTime? CompletedAt { get; set; }
     public string? CompletedBy { get; set; }
     public string? CompletionNote { get; set; }
@@ -57,6 +60,7 @@ public sealed class IotInspectionReportConfiguration : IEntityTypeConfiguration<
             .HasPrincipalKey(x => new { x.FaultId, x.CommuneId }).OnDelete(DeleteBehavior.Restrict);
         b.Property(x => x.Diagnosis).HasMaxLength(32); b.Property(x => x.DiagnosisNote).HasMaxLength(2000);
         b.Property(x => x.CompletionNote).HasMaxLength(2000);
+        b.Property(x => x.AdminReportNote).HasMaxLength(500);
     }
 }
 public sealed class IotInspectionMailConfiguration : IEntityTypeConfiguration<IotInspectionMail>

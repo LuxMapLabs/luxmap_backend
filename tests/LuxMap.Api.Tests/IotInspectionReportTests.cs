@@ -16,104 +16,68 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace LuxMap.Api.Tests;
 
 [Collection(nameof(AssetDatabaseCollection))]
-public sealed class IotInspectionReportTests(AssetImportFixture fixture)
+public sealed partial class IotInspectionReportTests(AssetImportFixture fixture)
 {
     private const string Reports = "/api/v1/iot/inspection-reports";
     [Fact]
-    public async Task Mixed_inspection_routes_reports_without_changing_fault_types_and_admin_completion_is_idempotent()
+    public async Task Engineer_reports_to_Manager_then_verified_handoff_notifies_Admin_once()
     {
         var (wo, faults) = await Seed(2);
         using var engineer = await fixture.FieldEngineerClientAsync(); using var manager = await fixture.ManagerClientAsync();
         using var admin = await fixture.SeededClientAsync("admin", "SEED_ADMIN_PASSWORD"); using var foreign = await fixture.ForeignCommuneClientAsync();
         var url = "/api/v1/work-orders/" + wo;
-        using var started = await engineer.PostAsJsonAsync(url + "/start", new { }); Assert.True(started.IsSuccessStatusCode, await started.Content.ReadAsStringAsync());
+        (await engineer.PostAsJsonAsync(url + "/start", new { })).EnsureSuccessStatusCode();
         var submission = new { report_note = "Đã kiểm tra thực tế cả hai lỗi điện.", fault_outcomes = new[] {
             new { fault_id = faults[0], outcome = "fault_present", diagnosis = "circuit_fault", diagnosis_note = "Đường dây bị đứt." },
             new { fault_id = faults[1], outcome = "fault_present", diagnosis = "iot_measurement_fault", diagnosis_note = "Đồng hồ đo đúng, IoT đo sai <INA226>." } } };
         var completed = await Task.WhenAll(engineer.PostAsJsonAsync(url + "/complete", submission), engineer.PostAsJsonAsync(url + "/complete", submission));
-        Assert.Single(completed, r => r.IsSuccessStatusCode);
+        Assert.Single(completed, response => response.IsSuccessStatusCode);
         foreach (var response in completed) response.Dispose();
         var detail = await manager.GetFromJsonAsync<JsonElement>(url);
-        var items = detail.GetProperty("inspection_reports").EnumerateArray().ToArray(); Assert.Equal(2, items.Length);
-        var measurement = items.Single(i => i.GetProperty("diagnosis").GetString() == "iot_measurement_fault");
-        var circuit = items.Single(i => i.GetProperty("diagnosis").GetString() == "circuit_fault");
+        var measurement = detail.GetProperty("inspection_reports").EnumerateArray().Single(i => i.GetProperty("diagnosis").GetString() == "iot_measurement_fault");
         var reportId = measurement.GetProperty("report_id").GetGuid();
-        using var denied = await foreign.GetAsync(Reports + "/" + reportId); Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
-        using var forbidden = await manager.PostAsJsonAsync(Reports + "/" + reportId + "/complete", new { note = "Không được tự hoàn thành" }); Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
-        using var circuitDenied = await admin.PostAsJsonAsync(Reports + "/" + circuit.GetProperty("report_id").GetGuid() + "/complete", new { note = "Đây là lỗi mạch" }); Assert.Equal(HttpStatusCode.Conflict, circuitDenied.StatusCode);
-        var page = await manager.GetFromJsonAsync<JsonElement>(Reports + "?work_order_id=" + wo + "&page_size=1");
-        Assert.Equal(2, page.GetProperty("total").GetInt32()); Assert.Single(page.GetProperty("items").EnumerateArray());
+        Assert.Equal("pending_review", measurement.GetProperty("status").GetString());
+        using var hidden = await admin.GetAsync(Reports + "/" + reportId); Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        using var premature = await manager.PostAsJsonAsync(Reports + "/" + reportId + "/report-to-admin", new { }); Assert.Equal(HttpStatusCode.Conflict, premature.StatusCode);
+        await fixture.QueryAsync(async db => {
+            Assert.False(await db.Set<IotInspectionMail>().IgnoreQueryFilters().AnyAsync(m => m.ReportId == reportId));
+            Assert.False(await db.Set<Notification>().IgnoreQueryFilters().AnyAsync(n => n.EntityId == wo && db.Set<AppUser>().Any(u => u.UserId == n.RecipientUserId && u.Role == UserRole.SystemAdmin)));
+            return true;
+        });
+        using var denied = await foreign.PostAsJsonAsync(Reports + "/" + reportId + "/report-to-admin", new { }); Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+        using var forbidden = await engineer.PostAsJsonAsync(Reports + "/" + reportId + "/report-to-admin", new { }); Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        (await manager.PostAsJsonAsync(url + "/verify", new { })).EnsureSuccessStatusCode();
+        var handoffs = await Task.WhenAll(manager.PostAsJsonAsync(Reports + "/" + reportId + "/report-to-admin", new { note = "Nhờ kiểm tra INA226" }),
+            manager.PostAsJsonAsync(Reports + "/" + reportId + "/report-to-admin", new { note = "Không tạo trùng" }));
+        Assert.All(handoffs, response => response.EnsureSuccessStatusCode());
+        var handed = await handoffs[0].Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("reported", handed.GetProperty("status").GetString());
+        Assert.Equal(fixture.ManagerUserId, handed.GetProperty("admin_reported_by").GetString());
+        foreach (var response in handoffs) response.Dispose();
         var fault = await manager.GetFromJsonAsync<JsonElement>("/api/v1/faults/" + faults[1]);
-        Assert.Equal("current_anomaly", fault.GetProperty("fault_type").GetString());
-        Assert.Single(fault.GetProperty("inspection_reports").EnumerateArray());
         Assert.DoesNotContain(fault.GetProperty("allowed_actions").EnumerateArray(), x => x.GetString() == "reject");
-        using var rejected = await manager.PatchAsJsonAsync("/api/v1/faults/" + faults[1],
-            new { fault_status = "rejected", note = "Không được từ chối sau bàn giao Admin" });
-        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
-        Assert.Contains("FAULT_REPORTED_TO_ADMIN", await rejected.Content.ReadAsStringAsync());
-        var circuitFault = await manager.GetFromJsonAsync<JsonElement>("/api/v1/faults/" + faults[0]);
-        Assert.Contains(circuitFault.GetProperty("allowed_actions").EnumerateArray(), x => x.GetString() == "reject");
-        using var verification = await manager.PostAsJsonAsync(url + "/verify", new { }); verification.EnsureSuccessStatusCode();
-        using var wrongRepair = await manager.PostAsJsonAsync(url + "/follow-up", new { task_kind = "repair", fault_ids = new[] { faults[1] } });
-        Assert.Equal(HttpStatusCode.BadRequest, wrongRepair.StatusCode);
-        using var repair = await manager.PostAsJsonAsync(url + "/follow-up", new { task_kind = "repair" });
-        Assert.True(repair.IsSuccessStatusCode, await repair.Content.ReadAsStringAsync());
-        Assert.Equal(faults[0], Assert.Single((await repair.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("fault_ids").EnumerateArray()).GetString());
+        using var rejected = await manager.PatchAsJsonAsync("/api/v1/faults/" + faults[1], new { fault_status = "rejected", note = "Không được từ chối sau bàn giao Admin" });
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode); Assert.Contains("FAULT_REPORTED_TO_ADMIN", await rejected.Content.ReadAsStringAsync());
         var contexts = fixture.Services.GetRequiredService<JobContextFactory>(); var sender = new Mail();
         var job = new IotInspectionMailJob(contexts, sender, fixture.Services.GetRequiredService<EmailOptions>(), NullLogger<IotInspectionMailJob>.Instance);
         var now = DateTime.UtcNow.AddMinutes(1); await job.RunAsync(now, "test:inspection-mail", default);
         await job.RunAsync(now.AddMinutes(2), "test:inspection-mail-retry", default);
         var sent = sender.Messages.Where(m => m.MessageId!.Contains(reportId.ToString(), StringComparison.Ordinal)).ToArray();
-        Assert.NotEmpty(sent); Assert.All(sent, m => { Assert.Contains("IoT đo sai", m.Body); Assert.Contains("&lt;INA226&gt;", m.HtmlBody); });
+        Assert.NotEmpty(sent); Assert.All(sent, m => { Assert.Contains("Manager", m.Body); Assert.Contains("&lt;INA226&gt;", m.HtmlBody); });
         Assert.All(sent.GroupBy(m => m.MessageId), g => Assert.Equal(2, g.Count()));
-        var count = sender.Messages.Count; await job.RunAsync(now.AddMinutes(10), "test:inspection-mail-dedup", default); Assert.Equal(count, sender.Messages.Count);
-        using var done = await admin.PostAsJsonAsync(Reports + "/" + reportId + "/complete", new { note = "Đã hiệu chuẩn lại INA226." }); Assert.True(done.IsSuccessStatusCode, await done.Content.ReadAsStringAsync());
+        using var done = await admin.PostAsJsonAsync(Reports + "/" + reportId + "/complete", new { note = "Đã hiệu chuẩn lại INA226." }); done.EnsureSuccessStatusCode();
         var first = await done.Content.ReadFromJsonAsync<JsonElement>();
-        var resolved = await manager.GetFromJsonAsync<JsonElement>("/api/v1/faults/" + faults[1]);
-        Assert.Equal("resolved", resolved.GetProperty("fault_status").GetString());
-        Assert.Empty(resolved.GetProperty("allowed_actions").EnumerateArray());
-        using var rejectedAfterCompletion = await manager.PatchAsJsonAsync("/api/v1/faults/" + faults[1],
-            new { fault_status = "rejected", note = "Không được từ chối sau khi Admin hoàn thành" });
-        Assert.Equal(HttpStatusCode.Conflict, rejectedAfterCompletion.StatusCode);
         using var replay = await admin.PostAsJsonAsync(Reports + "/" + reportId + "/complete", new { note = "Không gửi lại" }); replay.EnsureSuccessStatusCode();
         Assert.Equal(first.GetProperty("completed_at").GetDateTime(), (await replay.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("completed_at").GetDateTime());
-        var read = await engineer.GetFromJsonAsync<JsonElement>(Reports + "/" + reportId); Assert.Equal("completed", read.GetProperty("status").GetString());
         await fixture.QueryAsync(async db => {
             var original = await db.Set<Fault>().IgnoreQueryFilters().Where(f => faults.Contains(f.FaultId)).ToListAsync();
             Assert.All(original, f => Assert.Equal(FaultType.CurrentAnomaly, f.FaultType));
             Assert.Equal(FaultStatus.Confirmed, original.Single(f => f.FaultId == faults[0]).FaultStatus);
-            Assert.Equal(FaultStatus.Resolved, original.Single(f => f.FaultId == faults[1]).FaultStatus);
-            Assert.NotNull(original.Single(f => f.FaultId == faults[1]).ResolvedAt);
-            Assert.Equal(first.GetProperty("completed_by").GetString(), original.Single(f => f.FaultId == faults[1]).ResolvedBy);
+            var fixedFault = original.Single(f => f.FaultId == faults[1]);
+            Assert.Equal(FaultStatus.Resolved, fixedFault.FaultStatus); Assert.NotNull(fixedFault.AdminCompletedAt);
+            Assert.Equal(first.GetProperty("completed_by").GetString(), fixedFault.AdminCompletedBy);
             Assert.False(db.Database.HasPendingModelChanges()); return true;
         });
-    }
-
-    [Fact]
-    public async Task Admin_resolution_survives_later_manager_verification()
-    {
-        var (wo, faults) = await Seed(1);
-        using var engineer = await fixture.FieldEngineerClientAsync();
-        using var manager = await fixture.ManagerClientAsync();
-        using var admin = await fixture.SeededClientAsync("admin", "SEED_ADMIN_PASSWORD");
-        var url = "/api/v1/work-orders/" + wo;
-        using var started = await engineer.PostAsJsonAsync(url + "/start", new { });
-        started.EnsureSuccessStatusCode();
-        using var submitted = await engineer.PostAsJsonAsync(url + "/complete", new {
-            report_note = "Đã kiểm tra và xác định IoT đo sai.",
-            fault_outcomes = new[] { new { fault_id = faults[0], outcome = "fault_present",
-                diagnosis = "iot_measurement_fault", diagnosis_note = "Đã so sánh với đồng hồ đo đối chứng." } }
-        });
-        submitted.EnsureSuccessStatusCode();
-        var body = await submitted.Content.ReadFromJsonAsync<JsonElement>();
-        var report = body.GetProperty("inspection_reports")[0].GetProperty("report_id").GetGuid();
-        using var completed = await admin.PostAsJsonAsync(Reports + "/" + report + "/complete", new { note = "Đã hiệu chuẩn thiết bị." });
-        completed.EnsureSuccessStatusCode();
-        using var verified = await manager.PostAsJsonAsync(url + "/verify", new { });
-        verified.EnsureSuccessStatusCode();
-        var fault = await manager.GetFromJsonAsync<JsonElement>("/api/v1/faults/" + faults[0]);
-        Assert.Equal("resolved", fault.GetProperty("fault_status").GetString());
-        Assert.Empty(fault.GetProperty("allowed_actions").EnumerateArray());
     }
 
     [Fact]
@@ -131,7 +95,7 @@ public sealed class IotInspectionReportTests(AssetImportFixture fixture)
         using var first = await engineer.PostAsJsonAsync(url + "/complete", Payload("iot_measurement_fault", "IoT đo sai, cần kiểm tra")); first.EnsureSuccessStatusCode();
         var old = (await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("inspection_reports")[0].GetProperty("report_id").GetGuid();
         using var returned = await manager.PostAsJsonAsync(url + "/return", new { note = "Kiểm tra lại bằng thiết bị đối chiếu." }); returned.EnsureSuccessStatusCode();
-        using var obsolete = await admin.PostAsJsonAsync(Reports + "/" + old + "/complete", new { note = "Không được hoàn thành báo cáo cũ" }); Assert.Equal(HttpStatusCode.Conflict, obsolete.StatusCode);
+        using var obsolete = await admin.PostAsJsonAsync(Reports + "/" + old + "/complete", new { note = "Không được hoàn thành báo cáo cũ" }); Assert.Equal(HttpStatusCode.NotFound, obsolete.StatusCode);
         using var revised = await engineer.PostAsJsonAsync(url + "/complete", Payload("circuit_fault", "Đã tìm được dây dẫn hỏng.", "fault_present"));
         Assert.True(revised.IsSuccessStatusCode, await revised.Content.ReadAsStringAsync());
         var rows = (await revised.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("inspection_reports").EnumerateArray().ToArray();
@@ -246,6 +210,7 @@ public sealed class IotInspectionReportTests(AssetImportFixture fixture)
         });
         using var verify = await manager.PostAsJsonAsync(url + "/verify", new { }); verify.EnsureSuccessStatusCode();
         using var follow = await manager.PostAsJsonAsync(url + "/follow-up", new { task_kind = "repair", fault_ids = faults }); Assert.Equal(HttpStatusCode.Conflict, follow.StatusCode);
+        (await manager.PostAsJsonAsync(Reports + "/" + reportId + "/report-to-admin", new { note = "Chuyển kết quả kiểm tra" })).EnsureSuccessStatusCode();
         using var finish = await admin.PostAsJsonAsync(Reports + "/" + reportId + "/complete", new { note = "Đã kiểm tra thiết bị theo báo cáo cũ." }); finish.EnsureSuccessStatusCode();
         var fault = await manager.GetFromJsonAsync<JsonElement>("/api/v1/faults/" + faults[0]); Assert.Equal("resolved", fault.GetProperty("fault_status").GetString());
         var detail = await manager.GetFromJsonAsync<JsonElement>(url);
