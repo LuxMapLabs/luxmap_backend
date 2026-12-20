@@ -1,5 +1,7 @@
 # Model ON/OFF — YOLO11n trên Roboflow v4, chia theo video (12/11/2026)
 
+> **Đã thay ngày 20/12/2026** bằng model ở [`../model-v6ext/`](../model-v6ext/README.md). Quay lại = revert commit đổi model.
+
 `src/LuxMap.Modules.AI/Models/best.onnx`, SHA-256 `9007bdbd8ddebe19c4db4e2189d3166e2f4c5bb4c4474dda2cb9883cf1969278`
 (ghim ở `Ai:ModelSha256`). Thay bản `d778e343…` (PR #232), cũng train trên Roboflow v4 nhưng theo cách chia ngẫu nhiên từng ảnh.
 
