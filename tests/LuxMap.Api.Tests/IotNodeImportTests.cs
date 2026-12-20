@@ -145,6 +145,9 @@ public sealed class IotNodeImportReaderTests
         string[] values = ["server", "FDR-1", "P1", "5", "100", "500", "0"];
         using var formula = new MemoryStream(IotImportWorkbook.Create([values], formula: true));
         Assert.NotNull(Assert.Single(IotNodeImportReader.Read(formula).Rows).Error);
+        using var duplicate = new MemoryStream(IotImportWorkbook.Create(
+            [values], headers: [.. IotImportWorkbook.Headers, "Mã server"]));
+        Assert.Throws<LuxMapException>(() => IotNodeImportReader.Read(duplicate));
         using var headers = new MemoryStream(IotImportWorkbook.Create([values], headers: ["unknown"]));
         Assert.Throws<LuxMapException>(() => IotNodeImportReader.Read(headers));
         using var corrupt = new MemoryStream([1, 2, 3]);
@@ -184,7 +187,10 @@ public sealed partial class IotDiagnosticsTests
         var devicePrefix = "import-" + Guid.NewGuid().ToString("N");
         var d1 = devicePrefix + "-1";
         var d2 = devicePrefix + "-2";
-        var bytes = IotImportWorkbook.Create([Row(first, d1), Row("FDR-missing", devicePrefix + "-3"), Row(second, d2), Row(first, devicePrefix + "-4")], headers: [.. IotImportWorkbook.Headers, "warranty_expiry"]);
+        var bytes = IotImportWorkbook.Create(
+            [Row(first, d1), Row("FDR-missing", devicePrefix + "-3"), Row(second, d2), Row(first, devicePrefix + "-4")],
+            headers: ["Mã server", "Mã mạch", "Mã thiết bị node", "Hiệu điện thế", "Dòng điện", "Công suất",
+                "Bán kính thiết bị", "Ngày hết hạn bảo hành"]);
         const string path = "/api/v1/iot/nodes/import";
         using (var deniedFile = IotImportWorkbook.Upload(bytes))
             Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsync(path, deniedFile)).StatusCode);
