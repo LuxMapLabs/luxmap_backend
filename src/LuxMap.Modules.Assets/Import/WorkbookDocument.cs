@@ -30,6 +30,14 @@ internal sealed class WorkbookDocument
     private List<SheetRow> Rows = [];
     private string? sheetName;
     public List<WorkbookRowError> Errors { get; } = [];
+    private readonly Dictionary<(string Sheet, string Column), string> columnLetters = [];
+    private readonly Dictionary<(string Sheet, int Row, string Column), string> cellTexts = [];
+
+    /// <summary>Where an error sits and what is typed there, for errors naming one column of a sheet.</summary>
+    public (string? Cell, string? Value) Locate(string? sheet, int row, string? column)
+        => sheet is not null && column is not null && columnLetters.TryGetValue((sheet, column), out var letters)
+            ? (letters + row.ToString(CultureInfo.InvariantCulture), cellTexts.GetValueOrDefault((sheet, row, column)))
+            : (null, null);
 
     public static WorkbookDocument Read(Stream stream, bool reviewedImport = false)
     {
@@ -176,6 +184,7 @@ internal sealed class WorkbookDocument
         }
         var columns = header.ToDictionary(p => p.Key, p => reviewedImport
             ? ReviewedImportHeaders.Normalize(layout, Resolve(p.Value, shared)) : Resolve(p.Value, shared));
+        foreach (var (index, name) in columns) columnLetters[(sheetName!, name)] = ColumnLetters(index);
         foreach (var duplicate in columns.Values.Where(v => v.Length > 0).GroupBy(v => v, StringComparer.Ordinal).Where(g => g.Count() > 1))
             Errors.Add(new(sheetName, 1, duplicate.Key, "Duplicate column in the header row."));
         foreach (var (index, name) in columns)
@@ -214,6 +223,7 @@ internal sealed class WorkbookDocument
                 if (deleteCabinet && name == "warranty_expiry") continue;
                 if (!cells.TryGetValue(index, out var cell)) continue;
                 var value = Resolve(cell, shared);
+                cellTexts[(sheetName!, number, name)] = value;
                 if (cell.Type == "e") Errors.Add(new(sheetName, number, name, $"Excel cell error: {value}."));
                 if (cell.Type == "b") value = value == "1" ? "true" : value == "0" ? "false" : value;
                 if (reviewedImport) value = PolePhysicalWorkbook.Normalize(name, value);
@@ -232,7 +242,7 @@ internal sealed class WorkbookDocument
                             if (numeric != Math.Truncate(numeric)) Errors.Add(new(sheetName, number, name, "A date serial must not contain a time."));
                             else
                             {
-                                try { value = DateTime.FromOADate(numeric).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
+                                try { value = cellTexts[(sheetName!, number, name)] = DateTime.FromOADate(numeric).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
                                 catch (ArgumentException) { Errors.Add(new(sheetName, number, name, "Invalid date serial.")); }
                             }
                         }
@@ -290,6 +300,13 @@ internal sealed class WorkbookDocument
 
     private static string? Attribute(OpenXmlReader reader, string name)
         => reader.Attributes.FirstOrDefault(a => a.LocalName == name).Value;
+
+    private static string ColumnLetters(int index)
+    {
+        var letters = "";
+        for (var n = index + 1; n > 0; n = (n - 1) / 26) letters = (char)('A' + (n - 1) % 26) + letters;
+        return letters;
+    }
 
     private static int ColumnIndex(string? reference, int fallback)
     {

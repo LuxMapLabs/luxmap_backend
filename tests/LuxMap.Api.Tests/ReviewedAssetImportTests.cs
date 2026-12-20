@@ -228,6 +228,23 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
         });
     }
 
+    [Fact]
+    public async Task An_error_names_the_excel_cell_and_what_is_typed_there()
+    {
+        using var client = Client();
+        string[] columns = ["Mã tủ", "Tên tủ", "Vị trí tủ", "Hết bảo hành"];
+        var preview = await Preview(client, [new("Tủ điện", columns, [(2, Row((columns[0], "TU-CELL"),
+            (columns[2], "POINT(106.49 10.97)"), (columns[3], "31/12/2027")))])]);
+
+        var errors = preview.GetProperty("errors").EnumerateArray().ToList();
+        var typed = errors.First(e => e.GetProperty("field").GetString() == "warranty_expiry");
+        Assert.Equal("D2", typed.GetProperty("cell").GetString());
+        Assert.Equal("31/12/2027", typed.GetProperty("value").GetString());
+        var empty = errors.First(e => e.GetProperty("field").GetString() == "cabinet_name");
+        Assert.Equal("B2", empty.GetProperty("cell").GetString());
+        Assert.Equal(JsonValueKind.Null, empty.GetProperty("value").ValueKind);
+    }
+
     [Theory]
     [InlineData("LINESTRING(106.49 10.97, 107.20 10.50)", false)]
     [InlineData("LINESTRING(106.45 10.95, 106.45 10.97)", true)]

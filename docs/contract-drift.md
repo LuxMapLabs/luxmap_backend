@@ -4256,3 +4256,9 @@ API mới GET /iot/inspection-reports, GET /iot/inspection-reports/{id}, POST /i
 Hướng dẫn tích hợp: docs/IOT-ELECTRICAL-INSPECTION-WEB-MOBILE.md.
 
 The `AllowResolvedIotFaultRecurrence` migration changes the unique active-diagnostic index: resolved rows leave the active key only when both Admin completion and recovery are recorded. Open or continuously faulty rows remain protected. Apply both migrations. Downgrade to the former unique index can fail after multiple historical episodes exist; retain data and review rollback rather than deleting history.
+
+## IMPORT-ERROR-CELL — lỗi import chỉ rõ ô và giá trị (20/12/2026)
+
+Mỹ yêu cầu trong chat. `errors[]` của preview import có đối chiếu (`ReviewedImportIssue`) thêm hai trường tuỳ chọn:
+`cell` (địa chỉ Excel, ví dụ `M2`; `null` khi lỗi không chỉ vào một cột) và `value` (giá trị đang ghi trong ô, số ngày Excel
+đổi sang `YYYY-MM-DD`; `null` khi ô trống). Chỉ thêm, không đổi trường cũ, không đổi schema DB. WP5 hiển thị cả hai.

@@ -38256,6 +38256,14 @@
           "code": {
             "type": "string",
             "nullable": true
+          },
+          "cell": {
+            "type": "string",
+            "nullable": true
+          },
+          "value": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
