@@ -10,7 +10,7 @@ public sealed class CitizenPhotoHintJob(
 {
     public string Name => "citizen_photo_hint";
 
-    public TimeSpan Interval => TimeSpan.FromMinutes(1);
+    public TimeSpan Interval => TimeSpan.FromSeconds(10);
 
     public Task RunAsync(DateTime now, string correlationId, CancellationToken ct)
         => RunCoreAsync(now, correlationId, null, ct);
