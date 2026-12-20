@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
@@ -92,6 +93,56 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
         Assert.Equal(before, await Snapshot());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Exported_choices_are_Vietnamese_and_still_read_back_in_any_accepted_spelling(bool wireValues)
+    {
+        Committed(await Import(Full()));
+        await SeedLampCodes();
+        using var stream = new MemoryStream();
+        stream.Write(await Export());
+        stream.Position = 0;
+        var columns = new Dictionary<string, (string Sheet, string Wire)>
+        {
+            ["Cấp đường"] = ("Tuyến đường", "road_class"), ["Gần điểm nhạy cảm"] = ("Cột điện", "near_sensitive_poi"),
+            ["Nguồn điện"] = ("Bóng đèn", "power_source"),
+        };
+        var written = new HashSet<string>();
+        using (var book = SpreadsheetDocument.Open(stream, true))
+        {
+            foreach (var (header, (name, column)) in columns)
+                foreach (var row in Rows(book, Sheet(book, name)))
+                {
+                    var cell = row[header];
+                    var label = cell.InnerText;
+                    written.Add(label);
+                    // Either the wire value of an older file, or a typed label in another case and Unicode form.
+                    var text = wireValues ? Wire(column, label) : label.ToUpperInvariant().Normalize(NormalizationForm.FormD);
+                    cell.RemoveAllChildren();
+                    cell.DataType = CellValues.InlineString;
+                    cell.InlineString = new InlineString(new Text(text));
+                    Sheet(book, name).Save();
+                }
+        }
+        Assert.Contains("Điện lưới", written);
+        Assert.Subset(new HashSet<string> { "Điện lưới", "Đường liên xã", "Đường liên thôn", "Có", "Không" }, written);
+        var result = await PreviewWorkbook(stream.ToArray());
+        Assert.True(result.GetProperty("status").GetString() == "ready", result.GetRawText());
+        Assert.Empty(result.GetProperty("conflicts").EnumerateArray());
+        Assert.Equal(0, result.GetProperty("summary").GetProperty("modified").GetInt32());
+
+        static string Wire(string column, string label) => (column, label) switch
+        {
+            ("road_class", "Đường liên xã") => "inter_commune",
+            ("road_class", "Đường liên thôn") => "inter_village",
+            ("near_sensitive_poi", "Có") => "true",
+            ("near_sensitive_poi", "Không") => "false",
+            ("power_source", "Điện lưới") => "grid",
+            _ => throw new InvalidOperationException($"Unexpected {column} label '{label}'."),
+        };
+    }
+
     [Fact]
     public async Task Export_copies_the_review_template_layout_and_writes_typed_cells()
     {
@@ -136,7 +187,7 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
         Assert.Equal("LED A", lamp["Model đèn"].InnerText);
         Assert.Equal("Rạng Đông", lamp["Nhà sản xuất"].InnerText);
         Assert.Equal(CellValues.InlineString, lamp["Nhà sản xuất"].DataType!.Value);
-        Assert.Equal("grid", lamp["Nguồn điện"].InnerText);
+        Assert.Equal("Điện lưới", lamp["Nguồn điện"].InnerText);
         Assert.Equal(CellValues.Number, lamp["Công suất (W)"].DataType!.Value);
         Assert.Equal(CellValues.Number, lamp["Ngày lắp"].DataType!.Value);
         Assert.Equal(new DateTime(2022, 3, 24).ToOADate(), double.Parse(lamp["Ngày lắp"].InnerText, CultureInfo.InvariantCulture));
