@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.IO.Compression;
 using System.Net;
+using System.Text;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Spreadsheet;
@@ -93,6 +94,24 @@ internal static class IotNodeImportReader
 {
     internal const int MaxRows = 100;
     private static readonly string[] Columns = ["server_id", "feeder_id", "device_id", "nominal_voltage", "nominal_current_ma", "nominal_power_mw", "radius_km", "warranty_expiry"];
+    private static readonly Dictionary<string, string> HeaderAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Mã server"] = "server_id",
+        ["Mã mạch"] = "feeder_id",
+        ["Mã thiết bị node"] = "device_id",
+        ["Hiệu điện thế"] = "nominal_voltage",
+        ["Dòng điện"] = "nominal_current_ma",
+        ["Công suất"] = "nominal_power_mw",
+        ["Bán kính thiết bị"] = "radius_km",
+        ["Ngày hết hạn bảo hành"] = "warranty_expiry",
+    };
+
+    private static string NormalizeHeader(string value)
+    {
+        var normalized = value.Normalize(NormalizationForm.FormC);
+        return HeaderAliases.GetValueOrDefault(normalized, normalized);
+    }
+
     internal sealed record ImportRow(int Number, IotDiagnosticsController.RegisterNodeRequest Request, IotNodeImportError? Error);
 
     internal static (string Sheet, IReadOnlyList<ImportRow> Rows) Read(Stream stream)
@@ -114,12 +133,13 @@ internal static class IotNodeImportReader
             var worksheet = part.Worksheet ?? throw Bad("Không có worksheet.");
             var rows = worksheet.GetFirstChild<SheetData>()?.Elements<Row>().ToArray() ?? [];
             if (rows.Length == 0 || rows.Length > 1001) throw Bad("Sheet rỗng hoặc quá nhiều dòng định dạng.");
-            var header = Cells(rows[0], strings).Where(c => !string.IsNullOrWhiteSpace(c.Value)).ToDictionary();
+            var header = Cells(rows[0], strings).Where(c => !string.IsNullOrWhiteSpace(c.Value))
+                .ToDictionary(c => c.Key, c => NormalizeHeader(c.Value));
             if (rows[0].RowIndex?.Value != 1 || rows[0].Elements<Cell>().Any(c => c.CellFormula is not null) ||
                 header.Values.Any(v => !Columns.Contains(v, StringComparer.OrdinalIgnoreCase)) ||
                 header.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() != header.Count ||
                 Columns.Take(6).Any(c => !header.Values.Contains(c, StringComparer.OrdinalIgnoreCase)))
-                throw Bad("Dòng 1 phải có server_id, feeder_id, device_id, nominal_voltage, nominal_current_ma, nominal_power_mw; radius_km là tùy chọn.");
+                throw Bad("Dòng 1 cần các cột Mã server, Mã mạch, Mã thiết bị node, Hiệu điện thế, Dòng điện và Công suất hoặc tên kỹ thuật tương ứng. Tiêu đề không được trùng. Bán kính thiết bị và Ngày hết hạn bảo hành là tùy chọn.");
             var result = new List<ImportRow>();
             foreach (var row in rows.Skip(1))
             {
