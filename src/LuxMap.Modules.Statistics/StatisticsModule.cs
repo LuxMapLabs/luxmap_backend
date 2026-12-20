@@ -1,3 +1,4 @@
+using LuxMap.Persistence.Jobs;
 using LuxMap.Shared.Modularity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,5 +14,8 @@ public sealed class StatisticsModule : ILuxMapModule
     {
         services.AddScoped<StatisticsService>();
         services.AddScoped<ReportEmailService>();
+        services.AddScoped<ReportScheduleService>();
+        services.AddSingleton<IScheduledJob, ReportDeliveryJob>();
+        services.AddSingleton<IScheduledJob, ReportScheduleJob>();
     }
 }

@@ -1,5 +1,22 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## REPORT-SCHEDULE — gửi báo cáo nền, thư có số liệu, gửi định kỳ (20/12/2026)
+
+**Mỹ duyệt 20/12/2026 · SELF-SIGNED, nền tạm tới FW kế tiếp.** Contract giữ version hiện hành. Có migration (`AddReportMailQueue`).
+Thay các câu về phản hồi 200 / 502 của DASHBOARD-REPORT-PDF; phần còn lại của mục đó giữ nguyên.
+
+| Mã | Quyết định |
+|---|---|
+| RS-1 | **Đổi hành vi:** `POST /statistics/report-email` chỉ xếp hàng rồi trả **202** `{dispatch_id, file_name, sent_count, failed_count, pending_count, recipients[]}`; `status` thêm `pending`. Không còn 502 `MAIL_SEND_FAILED` |
+| RS-2 | `GET /statistics/report-email/{dispatch_id}` trả cùng hình dạng để FE hỏi lại. Lượt của xã khác hoặc không có → 404 `REPORT_DISPATCH_NOT_FOUND` |
+| RS-3 | Job `report_mail_delivery` gửi nền, tối đa 3 lần mỗi người, mỗi lần chờ 30 giây. PDF lưu trong DB tới khi không còn người chờ rồi xoá |
+| RS-4 | Tiêu đề và thân thư mang số liệu do BE tính (cùng luật quá hạn và chưa phân lịch với dashboard), mục "Cần chú ý", ghi chú của Quản lý, nút mở LuxMap |
+| RS-5 | `GET/PUT /statistics/report-schedule` (`weekly_enabled`, `monthly_enabled`), cùng capability `cap:send_statistics_report`, theo xã trong JWT |
+| RS-6 | Thư tuần gửi 07:00 thứ Hai (7 đêm trước), thư tháng 07:00 ngày 1 (tháng trước), cho cấp trên của xã. **Không đính kèm PDF** (PDF dựng ở trình duyệt). Chỉ kỳ đến hạn sau lúc bật; mỗi kỳ gửi một lần |
+| RS-7 | `GET /statistics/repair-timeliness` nhận `task_kind` (CSV). Có tham số: tính các loại đó, phiếu không có `due_date` xét theo `scheduled_date`. Không có: giữ nguyên (chỉ sửa chữa, theo `due_date`). Web gửi cả năm loại |
+
+**Phải báo WP5:** chạy `npm run gen`; web và backend phải deploy cùng đợt.
+
 ## IoT measurement review through Manager
 
 Approved workflow: Engineer submits to Manager only; Manager verifies the inspection and explicitly forwards its latest active measurement report using POST /api/v1/iot/inspection-reports/{id}/report-to-admin. Add nullable admin_reported_at, admin_reported_by and admin_report_note on iot_inspection_report (migration authorised by this workflow). Status pending_review precedes reported; Admin reads only forwarded/completed reports. Mail is queued only on Manager forwarding; retries are idempotent. Both pending review and pending Admin handoffs are excluded from scheduling suggestions and auto-dispatch. Verification of a different inspection cannot reject a fault still waiting on a measurement review.

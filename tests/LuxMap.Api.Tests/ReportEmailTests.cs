@@ -8,6 +8,7 @@ using LuxMap.Modules.Identity.Accounts;
 using LuxMap.Modules.Identity.Entities;
 using LuxMap.Modules.Statistics;
 using LuxMap.Persistence.Audit;
+using LuxMap.Persistence.Jobs;
 using LuxMap.Shared.Contracts.Enums;
 using LuxMap.Shared.Contracts.Errors;
 using Microsoft.AspNetCore.Hosting;
@@ -74,15 +75,34 @@ public sealed class ReportEmailTests(AssetImportFixture fixture)
             form.Add(new StringContent("2026-09-30"), "to");
             using var response = await client.PostAsync(Path, form);
             var json = await response.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.True(response.IsSuccessStatusCode, json.ToString());
-            Assert.Equal(1, json.GetProperty("sent_count").GetInt32());
-            Assert.Equal(1, json.GetProperty("failed_count").GetInt32());
-            var output = json.GetProperty("recipients").EnumerateArray().ToArray();
+            Assert.True(response.StatusCode == HttpStatusCode.Accepted, json.ToString());
+            Assert.Equal(2, json.GetProperty("pending_count").GetInt32());
+            Assert.Empty(mail.Messages); // the request only queues
+
+            var dispatchId = json.GetProperty("dispatch_id").GetGuid();
+            var started = DateTime.UtcNow;
+            await DeliverAsync(host, started);
+            var waiting = await client.GetFromJsonAsync<JsonElement>($"{Path}/{dispatchId}");
+            Assert.Equal(1, waiting.GetProperty("sent_count").GetInt32());
+            Assert.Equal(1, waiting.GetProperty("pending_count").GetInt32());
+            await DeliverAsync(host, started.AddMinutes(5));
+            await DeliverAsync(host, started.AddMinutes(10));
+            var final = await client.GetFromJsonAsync<JsonElement>($"{Path}/{dispatchId}");
+            Assert.Equal(1, final.GetProperty("sent_count").GetInt32());
+            Assert.Equal(1, final.GetProperty("failed_count").GetInt32());
+            Assert.Equal(4, mail.Messages.Count); // one accepted, three tries at the other
+            var stored = await fixture.QueryAsync(db => db.Database
+                .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM report_dispatch WHERE dispatch_id = {dispatchId} AND pdf IS NULL")
+                .SingleAsync());
+            Assert.Equal(1, stored); // the attachment is dropped once nothing waits for it
+            var output = final.GetProperty("recipients").EnumerateArray().ToArray();
             Assert.Equal(new[] { "A Failed", "B Accepted" }, output.Select(r => r.GetProperty("display_name").GetString()));
             Assert.Equal(new[] { "failed", "sent" }, output.Select(r => r.GetProperty("status").GetString()));
             Assert.All(mail.Messages, m => Assert.Contains("đêm 01/09/2026 đến đêm 30/09/2026", m.Body));
             Assert.DoesNotContain("@example.test", json.ToString());
-            Assert.Equal(contacts.Take(2).Select(c => c.Email), mail.Messages.Select(m => m.ToAddress));
+            Assert.Equal(contacts.Take(2).Select(c => c.Email).Order(), mail.Messages.Select(m => m.ToAddress).Distinct().Order());
+            Assert.All(mail.Messages, m => Assert.Contains("cột sáng bình thường", m.HtmlBody));
+            Assert.All(mail.Messages, m => Assert.Contains("src=\"cid:luxmap-icon\"", m.HtmlBody));
             var fileName = json.GetProperty("file_name").GetString();
             Assert.Matches($"^bao-cao-dashboard-{fixture.CommuneId}-[0-9]{{8}}-[0-9]{{4}}\\.pdf$", fileName!);
             foreach (var message in mail.Messages)
@@ -138,7 +158,8 @@ public sealed class ReportEmailTests(AssetImportFixture fixture)
         var manager = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/me");
         using var first = await client.PostAsync(Path, Form("self", Pdf));
         var result = await first.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.True(first.IsSuccessStatusCode, result.ToString());
+        Assert.True(first.StatusCode == HttpStatusCode.Accepted, result.ToString());
+        await DeliverAsync(host, DateTime.UtcNow);
         Assert.Equal(manager.GetProperty("full_name").GetString(),
             result.GetProperty("recipients")[0].GetProperty("display_name").GetString());
         Assert.Null(Assert.Single(mail.Messages).ReplyToAddress);
@@ -149,11 +170,15 @@ public sealed class ReportEmailTests(AssetImportFixture fixture)
         Assert.NotNull(refused.Headers.RetryAfter?.Delta);
         Assert.Contains("Retry-After", string.Join(",", refused.Headers.GetValues("Access-Control-Expose-Headers")));
         using var separateAccount = await other.PostAsync(Path, Form("self", Pdf));
-        Assert.Equal(HttpStatusCode.OK, separateAccount.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, separateAccount.StatusCode);
+        var foreignDispatch = (await separateAccount.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("dispatch_id").GetGuid();
+        // Another commune's dispatch is not there to be read.
+        await ErrorAsync(await client.GetAsync($"{Path}/{foreignDispatch}"), HttpStatusCode.NotFound, ErrorCodes.ReportDispatchNotFound);
+        await DeliverAsync(host, DateTime.UtcNow);
     }
 
     [Fact]
-    public async Task Rejects_invalid_inputs_and_reports_an_empty_recipient_list_or_smtp_failure()
+    public async Task Rejects_invalid_inputs_and_an_empty_recipient_list()
     {
         var mail = new MailRecorder { Fail = _ => true };
         using var factory = new LuxMapApiFactory();
@@ -188,14 +213,81 @@ public sealed class ReportEmailTests(AssetImportFixture fixture)
         await ErrorAsync(await other.PostAsync(Path, foreign), HttpStatusCode.Forbidden, ErrorCodes.SegmentNotAccessible, "segment_id");
         Assert.Empty(mail.Messages);
 
-        using var failure = await client.PostAsync(Path, Form("self", Pdf));
-        var correlation = failure.Headers.GetValues("X-Correlation-Id").Single();
-        await ErrorAsync(failure, HttpStatusCode.BadGateway, ErrorCodes.MailSendFailed);
-        var audit = await fixture.QueryAsync(db => db.Set<AuditEvent>().IgnoreQueryFilters().SingleAsync(a =>
-            a.CorrelationId == correlation && a.EntityType == AuditEntityType.DashboardReport));
-        using var state = JsonDocument.Parse(audit.AfterState!);
-        Assert.Equal(1, state.RootElement.GetProperty("failed_count").GetInt32());
     }
+
+    [Fact]
+    public async Task Weekly_report_is_queued_once_per_week_for_the_communes_superiors()
+    {
+        var mail = new MailRecorder();
+        using var factory = new LuxMapApiFactory();
+        using var host = factory.WithWebHostBuilder(builder => Configure(builder, mail));
+        using var signedIn = await fixture.ManagerClientAsync();
+        using var client = CopyAuth(host.CreateClient(), signedIn);
+        var superior = await fixture.QueryAsync(async db =>
+        {
+            using var system = db.EnterUnscopedSystemWriteBackdoor();
+            var tag = Guid.NewGuid().ToString("N");
+            var user = new AppUser
+            {
+                Username = $"sched{tag}", Email = $"sched{tag}@example.test", FullName = "Scheduled Superior",
+                Role = UserRole.Superior, PasswordSetAt = DateTime.UtcNow, PasswordHash = "smtp-test",
+                PasswordAlgorithm = "pbkdf2-aspnetcore-v3",
+            };
+            db.Add(user);
+            await db.SaveChangesAsync();
+            db.Add(new AppUserCommune { UserId = user.UserId, CommuneId = fixture.CommuneId });
+            await db.SaveChangesAsync();
+            return user;
+        });
+        try
+        {
+            using var saved = await client.PutAsJsonAsync($"{SchedulePath}", new { weekly_enabled = true, monthly_enabled = false });
+            var view = await saved.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.True(saved.IsSuccessStatusCode, view.ToString());
+            Assert.Equal("Scheduled Superior", view.GetProperty("recipients")[0].GetString());
+            var next = view.GetProperty("next_weekly_at").GetDateTime().ToUniversalTime();
+            Assert.Equal((DayOfWeek.Monday, 0, 0), (next.DayOfWeek, next.Hour, next.Minute)); // 07:00 in Vietnam
+            Assert.Equal(JsonValueKind.Null, view.GetProperty("next_monthly_at").ValueKind);
+
+            await DeliverAsync(host, DateTime.UtcNow); // manual mails left by the other tests
+            mail.Messages.Clear();
+            var job = host.Services.GetServices<IScheduledJob>().OfType<ReportScheduleJob>().Single();
+            await job.RunAsync(next.AddMinutes(-1), "test:schedule:early", default);
+            Assert.Empty((await HistoryAsync(client)));
+            await job.RunAsync(next.AddMinutes(1), "test:schedule:due", default);
+            await job.RunAsync(next.AddMinutes(6), "test:schedule:again", default);
+
+            var queued = Assert.Single(await HistoryAsync(client));
+            Assert.Equal("weekly", queued.GetProperty("kind").GetString());
+            Assert.Equal(6, DateOnly.Parse(queued.GetProperty("to").GetString()!, System.Globalization.CultureInfo.InvariantCulture)
+                .DayNumber - DateOnly.Parse(queued.GetProperty("from").GetString()!, System.Globalization.CultureInfo.InvariantCulture).DayNumber);
+            await DeliverAsync(host, next.AddMinutes(10));
+            var sent = Assert.Single(mail.Messages);
+            Assert.Equal(superior.Email, sent.ToAddress);
+            Assert.Empty(sent.Attachments);
+            Assert.Contains("Báo cáo tự động hằng tuần", sent.Body);
+        }
+        finally
+        {
+            await fixture.QueryAsync(async db =>
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM report_delivery WHERE commune_id = {fixture.CommuneId}");
+                await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM report_dispatch WHERE commune_id = {fixture.CommuneId}");
+                await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM report_schedule WHERE commune_id = {fixture.CommuneId}");
+                return await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM app_user WHERE user_id = {superior.UserId}");
+            });
+        }
+    }
+
+    private const string SchedulePath = "/api/v1/statistics/report-schedule";
+
+    private static async Task<JsonElement[]> HistoryAsync(HttpClient client)
+        => [.. (await client.GetFromJsonAsync<JsonElement>(SchedulePath)).GetProperty("history").EnumerateArray()
+            .Where(d => d.GetProperty("kind").GetString() != "manual")];
+
+    private static Task DeliverAsync(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> host, DateTime now)
+        => host.Services.GetServices<IScheduledJob>().OfType<ReportDeliveryJob>().Single()
+            .RunAsync(now.AddSeconds(1), "test:report-mail", default);
 
     private static void Configure(IWebHostBuilder builder, MailRecorder sender, int limit = 10)
         => builder.UseSetting("RateLimits:ReportMail:PermitLimit", limit.ToString(System.Globalization.CultureInfo.InvariantCulture))

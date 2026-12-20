@@ -276,6 +276,29 @@ public sealed class StatisticsTests(AssetImportFixture factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Task_kind_counts_other_orders_and_judges_one_without_a_due_date_against_its_scheduled_date()
+    {
+        var due = new DateOnly(2026, 9, 10);
+        await PlantOrder(home, TaskKind.Repair, WorkOrderStatus.Done, due, Local(2026, 9, 9, 20));
+        await PlantOrder(home, TaskKind.Survey, WorkOrderStatus.Done, due, Local(2026, 9, 12, 20));
+        await PlantOrder(home, TaskKind.Inspection, WorkOrderStatus.Done, null, Local(2026, 9, 9, 20), scheduled: due);
+        await PlantOrder(home, TaskKind.Inspection, WorkOrderStatus.Open, null, null, scheduled: new DateOnly(2026, 1, 1), raised: Local(2026, 1, 1, 13));
+        const string window = "from=2026-09-01&to=2026-09-30";
+
+        var all = await Get("superior",
+            $"repair-timeliness?commune_id={home}&{window}&task_kind=inspection,repair,survey,pole_gps_update,maintenance");
+        var repairsOnly = await Get("superior", $"repair-timeliness?commune_id={home}&{window}");
+
+        var row = Assert.Single(all.GetProperty("rows").EnumerateArray());
+        Assert.Equal(3, row.GetProperty("completed").GetInt32());
+        Assert.Equal(2, row.GetProperty("on_time").GetInt32());
+        Assert.Equal(1, row.GetProperty("late").GetInt32());
+        Assert.Equal(0, row.GetProperty("no_due_date").GetInt32());
+        Assert.Equal(1, row.GetProperty("open_overdue").GetInt32());
+        Assert.Equal(1, Assert.Single(repairsOnly.GetProperty("rows").EnumerateArray()).GetProperty("completed").GetInt32());
+    }
+
+    [Fact]
     public async Task Without_bounds_the_window_is_the_last_thirty_nights_ending_tonight()
     {
         var body = await Get("superior", $"repair-timeliness?commune_id={home}");

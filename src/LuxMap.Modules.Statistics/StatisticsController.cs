@@ -1,5 +1,6 @@
 using System.Net;
 using Asp.Versioning;
+using LuxMap.Modules.WorkOrders.Entities;
 using LuxMap.Shared.Authorization;
 using LuxMap.Shared.Contracts.Enums;
 using LuxMap.Shared.Contracts.Errors;
@@ -28,7 +29,7 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
     [RequestFormLimits(MultipartBodyLengthLimit = ReportEmailService.MaxRequestBytes,
         MemoryBufferThreshold = ReportEmailService.MaxRequestBytes)]
     [UploadBodyLimit(ReportEmailService.MaxRequestBytes, ErrorCodes.ReportFileTooLarge)]
-    [ProducesResponseType<ReportEmailResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ReportEmailResult>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
@@ -37,8 +38,7 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status415UnsupportedMediaType)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status429TooManyRequests)]
-    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status502BadGateway)]
-    public Task<ReportEmailResult> SendReportEmailAsync(IFormFile? file, [FromForm] string? target,
+    public async Task<ActionResult<ReportEmailResult>> SendReportEmailAsync(IFormFile? file, [FromForm] string? target,
         [FromForm(Name = "segment_id")] string? segmentId, [FromForm] string? note,
         [FromForm] string? from, [FromForm] string? to,
         [FromServices] ReportEmailService reports, CancellationToken ct)
@@ -47,8 +47,35 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
             throw ReportEmailService.Invalid("recipients", "Người nhận do LuxMap xác định.");
         if (Request.Form.Files.GetFiles("file").Count > 1)
             throw ReportEmailService.Invalid("file", "Chỉ được gửi một file PDF.");
-        return reports.SendAsync(file, target, segmentId, note, from, to, ct);
+        return Accepted(await reports.SendAsync(file, target, segmentId, note, from, to, ct));
     }
+
+    /// <summary>Delivery status of a queued report mail.</summary>
+    [HttpGet("report-email/{dispatchId:guid}")]
+    [Authorize(Policy = LuxMapPolicies.SendStatisticsReport)]
+    [ProducesResponseType<ReportEmailResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public Task<ReportEmailResult> GetReportEmailAsync(Guid dispatchId, [FromServices] ReportEmailService reports, CancellationToken ct)
+        => reports.GetAsync(dispatchId, ct);
+
+    /// <summary>The commune's automatic report mails: switches, next runs, recipients and the latest dispatches.</summary>
+    [HttpGet("report-schedule")]
+    [Authorize(Policy = LuxMapPolicies.SendStatisticsReport)]
+    [ProducesResponseType<ReportScheduleView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    public Task<ReportScheduleView> GetReportScheduleAsync([FromServices] ReportScheduleService schedules, CancellationToken ct)
+        => schedules.GetAsync(ct);
+
+    /// <summary>Switch the weekly and monthly report mails to the commune's Superiors on or off.</summary>
+    [HttpPut("report-schedule")]
+    [Authorize(Policy = LuxMapPolicies.SendStatisticsReport)]
+    [ProducesResponseType<ReportScheduleView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    public Task<ReportScheduleView> PutReportScheduleAsync([FromBody] ReportScheduleRequest request,
+        [FromServices] ReportScheduleService schedules, CancellationToken ct)
+        => schedules.SetAsync(request, ct);
 
     /// <summary>Poles by fixture status, one row per group; <c>data_source</c> is always a group.</summary>
     /// <remarks>
@@ -163,7 +190,8 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
     /// <remarks>
     /// Nights, not calendar days: a repair finished at 01:00 belongs to the night before, like the agenda. Both
     /// bounds are optional — the last 30 nights by default. <c>group_by=commune</c> splits by commune;
-    /// <c>group_by=segment</c> is not supported. Optional <c>segment_id</c> filters by the work order's single
+    /// <c>group_by=segment</c> is not supported. Optional <c>task_kind</c> (CSV) counts other kinds of order too; with it,
+    /// an order without a due date is judged against its scheduled date. Absent: repair orders on their due date. Optional <c>segment_id</c> filters by the work order's single
     /// assigned segment, including <c>open_overdue</c>. Blank values mean no filter; only groups with data return.
     /// </remarks>
     [HttpGet("repair-timeliness")]
@@ -180,6 +208,7 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
         [FromQuery] DateOnly? from,
         [FromQuery] DateOnly? to,
         [FromQuery] string? format,
+        [FromQuery(Name = "task_kind")] string? taskKind,
         CancellationToken ct)
     {
         var csv = CsvExport.IsRequested(format);
@@ -189,7 +218,8 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
                 CommuneFilter.Narrow(scopeAccessor.Scope, communeId),
                 string.IsNullOrWhiteSpace(segmentId) ? null : segmentId.Trim(),
                 from,
-                to),
+                to,
+                WireEnum.ParseCsv<TaskKind>(taskKind, "task_kind")),
             ct);
         return csv ? Csv(body.Rows, "repair-timeliness", body.AsOf) : body;
     }

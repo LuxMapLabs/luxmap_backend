@@ -219,6 +219,9 @@ SKIPPED = {
     "storage_alert": "đợt đĩa đầy của máy NGUỒN (BE-35) — đĩa đích khác, chép sang sẽ chặn thư cảnh báo của đích",
     "system_setting": "cấu hình của máy NGUỒN (BE-33) — migration ở đích seed giá trị mặc định; Quản trị đích tự đặt lại",
     "system_setting_change": "lịch sử đổi cấu hình của NGUỒN (BE-33) — không khớp giá trị ở đích, và trỏ tới Quản trị của nguồn",
+    "report_dispatch": "thư báo cáo đang chờ / đã gửi của NGUỒN (REPORT-SCHEDULE) — chép sang thì đích gửi lại thư",
+    "report_delivery": "người nhận của các thư trên — đi cùng report_dispatch",
+    "report_schedule": "lịch gửi báo cáo tự động — Quản lý ở đích tự bật, để hai máy không cùng gửi",
     "__ef_migrations_history": "đích có lịch sử riêng do migration ghi",
     "spatial_ref_sys": "bảng của PostGIS, extension ở đích tự có",
 }
