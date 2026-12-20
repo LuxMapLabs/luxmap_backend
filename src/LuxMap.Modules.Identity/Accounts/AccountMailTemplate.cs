@@ -14,7 +14,8 @@ namespace LuxMap.Modules.Identity.Accounts;
 /// </remarks>
 public static class AccountMailTemplate
 {
-    internal const string LogoSourceAttribute = "src=\"cid:luxmap-icon\"";
+    /// <summary>Put on an &lt;img&gt; to have <see cref="SmtpEmailSender"/> attach the LuxMap icon to the mail.</summary>
+    public const string LogoSourceAttribute = "src=\"cid:luxmap-icon\"";
 
     private const string Navy = "#0f2a44";
     private const string Amber = "#f5a623";

@@ -102,6 +102,7 @@ public sealed class ReportEmailTests(AssetImportFixture fixture)
             Assert.DoesNotContain("@example.test", json.ToString());
             Assert.Equal(contacts.Take(2).Select(c => c.Email).Order(), mail.Messages.Select(m => m.ToAddress).Distinct().Order());
             Assert.All(mail.Messages, m => Assert.Contains("cột sáng bình thường", m.HtmlBody));
+            Assert.All(mail.Messages, m => Assert.Contains("src=\"cid:luxmap-icon\"", m.HtmlBody));
             var fileName = json.GetProperty("file_name").GetString();
             Assert.Matches($"^bao-cao-dashboard-{fixture.CommuneId}-[0-9]{{8}}-[0-9]{{4}}\\.pdf$", fileName!);
             foreach (var message in mail.Messages)

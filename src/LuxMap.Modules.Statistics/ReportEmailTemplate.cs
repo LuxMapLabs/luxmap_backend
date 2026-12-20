@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Unicode;
+using LuxMap.Modules.Identity.Accounts;
 
 namespace LuxMap.Modules.Statistics;
 
@@ -89,7 +90,10 @@ internal static class ReportEmailTemplate
               <table role="presentation" width="100%" cellspacing="0" cellpadding="16"><tr><td align="center">
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="24" style="max-width:600px;background:#fff;border-top:4px solid #0b72d9;border-radius:8px;text-align:left">
                   <tr><td>
-                    <strong style="color:#0b72d9">LuxMap</strong>
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>
+                      <td valign="middle"><img {AccountMailTemplate.LogoSourceAttribute} alt="" width="32" height="32" style="display:block;border:0;border-radius:8px"></td>
+                      <td valign="middle" style="padding-left:10px;font-size:16px;font-weight:700;color:#0b72d9">LuxMap</td>
+                    </tr></table>
                     <h1 style="font-size:20px;color:#0f2a44;margin:8px 0 4px">{title} - {Encoder.Encode(communeName)}</h1>
                     <div style="font-size:13px;color:#5f6b7a">{Encoder.Encode(sentBy)} · {Encoder.Encode(scope)} · {Encoder.Encode(nights)}</div>
                     <div style="font-size:36px;font-weight:700;color:#0b72d9;margin-top:18px">{percent}</div>
