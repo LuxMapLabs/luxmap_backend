@@ -1821,6 +1821,11 @@
   <p>Item sự cố trả thêm <code>confirmed_at</code>; web đếm "Chờ sửa chữa" từ đó. Phiếu cập nhật vị trí từ chối ảnh chụp trước
   ngày tạo phiếu (drift FW-1, PG-25). Không migration. Còn: báo WP6; deploy backend trước web.</p>
 
+  <h2>CABINET-SEGMENT — tủ điện ghi tuyến đặt tủ · 20/12/2026</h2>
+  <p>Thêm <code>electrical_cabinet.segment_id</code> (được để trống) và trường <code>segment_id</code> ở API tủ; migration
+  <code>AddCabinetSegment</code>. Chưa làm: cột tuyến trong file Excel, lớp bản đồ tủ, gói sync. Quyết định ở
+  <code>docs/contract-drift.md</code>.</p>
+
   <h2>IMPORT-VIETNAMESE-VALUES — tệp Excel chọn bằng tiếng Việt · 20/12/2026</h2>
   <p>Nạp tài sản nhận danh sách chọn tiếng Việt (cấp đường, độ tin cậy, có/không, nguồn điện) và vẫn nhận mã tiếng Anh cũ;
   tệp xuất ghi tiếng Việt, dùng cùng bản mẫu mới với web. Một định nghĩa: <code>PolePhysicalWorkbook</code>. Không đổi database hay API.

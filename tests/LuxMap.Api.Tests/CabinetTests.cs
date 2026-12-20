@@ -156,6 +156,8 @@ public sealed class CabinetTests(AssetImportFixture fixture)
             "active_maintenance_work_order_id",
             // CABINET-RETIRE: null while in service.
             "retired_at",
+            // CABINET-SEGMENT: the road the cabinet stands beside.
+            "segment_id", "segment_name",
         ];
         Assert.Equal([.. expected.Order(StringComparer.Ordinal)], Keys(row));
 
@@ -647,6 +649,115 @@ public sealed class CabinetTests(AssetImportFixture fixture)
         Assert.NotEqual(first, second);
         Assert.Equal(2, await fixture.QueryAsync(db => db.Set<IotNode>().IgnoreQueryFilters()
             .CountAsync(node => node.CabinetId == cabinetId)));
+    }
+
+    // ── The road a cabinet stands beside (CABINET-SEGMENT) ──────────────────────────────────────
+
+    [Fact]
+    public async Task A_cabinet_remembers_its_road_through_create_and_replace()
+    {
+        var client = await fixture.ManagerClientAsync();
+        var first = await NewSegmentAsync(client, "cabinet road A");
+        var second = await NewSegmentAsync(client, "cabinet road B");
+        var created = await client.PostAsJsonAsync(Cabinets, SegmentCabinetBody(first));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var cabinetId = created.Headers.Location!.OriginalString.Split('/')[^1];
+
+        async Task<(string? Id, string? Name)> RoadAsync()
+        {
+            var row = (await GetAsync(client, $"{Cabinets}/{cabinetId}")).GetProperty("cabinet");
+            return (row.GetProperty("segment_id").GetString(), row.GetProperty("segment_name").GetString());
+        }
+
+        Assert.Equal((first, "cabinet road A"), await RoadAsync());
+
+        // A body written before this field existed keeps the road.
+        var replace = await client.PutAsJsonAsync($"{Cabinets}/{cabinetId}", ReplaceBody());
+        Assert.True(replace.IsSuccessStatusCode, await replace.Content.ReadAsStringAsync());
+        Assert.Equal((first, "cabinet road A"), await RoadAsync());
+
+        replace = await client.PutAsJsonAsync($"{Cabinets}/{cabinetId}", ReplaceBody(("segment_id", second)));
+        Assert.True(replace.IsSuccessStatusCode, await replace.Content.ReadAsStringAsync());
+        Assert.Equal((second, "cabinet road B"), await RoadAsync());
+
+        replace = await client.PutAsJsonAsync($"{Cabinets}/{cabinetId}", ReplaceBody(("segment_id", null)));
+        Assert.True(replace.IsSuccessStatusCode, await replace.Content.ReadAsStringAsync());
+        Assert.Equal((null, null), await RoadAsync());
+    }
+
+    [Fact]
+    public async Task A_cabinet_refuses_a_blank_unknown_or_hidden_road()
+    {
+        var client = await fixture.ManagerClientAsync();
+        var foreign = await fixture.ForeignCommuneClientAsync();
+        var hidden = await NewSegmentAsync(foreign, "hidden road", fixture.ForeignCommuneId);
+        var cabinetId = await NewCabinetAsync(fixture.CommuneId);
+
+        foreach (var (segmentId, status) in new[]
+        {
+            ("  ", HttpStatusCode.BadRequest),
+            ("SEG-999999999999", HttpStatusCode.NotFound),
+            (hidden, HttpStatusCode.NotFound),
+        })
+        {
+            Assert.Equal(status, (await client.PostAsJsonAsync(Cabinets, SegmentCabinetBody(segmentId))).StatusCode);
+            Assert.Equal(status,
+                (await client.PutAsJsonAsync($"{Cabinets}/{cabinetId}", ReplaceBody(("segment_id", segmentId)))).StatusCode);
+        }
+
+        var row = (await GetAsync(client, $"{Cabinets}/{cabinetId}")).GetProperty("cabinet");
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("segment_id").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_road_with_a_cabinet_beside_it_cannot_be_deleted_until_the_cabinet_moves()
+    {
+        var client = await fixture.ManagerClientAsync();
+        var segmentId = await NewSegmentAsync(client, "road with a cabinet");
+        var created = await client.PostAsJsonAsync(Cabinets, SegmentCabinetBody(segmentId));
+        var cabinetId = created.Headers.Location!.OriginalString.Split('/')[^1];
+
+        var refused = await client.DeleteAsync($"/api/v1/assets/segments/{segmentId}");
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("fk_electrical_cabinet_road_segment_segment_id",
+            (await ErrorAsync(refused)).GetProperty("details").GetProperty("constraint").GetString());
+
+        await client.PutAsJsonAsync($"{Cabinets}/{cabinetId}", ReplaceBody(("segment_id", null)));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/assets/segments/{segmentId}")).StatusCode);
+    }
+
+    private object SegmentCabinetBody(string segmentId) => new
+    {
+        cabinet_name = "cabinet beside a road",
+        commune_id = fixture.CommuneId,
+        segment_id = segmentId,
+        geom_wkt = FormattableString.Invariant($"POINT ({Lng} {Lat})"),
+        data_source = "field",
+    };
+
+    private static Dictionary<string, object?> ReplaceBody(params (string Key, object? Value)[] extra)
+    {
+        var body = new Dictionary<string, object?>
+        {
+            ["cabinet_name"] = "cabinet beside a road",
+            ["geom_wkt"] = FormattableString.Invariant($"POINT ({Lng} {Lat})"),
+            ["data_source"] = "field",
+        };
+        foreach (var (key, value) in extra) body[key] = value;
+        return body;
+    }
+
+    private async Task<string> NewSegmentAsync(HttpClient client, string name, string? communeId = null)
+    {
+        var response = await client.PostAsJsonAsync("/api/v1/assets/segments", new
+        {
+            segment_name = name,
+            road_class = "inter_village",
+            commune_id = communeId ?? fixture.CommuneId,
+            data_source = "simulated",
+        });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return response.Headers.Location!.OriginalString.Split('/')[^1];
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────────────────────────

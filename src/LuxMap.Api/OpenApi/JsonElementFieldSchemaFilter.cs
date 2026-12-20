@@ -32,6 +32,9 @@ public sealed class JsonElementFieldSchemaFilter : ISchemaFilter
     {
         [(typeof(UpdateCabinetRequest), "warranty_expiry")] = "Optional YYYY-MM-DD; absent keeps, null clears.",
         [(typeof(LuxMap.Modules.IOT.Registry.UpdateIotNodeRequest), "warranty_expiry")] = "Optional YYYY-MM-DD; absent keeps, null clears.",
+        [(typeof(UpdateCabinetRequest), "segment_id")] =
+            "The road segment the cabinet stands beside (CABINET-SEGMENT), at most 32 characters. OPTIONAL and KEPT when absent: "
+            + "send null to clear it. An unknown or out-of-scope segment is a 404.",
         [(typeof(SetPoleFeederRequest), "feeder_id")] =
             "The feeder this pole hangs off, or null when it is on no circuit at all. "
             + "The key is REQUIRED: omitting it is a 400, so an empty body cannot silently clear it.",

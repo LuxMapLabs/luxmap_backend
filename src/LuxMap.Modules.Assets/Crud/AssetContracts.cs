@@ -118,6 +118,15 @@ public sealed class CreateCabinetRequest
     [MaxLength(32)]
     public string? CommuneId { get; init; }
 
+    /// <summary>The road segment the cabinet stands beside; absent or null when not recorded. An unknown or hidden segment is a 404.</summary>
+    [MaxLength(32)]
+    public string? SegmentId { get; init; }
+
+    /// <summary>The segment id, or <c>null</c>. Blank is a 400 — never silently read as "no segment".</summary>
+    public string? ReadSegmentId() => SegmentId is { } id && string.IsNullOrWhiteSpace(id)
+        ? throw OptionalJson.Invalid("segment_id")
+        : SegmentId;
+
     /// <summary>WKT <c>POINT</c> in EPSG:4326, longitude first. Required — a cabinet is somewhere.</summary>
     [Required]
     public string? GeomWkt { get; init; }
@@ -441,6 +450,18 @@ public sealed class UpdateCabinetRequest
     [Required]
     [MaxLength(256)]
     public string? CabinetName { get; init; }
+
+    /// <summary>The road segment the cabinet stands beside. An omitted key keeps the stored value; null clears it.</summary>
+    public JsonElement SegmentId { get; init; }
+
+    /// <summary>The value to store, given the stored one. A blank, over-long or non-string value is a 400.</summary>
+    public string? ReadSegmentId(string? current) => SegmentId.ValueKind switch
+    {
+        JsonValueKind.Undefined => current,
+        JsonValueKind.Null => null,
+        JsonValueKind.String when SegmentId.GetString() is { Length: <= 32 } id && !string.IsNullOrWhiteSpace(id) => id,
+        _ => throw OptionalJson.Invalid("segment_id"),
+    };
 
     /// <summary>WKT <c>POINT</c> in EPSG:4326, longitude first.</summary>
     [Required]
@@ -1044,6 +1065,12 @@ public sealed record CabinetListItem
     public required string CabinetName { get; init; }
 
     public required string CommuneId { get; init; }
+
+    /// <summary>The road segment the cabinet stands beside (CABINET-SEGMENT); null when not recorded.</summary>
+    public string? SegmentId { get; init; }
+
+    /// <summary>Null without a segment, and for an inter-commune road outside the caller's scope.</summary>
+    public string? SegmentName { get; init; }
 
     /// <summary>
     /// The commune's name now (ASSET-COMMUNE-NAME), read at request time from <c>administrative_unit</c> — so a renamed commune shows

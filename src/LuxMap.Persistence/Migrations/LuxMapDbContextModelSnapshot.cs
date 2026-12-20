@@ -487,6 +487,10 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("retired_at");
 
+                    b.Property<string>("SegmentId")
+                        .HasColumnType("text")
+                        .HasColumnName("segment_id");
+
                     b.Property<DateTime>("UpdatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -514,6 +518,9 @@ namespace LuxMap.Persistence.Migrations
                         .HasDatabaseName("ix_electrical_cabinet_geom");
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Geom"), "gist");
+
+                    b.HasIndex("SegmentId")
+                        .HasDatabaseName("ix_electrical_cabinet_segment_id");
 
                     b.HasIndex("UpdatedBy")
                         .HasDatabaseName("ix_electrical_cabinet_updated_by");
@@ -7175,6 +7182,12 @@ namespace LuxMap.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_electrical_cabinet_administrative_unit_commune_id");
+
+                    b.HasOne("LuxMap.Modules.Assets.Entities.RoadSegment", null)
+                        .WithMany()
+                        .HasForeignKey("SegmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_electrical_cabinet_road_segment_segment_id");
 
                     b.HasOne("LuxMap.Modules.Identity.Entities.AppUser", null)
                         .WithMany()
