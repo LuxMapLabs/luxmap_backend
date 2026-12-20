@@ -63,6 +63,7 @@ public static class ErrorCodes
     public const string UnsupportedMediaType = "UNSUPPORTED_MEDIA_TYPE";
     public const string SegmentNotAccessible = "SEGMENT_NOT_ACCESSIBLE";
     public const string SegmentNotFound = "SEGMENT_NOT_FOUND";
+    public const string ReportDispatchNotFound = "REPORT_DISPATCH_NOT_FOUND";
     public const string NoReportRecipient = "NO_REPORT_RECIPIENT";
     public const string ReportFileTooLarge = "REPORT_FILE_TOO_LARGE";
     public const string MailSendFailed = "MAIL_SEND_FAILED";

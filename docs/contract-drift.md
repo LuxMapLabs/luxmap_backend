@@ -1,5 +1,21 @@
 # Chỗ lệch giữa code và Contract — log mới từ v1.4 (18/09/2026)
 
+## REPORT-SCHEDULE — gửi báo cáo nền, thư có số liệu, gửi định kỳ (20/12/2026)
+
+**Mỹ duyệt 20/12/2026 · SELF-SIGNED, nền tạm tới FW kế tiếp.** Contract giữ version hiện hành. Có migration (`AddReportMailQueue`).
+Thay các câu về phản hồi 200 / 502 của DASHBOARD-REPORT-PDF; phần còn lại của mục đó giữ nguyên.
+
+| Mã | Quyết định |
+|---|---|
+| RS-1 | **Đổi hành vi:** `POST /statistics/report-email` chỉ xếp hàng rồi trả **202** `{dispatch_id, file_name, sent_count, failed_count, pending_count, recipients[]}`; `status` thêm `pending`. Không còn 502 `MAIL_SEND_FAILED` |
+| RS-2 | `GET /statistics/report-email/{dispatch_id}` trả cùng hình dạng để FE hỏi lại. Lượt của xã khác hoặc không có → 404 `REPORT_DISPATCH_NOT_FOUND` |
+| RS-3 | Job `report_mail_delivery` gửi nền, tối đa 3 lần mỗi người, mỗi lần chờ 30 giây. PDF lưu trong DB tới khi không còn người chờ rồi xoá |
+| RS-4 | Tiêu đề và thân thư mang số liệu do BE tính (cùng luật quá hạn và chưa phân lịch với dashboard), mục "Cần chú ý", ghi chú của Quản lý, nút mở LuxMap |
+| RS-5 | `GET/PUT /statistics/report-schedule` (`weekly_enabled`, `monthly_enabled`), cùng capability `cap:send_statistics_report`, theo xã trong JWT |
+| RS-6 | Thư tuần gửi 07:00 thứ Hai (7 đêm trước), thư tháng 07:00 ngày 1 (tháng trước), cho cấp trên của xã. **Không đính kèm PDF** (PDF dựng ở trình duyệt). Chỉ kỳ đến hạn sau lúc bật; mỗi kỳ gửi một lần |
+
+**Phải báo WP5:** chạy `npm run gen`; web và backend phải deploy cùng đợt.
+
 ## IoT inspection Admin handoff lifecycle
 
 User-approved change: active `iot_measurement_fault` inspection reports transfer fault resolution to System Administrator.

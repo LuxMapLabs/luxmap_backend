@@ -28,7 +28,7 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
     [RequestFormLimits(MultipartBodyLengthLimit = ReportEmailService.MaxRequestBytes,
         MemoryBufferThreshold = ReportEmailService.MaxRequestBytes)]
     [UploadBodyLimit(ReportEmailService.MaxRequestBytes, ErrorCodes.ReportFileTooLarge)]
-    [ProducesResponseType<ReportEmailResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ReportEmailResult>(StatusCodes.Status202Accepted)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
@@ -37,8 +37,7 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status415UnsupportedMediaType)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status429TooManyRequests)]
-    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status502BadGateway)]
-    public Task<ReportEmailResult> SendReportEmailAsync(IFormFile? file, [FromForm] string? target,
+    public async Task<ActionResult<ReportEmailResult>> SendReportEmailAsync(IFormFile? file, [FromForm] string? target,
         [FromForm(Name = "segment_id")] string? segmentId, [FromForm] string? note,
         [FromForm] string? from, [FromForm] string? to,
         [FromServices] ReportEmailService reports, CancellationToken ct)
@@ -47,8 +46,35 @@ public sealed class StatisticsController(StatisticsService service, ICommuneScop
             throw ReportEmailService.Invalid("recipients", "Người nhận do LuxMap xác định.");
         if (Request.Form.Files.GetFiles("file").Count > 1)
             throw ReportEmailService.Invalid("file", "Chỉ được gửi một file PDF.");
-        return reports.SendAsync(file, target, segmentId, note, from, to, ct);
+        return Accepted(await reports.SendAsync(file, target, segmentId, note, from, to, ct));
     }
+
+    /// <summary>Delivery status of a queued report mail.</summary>
+    [HttpGet("report-email/{dispatchId:guid}")]
+    [Authorize(Policy = LuxMapPolicies.SendStatisticsReport)]
+    [ProducesResponseType<ReportEmailResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    public Task<ReportEmailResult> GetReportEmailAsync(Guid dispatchId, [FromServices] ReportEmailService reports, CancellationToken ct)
+        => reports.GetAsync(dispatchId, ct);
+
+    /// <summary>The commune's automatic report mails: switches, next runs, recipients and the latest dispatches.</summary>
+    [HttpGet("report-schedule")]
+    [Authorize(Policy = LuxMapPolicies.SendStatisticsReport)]
+    [ProducesResponseType<ReportScheduleView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    public Task<ReportScheduleView> GetReportScheduleAsync([FromServices] ReportScheduleService schedules, CancellationToken ct)
+        => schedules.GetAsync(ct);
+
+    /// <summary>Switch the weekly and monthly report mails to the commune's Superiors on or off.</summary>
+    [HttpPut("report-schedule")]
+    [Authorize(Policy = LuxMapPolicies.SendStatisticsReport)]
+    [ProducesResponseType<ReportScheduleView>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    public Task<ReportScheduleView> PutReportScheduleAsync([FromBody] ReportScheduleRequest request,
+        [FromServices] ReportScheduleService schedules, CancellationToken ct)
+        => schedules.SetAsync(request, ct);
 
     /// <summary>Poles by fixture status, one row per group; <c>data_source</c> is always a group.</summary>
     /// <remarks>

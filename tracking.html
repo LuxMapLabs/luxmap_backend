@@ -1857,6 +1857,12 @@
     <table>
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
       <tr>
+        <td>20/12/2026</td>
+        <td><code>REPORT-SCHEDULE</code>: gửi báo cáo cho cấp trên chạy nền (202 + hỏi lại trạng thái), thư có số liệu chính và mục cần chú ý, bật báo cáo định kỳ tuần / tháng. Web đi cùng ở nhánh <code>feat/report-schedule</code>; phải deploy cùng đợt.</td>
+        <td><code>ReportEmailService.cs</code>, <code>ReportSummary.cs</code>, <code>ReportMailJobs.cs</code>, <code>ReportScheduleService.cs</code>, migration <code>AddReportMailQueue</code>, drift RS-1…RS-6</td>
+        <td><code>feat(statistics): queue dashboard report mail and schedule it</code></td>
+      </tr>
+      <tr>
         <td>19/12/2026</td>
         <td><code>REPORT-PERIOD</code> (FE yêu cầu): báo cáo dashboard lọc theo kỳ — <code>as_of</code> cho tình trạng chiếu sáng, bảo hành, hạn bảo dưỡng; thống kê sự cố, phiếu sửa quá hạn, cảnh báo IoT theo kỳ; <code>from</code>/<code>to</code> trên <code>/faults</code> và email báo cáo. <code>open_overdue</code> đổi sang tính tại cuối đêm <code>to</code>. Không migration. Test API qua; 1 test ffmpeg VFR của Storage (module không sửa) đỏ trên máy này. Còn: báo WP5 chạy <code>npm run gen</code>.</td>
         <td><code>PeriodStatistics.cs</code>, <code>PoleStatusHistory.cs</code>, <code>StatisticsService.cs</code>, <code>StatisticsController.cs</code>, drift RP-1…RP-9</td>
