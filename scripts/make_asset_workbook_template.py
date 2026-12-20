@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Same CSV vocabulary and ordering as WorkbookSheets; committed-template tests guard drift.
 SHEETS = [
     ('Tuyến đường', 'segments', ['external_ref', 'segment_name', 'road_class', 'length_m', 'geom_wkt'], 3),
-    ('Tủ điện', 'cabinets', ['external_ref', 'cabinet_name', 'geom_wkt', 'warranty_expiry'], 3),
+    ('Tủ điện', 'cabinets', ['external_ref', 'cabinet_name', 'geom_wkt', 'warranty_expiry', 'segment_external_ref'], 3),
     ('Mạch điện', 'feeders', ['external_ref', 'feeder_name', 'cabinet_external_ref', 'cabinet_source'], 2),
     ('Cột điện', 'poles', ['external_ref', 'segment_external_ref', 'feeder_external_ref', 'feeder_source', 'geom_wkt', 'near_sensitive_poi', 'note', 'initial_status'], 1),
     ('Bóng đèn', 'fixtures', ['pole_external_ref', 'fixture_type', 'power_source', 'lamp_watt', 'install_date', 'lamp_count', 'removed_date', 'warranty_expiry', 'note'], 5),

@@ -45,7 +45,8 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
         var poles = await Load<Pole>("PoleId", activeCodesOnly: true);
         var fixtures = await Load<Fixture>("FixtureId", activeCodesOnly: true);
         // Parent lookups stay scoped. A missing parent code is never obtained through a filter bypass.
-        var segmentRefs = segments.ToDictionary(segment => (segment.CommuneId, segment.SegmentId), segment => segment.ExternalRef);
+        // Keyed by the road's own id: a pole or cabinet may sit on another commune's road loaded by the same export.
+        var segmentRefs = segments.ToDictionary(segment => segment.SegmentId, segment => segment.ExternalRef);
         var cabinetIds = feeders.Where(f => f.CabinetId != null).Select(f => f.CabinetId!).ToArray();
         var cabinetRefs = await db.Set<ElectricalCabinet>().AsNoTracking().Where(c => cabinetIds.Contains(c.CabinetId))
             .ToDictionaryAsync(c => c.CabinetId, c => c.ExternalRef, ct);
@@ -71,7 +72,7 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
                 .Select(x => Values(("external_ref", x.ExternalRef), ("cabinet_name", x.CabinetName), ("geom_wkt", x.Geom.AsText()),
                     ("install_date", x.InstallDate), ("managing_unit", x.ManagingUnit), ("rated_capacity_kva", x.RatedCapacityKva),
                     ("maintenance_interval_months", x.MaintenanceIntervalMonths),
-                    ("segment_external_ref", x.SegmentId is null ? null : segmentRefs.GetValueOrDefault((x.CommuneId, x.SegmentId))))).ToList(),
+                    ("segment_external_ref", x.SegmentId is null ? null : segmentRefs.GetValueOrDefault(x.SegmentId)))).ToList(),
             [ImportKind.Feeders] = feeders.Where(x => Include("feeders", x.FeederId, x.CommuneId, x.ExternalRef))
                 .Select(x => Values(("external_ref", x.ExternalRef), ("feeder_name", x.FeederName),
                     ("cabinet_external_ref", x.CabinetId is null ? null : cabinetRefs.GetValueOrDefault(x.CabinetId)),
@@ -79,7 +80,7 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
             [ImportKind.Poles] = poles.Where(x => Include("poles", x.PoleId, x.CommuneId, x.ExternalRef,
                     x.FeederId is not null && feederRefs.GetValueOrDefault(x.FeederId) is null ? "Mạch của cột thiếu mã kiểm kê hoặc ngoài phạm vi." : null))
                 .Select(x => Values(("external_ref", x.ExternalRef),
-                    ("segment_external_ref", x.SegmentId is null ? null : segmentRefs.GetValueOrDefault((x.CommuneId, x.SegmentId))),
+                    ("segment_external_ref", x.SegmentId is null ? null : segmentRefs.GetValueOrDefault(x.SegmentId)),
                     ("feeder_external_ref", x.FeederId is null ? null : feederRefs.GetValueOrDefault(x.FeederId)),
                     ("feeder_source", Choice("feeder_source", x.FeederSource is { } fs ? WireEnum.Name(fs) : null)), ("geom_wkt", x.Geom?.AsText()),
                     ("near_sensitive_poi", Choice("near_sensitive_poi", x.NearSensitivePoi ? "true" : "false")), ("note", x.Note), ("install_date", x.InstallDate),

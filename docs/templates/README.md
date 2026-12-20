@@ -358,7 +358,7 @@ Trụ là **tài sản**, có hay không có thiết bị IoT đều tồn tại
 | `commune_id` | **Có** | mã | FK `administrative_unit` |
 | `geom_wkt` | **Có** | Point | Vị trí trụ — **bắt buộc** (CAB-1): trụ là thứ đứng cạnh chụp được |
 | `data_source` | **Có** | enum | `field` / `public_imagery` / `calibration_rig` / `simulated` |
-| `segment_external_ref` | Không | text | Mã tuyến nơi **đặt** tủ, không phải phạm vi cấp điện. Trống / thiếu cột giữ giá trị đã lưu. Bộ mẫu trong thư mục này chưa có cột |
+| `segment_external_ref` | Không | text | Mã tuyến nơi **đặt** tủ, không phải phạm vi cấp điện. Trống / thiếu cột giữ giá trị đã lưu. |
 
 `warranty_expiry` tuỳ chọn, ngày `YYYY-MM-DD`; workbook nhận ngày Excel nguyên. Ô trống / thiếu cột giữ hạn đã lưu.
 Xoá hạn bằng `PUT /assets/cabinets/{id}` với `warranty_expiry: null`. Dòng `action=delete` bỏ qua hạn.

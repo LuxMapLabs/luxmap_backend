@@ -298,4 +298,37 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
         using var stream = new MemoryStream(await both.Content.ReadAsByteArrayAsync()); using var book = SpreadsheetDocument.Open(stream, false);
         Assert.Single(Rows(book, Sheet(book, "Cột điện")));
     }
+
+    [Fact]
+    public async Task A_road_of_another_exported_commune_still_writes_its_code()
+    {
+        Committed(await Import(Full()));
+        var road = "SEG-X" + Guid.NewGuid().ToString("N")[..8];
+        try
+        {
+            await Fixture.QueryAsync(async db =>
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"INSERT INTO road_segment (segment_id, commune_id, external_ref, segment_name, road_class, data_source) VALUES ({road}, {OtherCommune}, 'LIEN-XA', 'Lien xa', 'inter_commune', 'public_imagery')");
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE electrical_cabinet SET segment_id = {road} WHERE commune_id = {Commune}");
+                return await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE pole SET segment_id = {road} WHERE commune_id = {Commune}");
+            });
+            using var wide = Client(communes: [Commune, OtherCommune]);
+            using var response = await wide.GetAsync(Url + "?commune_id=" + Commune + "&commune_id=" + OtherCommune);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var stream = new MemoryStream(await response.Content.ReadAsByteArrayAsync());
+            using var book = SpreadsheetDocument.Open(stream, false);
+            Assert.Equal("LIEN-XA", Assert.Single(Rows(book, Sheet(book, "Tủ điện")))["Đặt trên tuyến"].InnerText);
+            Assert.Equal("LIEN-XA", Assert.Single(Rows(book, Sheet(book, "Cột điện")))["Thuộc tuyến"].InnerText);
+        }
+        finally
+        {
+            await Fixture.QueryAsync(async db =>
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE electrical_cabinet SET segment_id = NULL WHERE segment_id = {road}");
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE pole SET segment_id = NULL WHERE segment_id = {road}");
+                return await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM road_segment WHERE segment_id = {road}");
+            });
+        }
+    }
 }
