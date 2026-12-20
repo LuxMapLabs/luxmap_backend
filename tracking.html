@@ -1817,6 +1817,10 @@
     <div class="stat"><b>3</b><span>cột hình học, đủ GIST index</span></div>
   </div>
 
+  <h2>FAULT-WAIT — chờ sửa đếm từ lúc duyệt, chặn ảnh cũ · 20/12/2026</h2>
+  <p>Item sự cố trả thêm <code>confirmed_at</code>; web đếm "Chờ sửa chữa" từ đó. Phiếu cập nhật vị trí từ chối ảnh chụp trước
+  ngày tạo phiếu (drift FW-1, PG-25). Không migration. Còn: báo WP6; deploy backend trước web.</p>
+
   <h2>IMPORT-VIETNAMESE-VALUES — tệp Excel chọn bằng tiếng Việt · 20/12/2026</h2>
   <p>Nạp tài sản nhận danh sách chọn tiếng Việt (cấp đường, độ tin cậy, có/không, nguồn điện) và vẫn nhận mã tiếng Anh cũ;
   tệp xuất ghi tiếng Việt, dùng cùng bản mẫu mới với web. Một định nghĩa: <code>PolePhysicalWorkbook</code>. Không đổi database hay API.
@@ -1866,6 +1870,12 @@
   <div class="card">
     <table>
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
+      <tr>
+        <td>20/12/2026</td>
+        <td><code>FAULT-WAIT</code>: API trả <code>confirmed_at</code>; phiếu cập nhật vị trí từ chối ảnh chụp trước ngày tạo phiếu.</td>
+        <td><code>FaultItem.cs</code>, <code>FaultQueryService.cs</code>, <code>WorkOrderService.cs</code>, drift FW-1, PG-25</td>
+        <td><code>fix(faults): count waiting from approval and refuse stale pole captures</code></td>
+      </tr>
       <tr>
         <td>20/12/2026</td>
         <td><code>REPORT-SCHEDULE</code>: tỷ lệ đúng hạn tính được cho mọi loại phiếu (<code>task_kind</code>), không chỉ sửa chữa.</td>

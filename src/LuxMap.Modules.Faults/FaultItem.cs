@@ -26,6 +26,12 @@ public record FaultItem
     public double? StatusConfidence { get; init; }
     public string? ClusterId { get; init; }
     public DateTime DetectedAt { get; init; }
+
+    /// <summary>
+    /// When the fault was accepted as real, i.e. when it started waiting for repair; <c>null</c> until then. <c>detected_at</c> is when
+    /// it was seen, which can be days earlier.
+    /// </summary>
+    public DateTime? ConfirmedAt { get; init; }
     public DateTime UpdatedAt { get; init; }
     public string? WorkOrderId { get; init; }
     public string? Note { get; init; }

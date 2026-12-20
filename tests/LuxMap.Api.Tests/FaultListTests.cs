@@ -123,7 +123,7 @@ public class FaultListTests(AssetImportFixture factory, ITestOutputHelper output
         Assert.Equal(
             ["fault_id", "pole_id", "fixture_id", "segment_id", "location", "fault_type", "fault_status",
              "severity", "source_channel", "data_source", "priority_score", "status_confidence", "cluster_id",
-             "detected_at", "updated_at", "work_order_id", "note", "reported_by",
+             "detected_at", "confirmed_at", "updated_at", "work_order_id", "note", "reported_by",
              "review_note", "allowed_actions", "needs_inspection", "origin_node_id", "feeder_id", "cabinet_id",
              "iot_anomaly_code", "recovered_at", "admin_report", "lamp_code"],
             keys);
@@ -132,6 +132,8 @@ public class FaultListTests(AssetImportFixture factory, ITestOutputHelper output
         Assert.Equal(JsonValueKind.Null, item.GetProperty("work_order_id").ValueKind);
         Assert.Equal("lamp_out", item.GetProperty("fault_type").GetString());
         Assert.EndsWith("Z", item.GetProperty("detected_at").GetString());
+        // Nobody has confirmed this one, so it is not waiting for a repair yet.
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("confirmed_at").ValueKind);
 
         // No lat/lng on the fault itself → the pole's point, never 0,0.
         Assert.Equal(16.003, item.GetProperty("location").GetProperty("lat").GetDouble(), 9);

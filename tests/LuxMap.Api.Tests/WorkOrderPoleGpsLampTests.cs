@@ -311,6 +311,41 @@ public partial class WorkOrderTests
     }
 
     [Fact]
+    public async Task A_report_from_before_the_day_of_the_order_is_refused()
+    {
+        var unlocated = await UnlocatedPole();
+        var located = await PlantPole(.2);
+        var id = await StartedGps(unlocated, located);
+        var created = (await Send("a", "GET", $"/{id}", null, 200)).GetProperty("created_at").GetDateTime().ToUniversalTime();
+        // Midnight in Vietnam (UTC+7) before the order was created — written out, not taken from the service.
+        var floor = DateTime.SpecifyKind(created.AddHours(7).Date.AddHours(-7), DateTimeKind.Utc);
+        static string Wire(DateTime at) => at.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+        var stale = Wire(floor.AddSeconds(-1));
+
+        foreach (var (locations, pole) in new[]
+        {
+            (new[] { Seen(unlocated, .6, "off", stale), Seen(located, .2, "on") }, unlocated),
+            (new[] { Seen(unlocated, .6, "on"), LampOnly(located, "off", stale) }, located),
+        })
+        {
+            var details = (await Send("a", "POST", $"/{id}/complete", new { report_note = LampNote, pole_locations = locations },
+                400, "VALIDATION_FAILED")).GetProperty("error").GetProperty("details");
+            Assert.Equal(pole, details.GetProperty("pole_id").GetString());
+            Assert.Equal(floor, details.GetProperty("earliest_captured_at").GetDateTime().ToUniversalTime());
+        }
+        Assert.Empty(LampStates(await Send("a", "GET", $"/{id}", null, 200)));
+
+        // The first instant of that day still counts, even though it is before the order itself.
+        await CompleteGps(id, Seen(unlocated, .6, "off", Wire(floor)), LampOnly(located, "on", Wire(floor)));
+        await Send("manager", "POST", $"/{id}/verify", new { }, 200, auditExpected: 3);
+
+        // detected_at stays when it was seen; confirmed_at is when the Manager accepted it, which is what "waiting" counts from.
+        var fault = Assert.Single(await FaultsOf(unlocated));
+        Assert.Equal(floor, fault.DetectedAt);
+        Assert.True(fault.ConfirmedAt > created);
+    }
+
+    [Fact]
     public async Task Publishing_a_lamp_state_follows_the_confirmed_photo_rules()
     {
         var earlier = DateTime.UtcNow.Date.AddDays(-2);

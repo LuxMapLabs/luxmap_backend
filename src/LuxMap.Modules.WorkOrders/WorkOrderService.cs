@@ -762,7 +762,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             else if (OptionalJson.Present(outcomes)) throw OptionalJson.Invalid("fault_outcomes");
             if (wo.TaskKind == TaskKind.PoleGpsUpdate)
             {
-                Report(targets, poleLocations);
+                Report(targets, poleLocations, EarliestCapture(wo));
                 await RequirePolePhotosAsync(id, targets, ct);
             }
             else if (OptionalJson.Present(poleLocations)) throw OptionalJson.Invalid("pole_locations");
@@ -910,9 +910,9 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     /// position read from a gallery photo's EXIF has none, and a made-up number would pass for a measured one. So may the lamp state
     /// (PG-17), which every pole of the order takes (PG-23): a pole fresh from import has no state, whether or not it has a position.
     /// A pole that had a position when the order was created may be reported with its lamp state only, no position (PG-24): it is not
-    /// moved, and the report must then carry a state and no accuracy.
+    /// moved, and the report must then carry a state and no accuracy. A capture older than <paramref name="earliest"/> is refused (PG-25).
     /// </summary>
-    private static void Report(List<WorkOrderPoleTarget> targets, JsonElement body)
+    private static void Report(List<WorkOrderPoleTarget> targets, JsonElement body, DateTime earliest)
     {
         PoleLocationReport[]? reports;
         try { reports = body.ValueKind == JsonValueKind.Undefined ? null : body.Deserialize<PoleLocationReport[]>(LuxMapJsonOptions.Default); }
@@ -938,6 +938,9 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             // timestamptz keeps microseconds; trim so the response equals what is stored.
             var at = new DateTime(utc.Ticks / 10 * 10, DateTimeKind.Utc);
             if (at > latest) throw Error("VALIDATION_FAILED", HttpStatusCode.BadRequest, ("field", "pole_locations"), ("pole_id", report.PoleId));
+            if (at < earliest)
+                throw Error("VALIDATION_FAILED", HttpStatusCode.BadRequest, ("field", "pole_locations"), ("pole_id", report.PoleId),
+                    ("earliest_captured_at", earliest));
             accepted[report.PoleId!] = (report.Lat, report.Lng, report.AccuracyM, at, report.ObservedLampState);
         }
         foreach (var target in targets)
@@ -949,6 +952,16 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             target.ReportedCapturedAt = found ? value.At : null;
             target.ReportedLampState = found ? value.Lamp : null;
         }
+    }
+
+    /// <summary>
+    /// PG-25: a report cannot predate its order. The floor is the start of the day the order was created, in the agenda's time zone — a
+    /// whole day, so a photo taken that morning before the Manager raised the order still counts.
+    /// </summary>
+    private DateTime EarliestCapture(WorkOrder wo)
+    {
+        var zone = agendaOptions.Zone();
+        return TimeZoneInfo.ConvertTimeToUtc(TimeZoneInfo.ConvertTimeFromUtc(wo.CreatedAt, zone).Date, zone);
     }
 
     /// <summary>

@@ -4064,7 +4064,7 @@ cách xử lý trước khi quay lại.
 | PG-19 | `WorkOrderDetail.pole_locations[].observed_lamp_state` trả nhãn đã báo, `null` = không ghi nhận. `return` **giữ** nhãn; `complete` sau **thay toàn bộ** báo cáo kể cả nhãn, nên mobile phải gửi lại. Trước `verify`, nhãn không chạm bản đồ hay sự cố |
 | PG-20 | `verify` công bố nhãn **cùng transaction** với toạ độ, sau khi đặt cột, qua `PoleStatusPublication`, theo luật ảnh cột người gán nhãn: chỉ áp khi `captured_at` **mới hơn** `last_evaluated_at ?? last_seen_at`, không thì `not_newer` và **không** tạo sự cố. `off` → `out`. `on` → `normal`, riêng `normal` / `dim` **giữ nguyên cùng confidence** và chỉ tiến mốc quan sát; `out` / `unknown` / chưa có → `normal`. `on` không đóng sự cố. ⚠️ `on` → `normal` mà không có lux là **cùng chỗ lệch D-R31-2** với ảnh cột (D-R31 điểm 3: thiếu số đo thì không tự coi là Normal); hai đường dùng chung `SurveyPublicationRules.PhotoStatus`, nên O-2 chốt đổi luật thì đổi cả hai. Trạng thái mới có confidence, sweep, run = `null`; không ghi `luminance_history` / baseline. Mọi lỗi duyệt (`POLE_OFF_SEGMENT`, ngoài ranh giới xã…) → không ghi toạ độ, trạng thái hay sự cố nào |
 | PG-21 | `off` được áp tạo tối đa một `lamp_out` **`confirmed`**, chỉ khi cột chưa có sự cố mở cùng loại hiệu lực. `source_channel = field_report`, `reported_by` = kỹ sư được giao, `confirmed_by` = Quản lý duyệt, `detected_at = captured_at`; xã / tuyến / `data_source` lấy từ cột; severity theo cấu hình khảo sát; không confidence, không phiên bản model. Audit `fault / created` mang `work_order_id`; kết quả từng cột nằm ở `pole_status` trong audit `verified` của phiếu |
-| PG-22 | **BE không kiểm giờ chụp** (Mỹ chọn). ⚠️ Đèn tắt ban ngày là bình thường: duyệt một nhãn `off` ghi ban ngày **tạo sự cố `lamp_out` giả**. Chặn ở hai chỗ: **mobile (WP6)** cảnh báo khi `captured_at` là ban ngày và cho chọn "Không quan sát được" (`null`); **web (WP5)** hiện nhãn (Sáng / Tắt / Không ghi nhận) cùng `captured_at` giờ VN **trước nút duyệt**, và báo rõ `off` sẽ tạo sự cố. Nghiên cứu: trạng thái này là quan sát của người, **không phải kết quả CV** — như RS-6, loại khỏi phép chấm CV |
+| PG-22 | **BE không kiểm giờ chụp** (Mỹ chọn; **sửa 20/12 bởi PG-25**: nay kiểm ngày, vẫn không kiểm giờ trong ngày). ⚠️ Đèn tắt ban ngày là bình thường: duyệt một nhãn `off` ghi ban ngày **tạo sự cố `lamp_out` giả**. Chặn ở hai chỗ: **mobile (WP6)** cảnh báo khi `captured_at` là ban ngày và cho chọn "Không quan sát được" (`null`); **web (WP5)** hiện nhãn (Sáng / Tắt / Không ghi nhận) cùng `captured_at` giờ VN **trước nút duyệt**, và báo rõ `off` sẽ tạo sự cố. Nghiên cứu: trạng thái này là quan sát của người, **không phải kết quả CV** — như RS-6, loại khỏi phép chấm CV |
 
 **Thứ tự triển khai:** BE → web hiện nhãn → mobile bắt đầu gửi. Mobile gửi trước web thì Quản lý duyệt mà không thấy nhãn.
 
@@ -4262,3 +4262,18 @@ The `AllowResolvedIotFaultRecurrence` migration changes the unique active-diagno
 Mỹ yêu cầu trong chat. `errors[]` của preview import có đối chiếu (`ReviewedImportIssue`) thêm hai trường tuỳ chọn:
 `cell` (địa chỉ Excel, ví dụ `M2`; `null` khi lỗi không chỉ vào một cột) và `value` (giá trị đang ghi trong ô, số ngày Excel
 đổi sang `YYYY-MM-DD`; `null` khi ô trống). Chỉ thêm, không đổi trường cũ, không đổi schema DB. WP5 hiển thị cả hai.
+
+## FAULT-WAIT — "chờ sửa" đếm từ lúc duyệt, chặn ảnh cũ ở phiếu cập nhật vị trí (20/12/2026)
+
+Mỹ chọn trong chat. Vì sao: một cột vừa import đã hiện "Chờ 52 ngày" — kỹ sư gửi ảnh thư viện chụp 28/10, server lấy giờ chụp làm
+`detected_at` (đúng PG-21) và web đếm ngày chờ từ đó. **SELF-SIGNED**, chạm API (thêm một trường, thêm một luật từ chối). Không migration.
+
+| # | Quyết định |
+|---|---|
+| FW-1 | Item sự cố (`GET /faults` và mọi chỗ trả cùng hình) thêm **`confirmed_at`** (`null` khi chưa duyệt). `detected_at` **giữ nghĩa** "lúc nhìn thấy". Web đếm "Chờ sửa chữa" từ `confirmed_at`; `sort=detected_at`, bộ lọc kỳ và thống kê không đổi |
+| PG-25 | `complete` của phiếu `pole_gps_update` (và op `work_order_complete` của `/sync/push`) từ chối phần tử `pole_locations[]` có `captured_at` **trước 00:00 (Asia/Ho_Chi_Minh) của ngày tạo phiếu**: 400 `VALIDATION_FAILED`, `details {field: "pole_locations", pole_id, earliest_captured_at}`, từ chối **cả báo cáo** (sync: nằm trong `rejected[]`). Áp cho cả toạ độ lẫn nhãn Sáng/Tắt. Ảnh chụp trong ngày tạo phiếu, trước giờ tạo, vẫn nhận |
+
+⚠️ Toạ độ đọc từ ảnh chụp những ngày trước (PG-14) không còn dùng được cho phiếu mới. Báo cáo offline đang chờ gửi mà dùng ảnh cũ sẽ bị từ chối.
+Sự cố đã tạo trước thay đổi này **không** được sửa.
+
+**Phải báo:** WP6 (PG-25: chặn hoặc báo lỗi khi chọn ảnh cũ), WP5 (FW-1). Chưa báo.
