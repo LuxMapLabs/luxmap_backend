@@ -23,6 +23,10 @@ File xuất dùng mẫu tiếng Việt có **Mã đèn thực tế** và **Model
 
 Bản mẫu BE được nhúng từ `src/LuxMap.Modules.Assets/Export/Templates/assets-workbook.review.xlsx`. Đây là bản mẫu import tiếng Việt có Model đèn. Khi cập nhật định dạng, giữ bản mẫu BE và bản tải trên web đồng bộ.
 
+Sheet **Tủ điện** có cột không bắt buộc **Đặt trên tuyến** (khóa `segment_external_ref`): tuyến đường nơi đặt tủ, không phải tuyến tủ cấp điện. Ô trống hoặc file cũ thiếu cột giữ tuyến đã lưu.
+
+Màu ô tên cột cho biết cột bắt buộc (xanh) hay tuỳ chọn (xám); rê chuột vào tên cột để xem ghi chú.
+
 ## 1. Chọn xã/phường và tải tệp
 
 - Hiển thị xã/phường trong phạm vi tài khoản. Nếu chỉ có một xã, có thể chọn sẵn. API cho phép bỏ `commune_id` khi tài khoản có phạm vi đúng một xã. Tài khoản quản trị toàn hệ thống hoặc có nhiều xã phải chỉ định xã đích.

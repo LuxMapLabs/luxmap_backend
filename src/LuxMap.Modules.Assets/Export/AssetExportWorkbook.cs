@@ -70,7 +70,8 @@ public sealed class AssetExportWorkbook(LuxMapDbContext db)
             [ImportKind.Cabinets] = cabinets.Where(x => Include("cabinets", x.CabinetId, x.CommuneId, x.ExternalRef))
                 .Select(x => Values(("external_ref", x.ExternalRef), ("cabinet_name", x.CabinetName), ("geom_wkt", x.Geom.AsText()),
                     ("install_date", x.InstallDate), ("managing_unit", x.ManagingUnit), ("rated_capacity_kva", x.RatedCapacityKva),
-                    ("maintenance_interval_months", x.MaintenanceIntervalMonths))).ToList(),
+                    ("maintenance_interval_months", x.MaintenanceIntervalMonths),
+                    ("segment_external_ref", x.SegmentId is null ? null : segmentRefs.GetValueOrDefault((x.CommuneId, x.SegmentId))))).ToList(),
             [ImportKind.Feeders] = feeders.Where(x => Include("feeders", x.FeederId, x.CommuneId, x.ExternalRef))
                 .Select(x => Values(("external_ref", x.ExternalRef), ("feeder_name", x.FeederName),
                     ("cabinet_external_ref", x.CabinetId is null ? null : cabinetRefs.GetValueOrDefault(x.CabinetId)),

@@ -128,6 +128,39 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
         });
     }
 
+    [Fact]
+    public async Task Moving_a_cabinet_to_another_road_is_a_relation_conflict_applied_only_when_chosen()
+    {
+        using var client = Client();
+        var roads = Full()[0];
+        roads.Rows.Add((3, Row(("external_ref", "TUYEN-B"), ("segment_name", "Second"), ("road_class", "inter_village"))));
+        using var inserted = await CommitNew(client, await Preview(client, [roads, Standing("TUYEN-A")]));
+        await Read(inserted);
+
+        var preview = await Preview(client, [roads, Standing("TUYEN-B")]);
+        var conflict = Assert.Single(preview.GetProperty("conflicts").EnumerateArray());
+        Assert.Equal("RELATION_CONFLICT", conflict.GetProperty("conflict_type").GetString());
+        using var updated = await Commit(client, preview.GetProperty("import_session_id").GetGuid(),
+            conflict.GetProperty("conflict_id").GetString(), "USE_IMPORTED");
+        await Read(updated);
+
+        await Fixture.QueryAsync(async db =>
+        {
+            var second = await db.Set<RoadSegment>().IgnoreQueryFilters()
+                .SingleAsync(x => x.CommuneId == Commune && x.ExternalRef == "TUYEN-B");
+            var cabinet = await db.Set<ElectricalCabinet>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune);
+            Assert.Equal(second.SegmentId, cabinet.SegmentId);
+            return true;
+        });
+
+        static AssetWorkbookFile.Sheet Standing(string road)
+        {
+            string[] columns = ["Mã tủ", "Tên tủ", "Vị trí tủ", "Đặt trên tuyến"];
+            return new("Tủ điện", columns, [(2, Row((columns[0], "TU-R"), (columns[1], "Roadside cabinet"),
+                (columns[2], "POINT(106.49 10.97)"), (columns[3], road)))]);
+        }
+    }
+
     private static AssetWorkbookFile.Sheet Cabinet(string warranty)
     {
         string[] columns = ["Mã tủ", "Tên tủ", "Vị trí tủ", "Hết bảo hành"];
@@ -142,7 +175,9 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
     public async Task Skipping_a_new_parent_keeps_the_other_rows_and_clears_only_its_link(string skippedConflict)
     {
         using var client = Client();
-        var preview = await Preview(client, [.. Full()[..4], Lamp("DEN-A", "2025-05-01", "Road X")]);
+        var sheets = Full()[..4];
+        sheets[1].Rows[0].Cells["segment_external_ref"] = "TUYEN-A";
+        var preview = await Preview(client, [.. sheets, Lamp("DEN-A", "2025-05-01", "Road X")]);
         using var response = await CommitNew(client, preview, skippedConflict);
         var result = await Read(response);
         Assert.Equal(1, result.GetProperty("summary").GetProperty("skipped").GetInt32());
@@ -156,6 +191,11 @@ public sealed class ReviewedAssetImportTests(AssetImportFixture fixture) : Asset
             Assert.Equal(skippedConflict == "segment-2", pole.SegmentId is null);
             Assert.Equal(skippedConflict == "feeder-2", pole.FeederId is null);
             Assert.Equal(skippedConflict == "feeder-2", pole.FeederSource is null);
+            if (skippedConflict != "cabinet-2")
+            {
+                var cabinet = await db.Set<ElectricalCabinet>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune);
+                Assert.Equal(skippedConflict == "segment-2", cabinet.SegmentId is null);
+            }
             if (skippedConflict != "feeder-2")
             {
                 var feeder = await db.Set<Feeder>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune);

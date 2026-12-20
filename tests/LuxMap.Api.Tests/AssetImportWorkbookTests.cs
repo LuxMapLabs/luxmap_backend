@@ -43,6 +43,33 @@ public sealed class AssetImportWorkbookTests(AssetImportFixture fixture) : Asset
     }
 
     [Fact]
+    public async Task A_cabinet_road_column_sets_the_road_keeps_it_when_blank_and_refuses_an_unknown_code()
+    {
+        var sheets = Full();
+        sheets[1].Rows[0].Cells["segment_external_ref"] = "TUYEN-A";
+        Committed(await Import(sheets));
+        var (road, cabinetRoad) = await Roads();
+        Assert.Equal(road, cabinetRoad);
+
+        // A file that does not fill the cell says nothing about the road, so the stored one stays.
+        var blank = await Import(Full());
+        Committed(blank);
+        Assert.Equal(1, blank.GetProperty("cabinets").GetProperty("unchanged").GetInt32());
+        Assert.Equal(road, (await Roads()).Cabinet);
+
+        var before = await Snapshot();
+        var unknown = Full();
+        unknown[1].Rows[0].Cells["segment_external_ref"] = "TUYEN-NOPE";
+        var refused = await Import(unknown);
+        Rejected(refused); Error(refused, "Tủ điện", 2, "segment_external_ref", "matches nothing");
+        Assert.Equal(before, await Snapshot());
+
+        Task<(string Road, string? Cabinet)> Roads() => Fixture.QueryAsync(async db =>
+            ((await db.Set<RoadSegment>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune)).SegmentId,
+             (await db.Set<ElectricalCabinet>().IgnoreQueryFilters().SingleAsync(x => x.CommuneId == Commune)).SegmentId));
+    }
+
+    [Fact]
     public async Task Last_sheet_failure_rolls_back_inserts_and_updates_and_zeroes_counts()
     {
         Committed(await Import(Full()));

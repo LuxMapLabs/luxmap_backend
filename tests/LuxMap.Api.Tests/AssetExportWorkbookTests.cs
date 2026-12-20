@@ -58,6 +58,7 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
         sheets[0].Rows.Add((3, Row(("external_ref", "EMPTY-ROUTE"), ("segment_name", "No poles"), ("road_class", "inter_village"))));
         sheets[1].Rows.Add((3, Row(("external_ref", "EMPTY-CAB"), ("cabinet_name", "No circuits"), ("geom_wkt", "POINT(106.50 10.98)"))));
         sheets[2].Rows.Add((3, Row(("external_ref", "EMPTY-FEEDER"), ("feeder_name", "No poles"))));
+        sheets[1].Rows[0].Cells["segment_external_ref"] = "TUYEN-A";
         Committed(await Import(sheets));
         await SeedLampCodes();
         await SetFeederRoute("MACH-A", "LINESTRING(106.49 10.97, 106.50 10.98)");
@@ -77,7 +78,10 @@ public sealed class AssetExportWorkbookTests(AssetImportFixture fixture) : Asset
         using (var book = SpreadsheetDocument.Open(stream, true))
         {
             var sheet = Sheet(book, "Tủ điện");
-            var cell = Rows(book, sheet).Single(row => row["Mã tủ"].InnerText == "TU-A")["Tên tủ"];
+            var exported = Rows(book, sheet).Single(row => row["Mã tủ"].InnerText == "TU-A");
+            // A blank cell would also preview as unchanged, so the export must be checked for the value itself.
+            Assert.Equal("TUYEN-A", exported["Đặt trên tuyến"].InnerText);
+            var cell = exported["Tên tủ"];
             cell.RemoveAllChildren();
             cell.DataType = CellValues.InlineString;
             cell.InlineString = new InlineString(new Text("Tủ đã sửa"));
