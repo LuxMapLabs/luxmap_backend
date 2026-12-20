@@ -94,6 +94,25 @@ public sealed class AssetMaintenanceTests(AssetImportFixture factory) : IAsyncLi
         manager.Dispose(); field.Dispose(); await host.DisposeAsync();
     }
 
+    [Fact]
+    public async Task Maintenance_due_as_of_reads_only_the_visits_made_by_that_day()
+    {
+        Assert.Equal(HttpStatusCode.Created, (await Visit("cabinet", cabinet, new DateTime(2025, 12, 10, 3, 0, 0, DateTimeKind.Utc))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Visit("cabinet", cabinet)).StatusCode);
+        await factory.QueryAsync(async db =>
+        {
+            using var write = db.EnterUnscopedSystemWriteBackdoor();
+            return await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE electrical_cabinet SET created_at = {now.AddYears(-1)} WHERE cabinet_id = {cabinet}");
+        });
+
+        var past = await Body(await manager.GetAsync($"{Due}?asset_kind=cabinet&asset_id={cabinet}&as_of=2026-02-01"));
+
+        var item = Assert.Single(past.GetProperty("items").EnumerateArray());
+        Assert.Equal("overdue", item.GetProperty("maintenance_status").GetString());
+        Assert.Equal("2026-01-10", item.GetProperty("next_maintenance_due").GetString());
+    }
+
     private Task<HttpResponseMessage> Visit(string kind, string id, DateTime? time = null, Guid? op = null, string? note = null, HttpClient? client = null)
         => (client ?? manager).PostAsJsonAsync(History, new
         {

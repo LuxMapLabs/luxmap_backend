@@ -69,6 +69,16 @@ public sealed class FaultQueryService(LuxMapDbContext db, IActiveWorkOrderLookup
             faults = faults.Where(fault => fault.ClusterId == cluster);
         }
 
+        if (query.DetectedFrom is { } from)
+        {
+            faults = faults.Where(fault => fault.DetectedAt >= from);
+        }
+
+        if (query.DetectedBefore is { } before)
+        {
+            faults = faults.Where(fault => fault.DetectedAt < before);
+        }
+
         var rows = Locate(faults);
 
         // Plain range on the numbers, inclusive like ST_Intersects on an envelope. No spatial index:

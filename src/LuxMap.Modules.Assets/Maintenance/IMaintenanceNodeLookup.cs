@@ -25,4 +25,6 @@ public sealed class MaintenanceAssetRow
     public DateOnly? InstallDate { get; init; }
     public int? MaintenanceIntervalMonths { get; init; }
     public DateTime AssetCreatedAt { get; init; }
+    /// <summary>When a cabinet was retired; devices are deleted rather than retired.</summary>
+    public DateTime? AssetRetiredAt { get; init; }
 }

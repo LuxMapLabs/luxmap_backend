@@ -38,6 +38,7 @@ public sealed class WorkOrdersModule : ILuxMapModule
         // An unknown time zone STOPS startup rather than putting every engineer on the wrong night.
         agenda.Validate();
         services.AddSingleton(agenda);
+        services.AddSingleton<LuxMap.Modules.Faults.IFaultNightBounds, FaultNightBounds>();
         services.AddScoped<WorkOrderAgendaService>();
         services.AddScoped<WorkOrderEvidenceService>();
         services.AddScoped<WorkOrderAttachmentService>();

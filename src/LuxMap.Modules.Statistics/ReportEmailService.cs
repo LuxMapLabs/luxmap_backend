@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -35,9 +36,10 @@ public sealed class ReportEmailService(LuxMapDbContext db, ICommuneScopeAccessor
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
 
     public async Task<ReportEmailResult> SendAsync(IFormFile? file, string? rawTarget, string? segmentId, string? note,
-        CancellationToken ct)
+        string? rawFrom, string? rawTo, CancellationToken ct)
     {
         var target = ParseTarget(rawTarget);
+        var period = ParsePeriod(rawFrom, rawTo);
         if (note?.Length > 1000) throw Invalid("note", "Lời nhắn tối đa 1000 ký tự.");
         segmentId = segmentId?.Trim();
         if (segmentId is { Length: 0 or > 32 }) throw Invalid("segment_id", "Mã tuyến không hợp lệ.");
@@ -77,7 +79,7 @@ public sealed class ReportEmailService(LuxMapDbContext db, ICommuneScopeAccessor
         var fileName = FormattableString.Invariant($"bao-cao-dashboard-{communeId}-{local:yyyyMMdd-HHmm}.pdf");
         var attachment = new EmailAttachment(fileName, PdfContentType, pdf);
         var replyTo = target == ReportEmailTarget.Superiors ? assignment.Contact.Email : null;
-        var mail = ReportEmailTemplate.Render(assignment.Contact.FullName, assignment.Name, segmentName, note, local);
+        var mail = ReportEmailTemplate.Render(assignment.Contact.FullName, assignment.Name, segmentName, note, local, period);
         var results = new List<ReportEmailRecipient>(recipients.Length);
         var attempted = 0;
         var sent = 0;
@@ -116,6 +118,8 @@ public sealed class ReportEmailService(LuxMapDbContext db, ICommuneScopeAccessor
                     {
                         target,
                         segmentId,
+                        from = period?.From,
+                        to = period?.To,
                         recipientCount = recipients.Length,
                         sentCount = sent,
                         failedCount = results.Count - sent,
@@ -150,6 +154,18 @@ public sealed class ReportEmailService(LuxMapDbContext db, ICommuneScopeAccessor
             exists ? HttpStatusCode.Forbidden : HttpStatusCode.NotFound,
             exists ? "Tuyến không thuộc xã của người gửi." : "Không tìm thấy tuyến.",
             new Dictionary<string, object?> { ["field"] = "segment_id" });
+    }
+
+    /// <summary>The report's nights, both or neither.</summary>
+    private static (DateOnly From, DateOnly To)? ParsePeriod(string? from, string? to)
+    {
+        if (string.IsNullOrWhiteSpace(from) && string.IsNullOrWhiteSpace(to)) return null;
+        DateOnly Night(string? raw, string field) => DateOnly.TryParseExact(raw?.Trim(), "yyyy-MM-dd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var night)
+            ? night : throw Invalid(field, "Cần cả from và to dạng YYYY-MM-DD.");
+        var period = (From: Night(from, "from"), To: Night(to, "to"));
+        NightRange.RequireOrdered(period.From, period.To);
+        return period;
     }
 
     private static ReportEmailTarget ParseTarget(string? target)

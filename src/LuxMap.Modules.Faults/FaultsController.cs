@@ -56,9 +56,15 @@ public sealed class FaultsController(FaultQueryService service, FaultReviewServi
         [FromQuery(Name = "cluster_id")] string? clusterId,
         [FromQuery(Name = "commune_id")] string[]? communeId,
         [FromQuery] string? sort,
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        [FromServices] IFaultNightBounds nights,
         PageQuery page,
         CancellationToken ct)
-        => service.ListAsync(
+    {
+        // from / to are nights, both ends included, as on the statistics.
+        NightRange.RequireOrdered(from, to);
+        return service.ListAsync(
             new FaultListQuery
             {
                 Bbox = string.IsNullOrWhiteSpace(bbox) ? null : BoundingBox.Parse(bbox),
@@ -72,9 +78,12 @@ public sealed class FaultsController(FaultQueryService service, FaultReviewServi
                 ClusterId = Single(clusterId),
                 CommuneIds = CommuneFilter.Narrow(db.CurrentCommuneScope, communeId),
                 Sort = FaultSort.Parse(sort),
+                DetectedFrom = from is { } first ? nights.StartUtc(first) : null,
+                DetectedBefore = to is { } last ? nights.StartUtc(last.AddDays(1)) : null,
             },
             page.ToPageRequest(),
             ct);
+    }
 
     /// <summary>A field engineer reports a fault seen on site (BE-41, Contract 5.4).</summary>
     /// <remarks>

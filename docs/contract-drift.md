@@ -21,6 +21,25 @@ Superseded reports do not hold rejection permission. Existing completed reports 
 FE integration and examples: `docs/IOT-ADMIN-HANDOFF-FE.md`.
 
 
+## REPORT-PERIOD — số liệu dashboard theo kỳ (19/12/2026)
+
+**FE yêu cầu, Mỹ chuyển 19/12/2026 · SELF-SIGNED, nền tạm tới FW kế tiếp.** Contract giữ version hiện hành. Không migration.
+`from` / `to` / `as_of` là **đêm** (12:00 → 12:00 giờ Việt Nam) như `repair-timeliness`; "tại cuối kỳ" là 12:00 trưa hôm sau đêm `to`.
+
+| Mã | Quyết định |
+|---|---|
+| RP-1 | `GET /statistics/fixture-status?as_of=` dựng lại trạng thái tại cuối đêm đó; response thêm `as_of_night`, `as_of` là mốc cuối đêm. Cột tính theo cột tồn tại lúc đó; tuyến / xã / `data_source` là giá trị hiện tại |
+| RP-2 | Nguồn dựng lại: `pole_current_status` (nếu chưa đổi từ đó), `luminance_history` và audit của ảnh cột / phiếu GPS / nghiệm thu sửa chữa. **Không trả mốc "đúng từ ngày"**: trạng thái import ban đầu đã bị ghi đè và thao tác ghi thẳng DB thì không khôi phục được (tính là `never_surveyed`) |
+| RP-3 | `GET /statistics/faults`: theo `data_source` × `fault_type` — `detected`, `detected_rejected`, `completed`, `open_detected`, `open_confirmed`, `open_in_progress`, `open_unassigned`. Trạng thái tại cuối kỳ suy từ `confirmed_at` / `resolved_at` / phiếu (sự cố bị bác là gần đúng). Mặc định loại `calibration_rig`. Lọc tuyến theo `fault.segment_id`: sự cố node không có tuyến không khớp |
+| RP-4 | `GET /faults?from=&to=` lọc `detected_at` theo đêm, hai đầu độc lập |
+| RP-5 | **Đổi hành vi:** `open_overdue` của `repair-timeliness` tính tại cuối đêm `to` (chưa qua thì đêm nay), không còn luôn là đêm nay. `due_date` là giá trị hiện tại; phiếu bị trả lại vẫn tính là mở |
+| RP-6 | `GET /statistics/overdue-repairs?to=`: danh sách (chỉ sửa chữa) khớp `open_overdue`; `wo_status` là trạng thái hiện tại |
+| RP-7 | `GET /statistics/iot-alerts`: **không** có lịch sử bình thường / quá hạn / chưa có dữ liệu, nên trả thống kê đợt cảnh báo giao với kỳ, `node_count`, `nodes_with_alert`, `nodes_with_open_alert`, `recorded_since` |
+| RP-8 | `as_of` trên `/statistics/warranty` và `/assets/maintenance-due`: tính như thể hôm đó là hôm nay. `active_maintenance_work_order_id` và chu kỳ là giá trị hiện tại. Số lần bảo dưỡng trong kỳ dùng `GET /assets/maintenance?from&to` (`total`) sẵn có |
+| RP-9 | `POST /statistics/report-email` nhận thêm `from`, `to` (đủ cả hai hoặc không); email ghi kỳ báo cáo, audit lưu kèm |
+
+**Phải báo WP5:** chạy `npm run gen`; `open_overdue` đổi nghĩa khi `to` ở quá khứ.
+
 ## APH-2 — chọn ảnh chính cho cột / tủ (18/12/2026)
 
 **FE yêu cầu, Mỹ chuyển 18/12/2026 · SELF-SIGNED, nền tạm tới FW kế tiếp.** Contract giữ version hiện hành. Có migration (`AddAssetPhotoCover`).

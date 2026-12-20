@@ -20,7 +20,8 @@ public sealed record FixtureStatusQuery(
     IReadOnlyList<StatisticsDimension> GroupBy,
     IReadOnlyList<string>? CommuneIds,
     string? SegmentId,
-    IReadOnlyList<DataSource>? DataSources);
+    IReadOnlyList<DataSource>? DataSources,
+    DateOnly? AsOf = null);
 
 public sealed record CitizenFeedbackQuery(
     IReadOnlyList<CitizenFeedbackDimension> GroupBy,
@@ -42,7 +43,8 @@ public sealed record WarrantyQuery(
     IReadOnlyList<string>? CommuneIds,
     string? SegmentId,
     IReadOnlyList<DataSource>? DataSources,
-    int? ExpiringWithinDays);
+    int? ExpiringWithinDays,
+    DateOnly? AsOf = null);
 
 public sealed record RepairTimelinessQuery(
     IReadOnlyList<StatisticsDimension> GroupBy,
@@ -67,17 +69,12 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
     /// <summary>Default window of <c>repair-timeliness</c>: the last 30 nights, tonight included.</summary>
     public const int DefaultNights = 30;
 
-    /// <summary>
-    /// Bounds a <c>from</c>/<c>to</c> must sit in. Not a business rule: <c>DateOnly</c> arithmetic on the edges of its
-    /// range throws, and an ISO date such as 9999-12-31 binds fine — without this it is a 500, not a 400.
-    /// </summary>
-    public static readonly DateOnly EarliestNight = new(2000, 1, 1), LatestNight = new(2099, 12, 31);
-
     public async Task<FixtureStatusStatistics> FixtureStatusAsync(FixtureStatusQuery query, CancellationToken ct)
     {
         var byCommune = query.GroupBy.Contains(StatisticsDimension.Commune);
         var bySegment = query.GroupBy.Contains(StatisticsDimension.Segment);
 
+        if (query.AsOf is { } night) return await FixtureStatusAtAsync(query, night, ct);
         var poles = Poles(query.CommuneIds, query.SegmentId, query.DataSources);
 
         // No status row means no sweep ever covered the pole; the map shows it as unknown (drift ST-2).
@@ -109,9 +106,15 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
             })
             .ToListAsync(ct);
 
-        return new FixtureStatusStatistics
+        return FixtureStatusBody(query, groups, clock.GetUtcNow().UtcDateTime, asOfNight: null);
+    }
+
+    private static FixtureStatusStatistics FixtureStatusBody(FixtureStatusQuery query, IEnumerable<FixtureStatusRow> groups,
+        DateTime asOf, DateOnly? asOfNight)
+        => new()
         {
-            AsOf = clock.GetUtcNow().UtcDateTime,
+            AsOf = asOf,
+            AsOfNight = asOfNight,
             GroupBy = Dimensions(query.GroupBy, withDataSource: true),
             // Few rows, sorted here: data_source is stored as text, so ORDER BY in SQL would be alphabetical.
             Rows = groups
@@ -121,12 +124,11 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
                 .ThenBy(r => r.SegmentId?.Length).ThenBy(r => r.SegmentId, StringComparer.Ordinal)
                 .ToArray(),
         };
-    }
 
     /// <summary>ST-13: count queue items by night_of, retaining poles without a segment.</summary>
     public async Task<CitizenFeedbackStatistics> CitizenFeedbackAsync(CitizenFeedbackQuery query, CancellationToken ct)
     {
-        ValidateDateBounds(query.From, query.To);
+        NightRange.RequireOrdered(query.From, query.To);
         var byCommune = query.GroupBy.Contains(CitizenFeedbackDimension.Commune);
         var bySegment = query.GroupBy.Contains(CitizenFeedbackDimension.Segment);
         var reports = db.Set<CitizenReport>().AsQueryable();
@@ -190,7 +192,7 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
     /// </summary>
     public async Task<CitizenScreeningStatistics> CitizenScreeningAsync(CitizenScreeningQuery query, CancellationToken ct)
     {
-        ValidateDateBounds(query.From, query.To);
+        NightRange.RequireOrdered(query.From, query.To);
         var reports = db.Set<CitizenReport>().AsQueryable();
         if (query.CommuneIds is { } communes) reports = reports.Where(r => communes.Contains(r.CommuneId));
         reports = query.DataSources is { Count: > 0 } sources
@@ -369,25 +371,13 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
         public bool Contradicted => Claim == CitizenClaim.LampOut && Verdict == ScreeningVerdict.CvOn;
     }
 
-    private static void ValidateDateBounds(DateOnly? from, DateOnly? to)
-    {
-        foreach (var (field, night) in new[] { ("from", from), ("to", to) })
-            if (night is { } given && (given < EarliestNight || given > LatestNight))
-                throw Invalid(field, $"{field} must be between {EarliestNight:yyyy-MM-dd} and {LatestNight:yyyy-MM-dd}.");
-        if (from > to) throw Invalid("from", "from must not be after to.");
-    }
-
     public async Task<RepairTimelinessStatistics> RepairTimelinessAsync(RepairTimelinessQuery query, CancellationToken ct)
     {
         if (query.GroupBy.Contains(StatisticsDimension.Segment))
             throw Invalid("group_by", "repair-timeliness groups by commune only.");
 
         var now = clock.GetUtcNow();
-        var tonight = nights.NightOf(now);
-        ValidateDateBounds(query.From, query.To);
-        var to = query.To ?? tonight;
-        var from = query.From ?? to.AddDays(-(DefaultNights - 1));
-        if (from > to) throw Invalid("from", "from must not be after to.");
+        var (from, to) = Period(query.From, query.To);
 
         var byCommune = query.GroupBy.Contains(StatisticsDimension.Commune);
         var repairs = db.Set<WorkOrder>().Where(w => w.TaskKind == TaskKind.Repair);
@@ -404,10 +394,7 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
             .Select(w => new { w.CommuneId, w.DueDate, CompletedAt = w.CompletedAt!.Value })
             .ToListAsync(ct);
 
-        var overdue = await repairs
-            .Where(w => (w.WoStatus == WorkOrderStatus.Open || w.WoStatus == WorkOrderStatus.Assigned
-                    || w.WoStatus == WorkOrderStatus.InProgress)
-                && w.DueDate < tonight)
+        var overdue = await OverdueAt(repairs, to)
             .GroupBy(w => byCommune ? w.CommuneId : null)
             .Select(g => new { CommuneId = g.Key, Count = g.Count() })
             .ToListAsync(ct);
@@ -448,10 +435,37 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
         };
     }
 
+    /// <summary>The nights a period report covers: the last <see cref="DefaultNights"/> ending tonight unless asked otherwise.</summary>
+    private (DateOnly From, DateOnly To) Period(DateOnly? from, DateOnly? to)
+    {
+        NightRange.Require(("from", from), ("to", to));
+        var last = to ?? nights.NightOf(clock.GetUtcNow());
+        var first = from ?? last.AddDays(-(DefaultNights - 1));
+        NightRange.RequireOrdered(first, last);
+        return (first, last);
+    }
+
+    /// <summary>The instant night <paramref name="night"/> ends.</summary>
+    private DateTime EndOfNight(DateOnly night) => nights.NightStartUtc(night.AddDays(1));
+
+    /// <summary>
+    /// Orders that were overdue at the end of night <paramref name="to"/>: raised by then, not finished or cancelled by then,
+    /// and due before that night. A night not over yet is read as tonight, so a future <c>to</c> invents no overdue work.
+    /// </summary>
+    private IQueryable<WorkOrder> OverdueAt(IQueryable<WorkOrder> orders, DateOnly to)
+    {
+        var tonight = nights.NightOf(clock.GetUtcNow());
+        var night = to < tonight ? to : tonight;
+        var end = EndOfNight(night);
+        return orders.Where(w => w.CreatedAt < end && w.DueDate < night
+            && !((w.WoStatus == WorkOrderStatus.Done || w.WoStatus == WorkOrderStatus.Verified) && w.CompletedAt < end)
+            && !(w.WoStatus == WorkOrderStatus.Cancelled && w.ClosedAt < end));
+    }
+
     /// <summary>ST-12 — counts per work order, with optional inclusive scheduled-date bounds and no default window.</summary>
     public async Task<WorkOrderStatusStatistics> WorkOrdersAsync(WorkOrderStatusQuery query, CancellationToken ct)
     {
-        ValidateDateBounds(query.From, query.To);
+        NightRange.RequireOrdered(query.From, query.To);
         var byCommune = query.GroupBy.Contains(WorkOrderStatisticsDimension.Commune);
         var byTaskKind = query.GroupBy.Contains(WorkOrderStatisticsDimension.TaskKind);
         var orders = db.Set<WorkOrder>().AsQueryable();
@@ -508,11 +522,22 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
     {
         if (query.ExpiringWithinDays is { } days && days is < 0 or > WarrantyWindow.MaxExpiringWithinDays)
             throw Invalid("within_days", $"within_days must be between 0 and {WarrantyWindow.MaxExpiringWithinDays}.");
-        var window = warranty.Window(query.ExpiringWithinDays);
+        NightRange.Require(("as_of", query.AsOf));
+        var window = warranty.Window(query.ExpiringWithinDays, query.AsOf);
+
+        var poles = Poles(query.CommuneIds, query.SegmentId, query.DataSources);
+        var fitted = db.Set<Fixture>().Where(f => f.RemovedDate == null);
+        if (query.AsOf is { } day)
+        {
+            // The poles standing, and the fitting on each, at the end of that calendar day.
+            var end = warranty.EndOfDayUtc(day);
+            poles = PolesAt(query.CommuneIds, query.SegmentId, query.DataSources, end);
+            fitted = db.Set<Fixture>().Where(f => f.InstallDate <= day && (f.RemovedDate == null || f.RemovedDate > day));
+        }
 
         var rows =
-            from p in Poles(query.CommuneIds, query.SegmentId, query.DataSources)
-            join f in db.Set<Fixture>().Where(f => f.RemovedDate == null) on p.PoleId equals f.PoleId into lamps
+            from p in poles
+            join f in fitted on p.PoleId equals f.PoleId into lamps
             from f in lamps.DefaultIfEmpty()
             select new
             {
@@ -559,8 +584,20 @@ public sealed partial class StatisticsService(LuxMapDbContext db, WorkOrderAgend
 
     /// <summary>The poles a pole statistic counts. Contract 1.6, as on the map: the calibration rig only when asked for by name.</summary>
     private IQueryable<Pole> Poles(IReadOnlyList<string>? communes, string? segmentId, IReadOnlyList<DataSource>? dataSources)
+        => Filtered(db.Set<Pole>().Where(p => p.RetiredAt == null), communes, segmentId, dataSources);
+
+    /// <summary>
+    /// The poles that stood at <paramref name="end"/>. Segment, commune and source are the pole's values today — none of them
+    /// is kept as a history.
+    /// </summary>
+    private IQueryable<Pole> PolesAt(IReadOnlyList<string>? communes, string? segmentId, IReadOnlyList<DataSource>? dataSources,
+        DateTime end)
+        => Filtered(db.Set<Pole>().Where(p => p.CreatedAt < end && (p.RetiredAt == null || p.RetiredAt >= end)),
+            communes, segmentId, dataSources);
+
+    private static IQueryable<Pole> Filtered(IQueryable<Pole> poles, IReadOnlyList<string>? communes, string? segmentId,
+        IReadOnlyList<DataSource>? dataSources)
     {
-        var poles = db.Set<Pole>().Where(p => p.RetiredAt == null);
         poles = dataSources is { Count: > 0 } sources
             ? poles.Where(p => sources.Contains(p.DataSource))
             : poles.Where(p => p.DataSource != DataSource.CalibrationRig);

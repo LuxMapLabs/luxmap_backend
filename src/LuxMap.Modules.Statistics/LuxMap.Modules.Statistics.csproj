@@ -10,6 +10,8 @@
     <ProjectReference Include="..\LuxMap.Modules.Identity\LuxMap.Modules.Identity.csproj" />
     <ProjectReference Include="..\LuxMap.Modules.WorkOrders\LuxMap.Modules.WorkOrders.csproj" />
     <ProjectReference Include="..\LuxMap.Modules.Citizen\LuxMap.Modules.Citizen.csproj" />
+    <!-- as_of: the published sweep history a past status is rebuilt from. -->
+    <ProjectReference Include="..\LuxMap.Modules.Survey\LuxMap.Modules.Survey.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
