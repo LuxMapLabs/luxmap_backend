@@ -40190,6 +40190,7 @@
             "type": "string"
           },
           "segment_id": {
+            "maxLength": 32,
             "type": "string",
             "description": "The road segment the cabinet stands beside (CABINET-SEGMENT), at most 32 characters. OPTIONAL and KEPT when absent: send null to clear it. An unknown or out-of-scope segment is a 404.",
             "nullable": true

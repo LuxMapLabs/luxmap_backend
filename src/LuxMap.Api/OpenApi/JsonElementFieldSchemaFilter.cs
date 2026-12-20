@@ -135,6 +135,7 @@ public sealed class JsonElementFieldSchemaFilter : ISchemaFilter
                 field.Type = JsonSchemaType.String | JsonSchemaType.Null;
                 field.Description = description;
                 if (name == "warranty_expiry") field.Format = "date";
+                if (type == typeof(UpdateCabinetRequest) && name == "segment_id") field.MaxLength = 32;
                 if (RequiredKeys.Contains((type, name)))
                 {
                     (concrete.Required ??= new HashSet<string>()).Add(name);

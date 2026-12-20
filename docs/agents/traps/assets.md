@@ -50,7 +50,7 @@ POST          /api/v1/assets/import/{segments|cabinets|feeders|poles|fixtures}
 (FIXTURE-EDIT, 15/11/2026) chỉ để **chữa nhập sai** bộ đang dùng: giữ ID, cột và neo baseline. Bộ thay thật hay đổi
 số bóng thật thì phải ngừng dùng + ghi bộ mới, nếu không baseline của bộ cũ vẫn áp lên bộ mới (LMC-4, OF-4). Bốn loại còn lại xoá
 được và **khoá ngoại quyết định**, không kiểm trong code: `fault` / `lux_reading` giữ pole,
-`pole` / `fault` / `fault_cluster` giữ segment, `pole.feeder_id` giữ feeder — tất cả `Restrict`, vi
+`pole` / `electrical_cabinet` / `fault` / `fault_cluster` giữ segment, `pole.feeder_id` giữ feeder — tất cả `Restrict`, vi
 phạm là 409 `ASSET_IN_USE` kèm tên constraint trong `details` (kể cả khi ràng buộc vấp ở bóng của
 cột). Drift 43 (18/09/2026) mở đường cho pole; **drift 44 (20/09/2026)** cho năm endpoint còn lại.
 
@@ -270,6 +270,7 @@ trỏ vào cột có ràng buộc unique. Xoá nó là kéo theo cả FK ghép.
 **3. `segment_id` KHÔNG có khoá tương tự, và đó là cố ý.** `road_class = inter_commune` nghĩa là
 đường chạy **giữa** các xã (BE-REVIEW-02 ràng buộc 1). Thêm "cho đối xứng" sẽ làm tuyến liên xã hợp
 lệ trở thành không ghi được. Canh bằng `A_pole_may_still_sit_on_a_segment_owned_by_another_commune`.
+`electrical_cabinet.segment_id` (tuyến nơi tủ đặt, CABINET-SEGMENT) theo cùng luật.
 
 **Hai lớp, và cần cả hai — đừng bỏ lớp app vì "DB lo rồi".** `RequireFeederInCommuneAsync` vẫn chạy
 trước và vẫn là thứ trả lời, vì FK một mình nổ ra `DbUpdateException` trần → middleware BE-04 trả

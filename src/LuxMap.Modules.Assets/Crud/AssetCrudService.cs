@@ -967,8 +967,8 @@ public sealed class AssetCrudService(
     /// Deletes a road segment. The foreign keys decide whether it may go (BE-12).
     /// </summary>
     /// <remarks>
-    /// Three tables hold a segment with RESTRICT and they are in TWO modules: <c>pole.segment_id</c>
-    /// here, <c>fault.segment_id</c> and <c>fault_cluster.segment_id</c> in Faults. So a segment that
+    /// Four tables hold a segment with RESTRICT and they are in TWO modules: <c>pole.segment_id</c>
+    /// and <c>electrical_cabinet.segment_id</c> here, <c>fault.segment_id</c> and <c>fault_cluster.segment_id</c> in Faults. So a segment that
     /// looks empty of poles can still be refused, and the constraint name in <c>details</c> is the
     /// only thing that says which one spoke.
     /// <para>
