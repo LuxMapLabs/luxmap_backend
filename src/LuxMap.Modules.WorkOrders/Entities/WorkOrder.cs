@@ -119,6 +119,9 @@ public class WorkOrderPoleTarget : ICommuneScoped, IAudited
     /// <summary>What the lamp was doing at <see cref="ReportedCapturedAt"/> (PG-17); NULL means not observed — never OFF.</summary>
     public ObservedLampState? ReportedLampState { get; set; }
 
+    /// <summary>PG-25: the report's <c>captured_at</c> is before 00:00 (Asia/Ho_Chi_Minh) of the day the order was created. Flag only; the Manager decides at verify.</summary>
+    public bool ReportedBeforeOrder { get; set; }
+
     /// <summary>Set when the order is verified or cancelled; while NULL no other open order may target the pole (PG-3).</summary>
     public DateTime? ReleasedAt { get; set; }
 }

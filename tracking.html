@@ -1828,6 +1828,12 @@
   <p>Item sự cố trả thêm <code>confirmed_at</code>; web đếm "Chờ sửa chữa" từ đó. Phiếu cập nhật vị trí từ chối ảnh chụp trước
   ngày tạo phiếu (drift FW-1, PG-25). Không migration. Còn: báo WP6; deploy backend trước web.</p>
 
+  <h2>PG-25-FLAG — ảnh cũ ở phiếu cập nhật vị trí: gắn cờ thay vì chặn · 21/12/2026</h2>
+  <p>Mobile đề nghị sau ca WO-0004 (nộp lại bằng ảnh EXIF 03/10 và 28/10 bị 400). <code>complete</code> nhận báo cáo, ghi
+  <code>work_order_pole_target.reported_before_order</code> và trả <code>captured_before_order</code> ở <code>pole_locations[]</code> và
+  <code>pole_lamp_reports[]</code>; ảnh ở tương lai vẫn 400; sync không còn đẩy vào <code>rejected[]</code>. Một migration. Contract v1.28,
+  drift PG-25-FLAG. Còn: báo WP5 hiện cảnh báo trước nút duyệt; deploy backend trước web; mở PR vào <code>dev</code> khi Mỹ đồng ý push.</p>
+
   <h2>CABINET-SEGMENT — tủ điện ghi tuyến đặt tủ · 20/12/2026</h2>
   <p>Thêm <code>electrical_cabinet.segment_id</code> (được để trống) và trường <code>segment_id</code> ở API tủ; migration
   <code>AddCabinetSegment</code>. File Excel có thêm cột “Đặt trên tuyến” (nạp, xem trước, xuất); file mẫu bổ sung ghi chú cho

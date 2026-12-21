@@ -15,7 +15,7 @@ public partial class WorkOrderTests
 {
     private static readonly byte[] Pdf = "%PDF-1.7\n% LuxMap test labels\n%%EOF\n"u8.ToArray();
 
-    // "Now", not minutes ago: PG-25 refuses a capture from before the order's day, and ten minutes ago can be yesterday.
+    // "Now", not minutes ago: PG-25 flags a capture from before the order's day, and ten minutes ago can be yesterday.
     private static string Captured => DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
 
     private async Task<string> CreateGps(string[] poleIds, string? road = null, int expected = 201, string? error = null)

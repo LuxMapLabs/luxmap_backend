@@ -65,6 +65,7 @@ d["info"]["description"] = (
     "/work-orders/{id}/attachments; complete nhận pole_locations, chỉ verify mới ghi vào pole.geom (tất cả hoặc không); verify kiểm hành lang trước (409 POLE_OFF_SEGMENT), ranh giới xã sau (400). "
     "ASSET-MAINTENANCE B (SELF-SIGNED, AM-B): BREAKING — task_kind có giá trị thứ năm maintenance; chỉ mục tiêu tủ/node, log ở done, default sync bundle thêm maintenance_assets. "
     "POLE-STATUS-SOURCE (SELF-SIGNED, PSS-1…PSS-4): current_status trên chi tiết cột trả nguồn đã xác lập phân loại, thêm repair và work_order_id của phiếu nghiệm thu nếu được phép đọc. "
+    "v1.28 (PG-25-FLAG, SELF-SIGNED): captured_before_order trên pole_locations[] / pole_lamp_reports[]; complete của pole_gps_update nhận ảnh trước ngày tạo phiếu và gắn cờ, không còn 400. "
     "v1.27 (REPORT-PERIOD, SELF-SIGNED — drift RP-1…RP-9): báo cáo dashboard theo kỳ — as_of trên fixture-status, warranty và maintenance-due; GET /statistics/faults, /statistics/overdue-repairs, /statistics/iot-alerts; from/to trên GET /faults và report-email; open_overdue tính tại cuối đêm to. "
     "Sinh bằng docs/openapi/tools/gen_consolidated_spec.py từ docs/openapi/luxmap-v1.json (spec xuất từ "
     f"code, {n_from_code} operation implemented) cộng các endpoint Contract chưa có code (x-luxmap-status = "
@@ -422,7 +423,7 @@ for method, suffix, summary in [
     ("patch", "/{id}", "Sửa title, due_date, scheduled_date; thiếu giữ nguyên, null xoá ngày"),
     ("put", "/{id}/assignee", "Giao, giao lại hoặc gỡ người được giao"),
     ("post", "/{id}/start", "Người được giao bắt đầu việc"),
-    ("post", "/{id}/complete", "Người được giao nộp báo cáo và kết quả kiểm tra; maintenance ghi log cho mọi mục tiêu ở done đầu, cùng save/transaction + một audit, report_note 10..2000; return/recomplete chỉ sửa báo cáo (AM-B); pole_gps_update: pole_locations (PG-10; accuracy_m tuỳ chọn, PG-14), chưa vào GIS"),
+    ("post", "/{id}/complete", "Người được giao nộp báo cáo và kết quả kiểm tra; maintenance ghi log cho mọi mục tiêu ở done đầu, cùng save/transaction + một audit, report_note 10..2000; return/recomplete chỉ sửa báo cáo (AM-B); pole_gps_update: pole_locations (PG-10; accuracy_m tuỳ chọn, PG-14; captured_at trước ngày tạo phiếu được nhận và gắn cờ captured_before_order, PG-25), chưa vào GIS"),
     ("post", "/{id}/verify", "Quản lý nghiệm thu và giải phóng liên kết fault / maintenance asset_targets (AM-B); survey: còn ảnh/clip chưa hủy, chưa quyết → 409 POLE_PHOTOS_UNDECIDED (details.photo_ids, SVP-1); pole_gps_update: ghi pole_locations vào pole.geom, tất cả hoặc không (PG-12); vị trí ngoài hành lang → 409 POLE_OFF_SEGMENT trước, ngoài ranh giới xã → 400 VALIDATION_FAILED [COMMUNE-BOUNDARY-GUARD D-3]"),
     ("post", "/{id}/return", "Quản lý trả việc để làm tiếp; maintenance giữ log done đầu và giữ mục tiêu chưa release (AM-B)"),
     ("post", "/{id}/cancel", "Quản lý huỷ và giải phóng liên kết fault / maintenance asset_targets, giữ lịch sử done đầu nếu có (AM-B)"),

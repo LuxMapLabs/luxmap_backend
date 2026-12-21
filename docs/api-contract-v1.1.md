@@ -1,4 +1,4 @@
-# LuxMap — API Contract v1.25 (BẢN HỢP NHẤT, SELF-SIGNED)
+# LuxMap — API Contract v1.28 (BẢN HỢP NHẤT, SELF-SIGNED)
 
 **Trạng thái:** Bản hợp nhất, **thay thế** v1.0 → v1.3 và toàn bộ `docs/contract-drift.md` cũ (nay ở
 `docs/archive/contract-drift-v1.md`). Đây là tài liệu duy nhất cần đọc. **Tên file giữ
@@ -24,7 +24,8 @@
 **v1.22:** 29/10/2026 (ACCOUNT-ONE-COMMUNE — mỗi tài khoản đúng một xã, trừ Quản trị hệ thống; ACCT-1) ·
 **v1.23:** 24/11/2026 (LUX-PHOTO — số đo lux gắn với ảnh cột qua `photo_id`, máy đo cầm tay, SELF-SIGNED) ·
 **v1.24:** 26/11/2026 (LUX-BASELINE — số lux đo đứng yên theo quy trình được chấm so với baseline của chính cột, SELF-SIGNED) ·
-**v1.25:** 01/12/2026 (WO-POLE-REF — mã cột, mã và tên tuyến trên `GET /work-orders/{id}/poles`, SELF-SIGNED).
+**v1.25:** 01/12/2026 (WO-POLE-REF — mã cột, mã và tên tuyến trên `GET /work-orders/{id}/poles`, SELF-SIGNED) ·
+**v1.28:** 21/12/2026 (PG-25-FLAG — ảnh cũ ở phiếu cập nhật vị trí được nhận và gắn cờ `captured_before_order`, SELF-SIGNED).
 **Nguyên tắc:** Bản này là **hợp đồng**. Muốn đổi field/enum → mở issue, cả BE và FE cùng duyệt, tăng
 version. Không đổi ngầm. Chỗ lệch mới ghi vào `docs/contract-drift.md` (log mới, mở từ 18/09/2026).
 
@@ -1335,6 +1336,7 @@ highlight `SEG-003`.
 
 | Phiên bản | Ngày | Người quyết | Thay đổi |
 |---|---|---|---|
+| v1.28 | 21/12/2026 | **Mỹ (Dylan)** · `SELF-SIGNED` · đề xuất WP6 | **PG-25-FLAG** (drift PG-25-FLAG-1…4; thay PG-25 ngày 20/12). **Thêm** `captured_before_order` (bool, luôn có) vào mỗi phần tử `pole_locations[]` và `pole_lamp_reports[]` của `WorkOrderDetail`. **Đổi hành vi:** `POST /work-orders/{id}/complete` của phiếu `pole_gps_update` (và op `work_order_complete` của `/sync/push`) không còn trả 400 khi `captured_at` trước 00:00 (Asia/Ho_Chi_Minh) của ngày tạo phiếu — nhận và gắn cờ; `captured_at` tương lai vẫn 400. Cờ không chặn `verify`. Một migration (cột `work_order_pole_target.reported_before_order`). Số v1.26 và v1.27 đã dùng ở `gen_consolidated_spec.py` (DEVICE-WARRANTY, REPORT-PERIOD) nhưng chưa vào bản hợp nhất này. WP5 chưa được báo |
 | v1.25 | 01/12/2026 | **Mỹ (Dylan)** · `SELF-SIGNED` · đề xuất WP6 (Thịnh) | **WO-POLE-REF** (mục 5.5; drift WPR-1…WPR-4). **Thêm** `external_ref`, `segment_external_ref`, `segment_name` (đều string \| null) vào mỗi item của `GET /work-orders/{id}/poles`. `external_ref` chỉ duy nhất theo `(commune_id, external_ref)`. Tuyến ngoài phạm vi xã → mã và tên `null`. Chỉ thêm, không migration, không đổi capability / số operation. WP5 chưa được báo; nền tạm tới FW |
 | v1.24 | 26/11/2026 | **Mỹ (Dylan)** · `SELF-SIGNED` | **LUX-BASELINE** (D-R29; drift LUX-BASELINE-1…6). **Thêm** `protocol` tuỳ chọn ở `POST /lux-readings`, `protocol` + `evaluation` ở response của ba endpoint lux; `lux_classified_as` / `lux_baseline_ratio` / `lux_reason_codes` trên `PolePhotoItem`; `stationary_luminance_baseline` / `stationary_luminance_history` ở `GET /map/poles/{id}`; mã `LUX_PROTOCOL_MISMATCH`, `LUX_WINDOW_UNSTABLE`, `LUX_SAMPLES_MISMATCH` (400), ghi `POLE_PHOTO_ALREADY_DECIDED` (409) vào bảng. **Đổi hành vi:** gắn lux vào ảnh đã quyết → 409; quyết định ảnh ON có số đo `protocol` chấm được `normal`/`dim` và sinh `lamp_dim`. **Diễn đạt lại** `meter_model` (bỏ giá trị cố định `LuxMap_ESP32`). Một migration (4 bảng mới bất biến, 5 cột mới ở `lux_reading`, nới CHECK `fault`). Chỉ thêm khoá — client cũ không đổi. Chạm bề mặt API, ký một mình → **chưa ổn định cho tới FW kế tiếp xác nhận** |
 | v1.23 | 24/11/2026 | **Mỹ (Dylan)** · `SELF-SIGNED` | **LUX-PHOTO** (drift LUX-PHOTO-1…5; yêu cầu WP6 24/11). **Thêm** `photo_id` tuỳ chọn ở `POST /lux-readings` và trong response của cả ba endpoint lux; `lux_id` / `lux_value` / `lux_measured_at` trên `PolePhotoItem`; mã `PHOTO_POLE_MISMATCH` (400), `PHOTO_LUX_ALREADY_LINKED` (409), ghi `POLE_PHOTO_NOT_FOUND` (404, đã dùng ở ảnh cột) vào bảng. **Diễn đạt lại** §5.7: `lux_value` từ điện thoại **hoặc máy đo cầm tay** (`LuxMap_ESP32`), chỉ so cùng `meter_model`; server không dùng lux thủ công để phân loại `dim`. Một migration (cột `lux_reading.photo_id`, FK ghép, unique). Chỉ thêm — client cũ không đổi. Chạm bề mặt API và ký một mình → **chưa ổn định cho tới FW kế tiếp xác nhận** |

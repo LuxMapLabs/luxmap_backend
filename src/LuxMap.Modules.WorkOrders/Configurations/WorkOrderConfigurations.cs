@@ -135,6 +135,7 @@ public sealed class WorkOrderPoleTargetConfiguration : IEntityTypeConfiguration<
                 "reported_lamp_state IS NULL OR reported_captured_at IS NOT NULL");
         });
         builder.HasContractEnum(x => x.ReportedLampState);
+        builder.Property(x => x.ReportedBeforeOrder).HasDefaultValue(false);
         builder.HasKey(x => new { x.WorkOrderId, x.Position });
         builder.HasIndex(x => new { x.WorkOrderId, x.PoleId }).IsUnique();
         builder.HasCommuneScope();
