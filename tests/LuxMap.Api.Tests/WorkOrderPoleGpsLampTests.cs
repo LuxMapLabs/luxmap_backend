@@ -4,6 +4,7 @@ using System.Text.Json;
 using LuxMap.Modules.Assets.Entities;
 using LuxMap.Modules.Faults.Entities;
 using LuxMap.Modules.Identity.Entities;
+using LuxMap.Modules.WorkOrders.Entities;
 using LuxMap.Persistence;
 using LuxMap.Persistence.Audit;
 using LuxMap.Shared.Authorization;
@@ -310,8 +311,15 @@ public partial class WorkOrderTests
         Assert.Equal("applied", published[1].GetProperty("reason").GetString());
     }
 
+    private static string WireTime(DateTime at) => at.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+
+    /// <summary>The flags of the last report: one per pole with a position, then one per lamp-only pole.</summary>
+    private static bool[] BeforeOrderFlags(JsonElement order)
+        => order.GetProperty("pole_locations").EnumerateArray().Concat(order.GetProperty("pole_lamp_reports").EnumerateArray())
+            .Select(x => x.GetProperty("captured_before_order").GetBoolean()).ToArray();
+
     [Fact]
-    public async Task A_report_from_before_the_day_of_the_order_is_refused()
+    public async Task A_report_from_before_the_day_of_the_order_is_accepted_and_flagged()
     {
         var unlocated = await UnlocatedPole();
         var located = await PlantPole(.2);
@@ -319,30 +327,81 @@ public partial class WorkOrderTests
         var created = (await Send("a", "GET", $"/{id}", null, 200)).GetProperty("created_at").GetDateTime().ToUniversalTime();
         // Midnight in Vietnam (UTC+7) before the order was created — written out, not taken from the service.
         var floor = DateTime.SpecifyKind(created.AddHours(7).Date.AddHours(-7), DateTimeKind.Utc);
-        static string Wire(DateTime at) => at.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
-        var stale = Wire(floor.AddSeconds(-1));
+        var stale = WireTime(floor.AddSeconds(-1));
 
-        foreach (var (locations, pole) in new[]
-        {
-            (new[] { Seen(unlocated, .6, "off", stale), Seen(located, .2, "on") }, unlocated),
-            (new[] { Seen(unlocated, .6, "on"), LampOnly(located, "off", stale) }, located),
-        })
-        {
-            var details = (await Send("a", "POST", $"/{id}/complete", new { report_note = LampNote, pole_locations = locations },
-                400, "VALIDATION_FAILED")).GetProperty("error").GetProperty("details");
-            Assert.Equal(pole, details.GetProperty("pole_id").GetString());
-            Assert.Equal(floor, details.GetProperty("earliest_captured_at").GetDateTime().ToUniversalTime());
-        }
-        Assert.Empty(LampStates(await Send("a", "GET", $"/{id}", null, 200)));
+        // Both a position and a lamp-only report from the old photo: 200, each flagged.
+        var flagged = await CompleteGps(id, Seen(unlocated, .6, "off", stale), LampOnly(located, "on", stale));
+        Assert.Equal(new[] { true, true }, BeforeOrderFlags(flagged));
+        Assert.Equal(new[] { true, true }, BeforeOrderFlags(await Send("a", "GET", $"/{id}", null, 200)));
+        var flags = await Db(db => db.Set<WorkOrderPoleTarget>().IgnoreQueryFilters().Where(x => x.WorkOrderId == id).Select(x => x.ReportedBeforeOrder).ToListAsync());
+        Assert.Equal(new[] { true, true }, flags);
 
-        // The first instant of that day still counts, even though it is before the order itself.
-        await CompleteGps(id, Seen(unlocated, .6, "off", Wire(floor)), LampOnly(located, "on", Wire(floor)));
+        // A new report after a return replaces the flags: a fresh photo clears one, and a pole left out of the report loses its flag.
+        await Send("manager", "POST", $"/{id}/return", new { note = "Chụp lại ảnh mới của cột." }, 200);
+        var resent = await CompleteGps(id, Seen(unlocated, .6, "off", WireTime(floor.AddSeconds(1))));
+        Assert.Equal(new[] { false }, BeforeOrderFlags(resent));
+        Assert.Empty(resent.GetProperty("pole_lamp_reports").EnumerateArray());
+        Assert.All(await Db(db => db.Set<WorkOrderPoleTarget>().IgnoreQueryFilters().Where(x => x.WorkOrderId == id).Select(x => x.ReportedBeforeOrder).ToListAsync()), Assert.False);
+
+        // A capture before the order's own time, but within its day, is not flagged — nor is the first instant of that day.
+        await Send("manager", "POST", $"/{id}/return", new { note = "Báo cáo lại cả hai cột." }, 200);
+        var sameDay = await CompleteGps(id, Seen(unlocated, .6, "off", WireTime(floor)), LampOnly(located, "on", WireTime(floor.AddSeconds(1))));
+        Assert.Equal(new[] { false, false }, BeforeOrderFlags(sameDay));
+
+        // Flagging is not blocking: the Manager still verifies.
         await Send("manager", "POST", $"/{id}/verify", new { }, 200, auditExpected: 3);
-
         // detected_at stays when it was seen; confirmed_at is when the Manager accepted it, which is what "waiting" counts from.
         var fault = Assert.Single(await FaultsOf(unlocated));
         Assert.Equal(floor, fault.DetectedAt);
         Assert.True(fault.ConfirmedAt > created);
+    }
+
+    [Fact]
+    public async Task A_flagged_report_is_verified_and_a_report_from_the_future_is_still_refused()
+    {
+        var unlocated = await UnlocatedPole();
+        var located = await PlantPole(.2);
+        var id = await StartedGps(unlocated, located);
+        var future = WireTime(DateTime.UtcNow.AddDays(1));
+
+        foreach (var locations in new[] { new[] { Seen(unlocated, .6, "off", future) }, new[] { Seen(unlocated, .6, "on"), LampOnly(located, "off", future) } })
+            await Send("a", "POST", $"/{id}/complete", new { report_note = LampNote, pole_locations = locations }, 400, "VALIDATION_FAILED");
+        Assert.Empty(LampStates(await Send("a", "GET", $"/{id}", null, 200)));
+
+        var flagged = await CompleteGps(id, Seen(unlocated, .6, "on", "2020-10-03T08:00:00.000Z"), LampOnly(located, "on", "2020-10-28T08:00:00.000Z"));
+        Assert.Equal(new[] { true, true }, BeforeOrderFlags(flagged));
+        await Send("manager", "POST", $"/{id}/verify", new { }, 200, auditExpected: 2);
+        Assert.NotNull(await GeomOf(unlocated));
+    }
+
+    [Fact]
+    public async Task Sync_push_does_not_reject_a_report_from_before_the_day_of_the_order()
+    {
+        var unlocated = await UnlocatedPole();
+        var located = await PlantPole(.2);
+        var id = await StartedGps(unlocated, located);
+        var response = await clients["a"].PostAsJsonAsync("/api/v1/sync/push", new
+        {
+            operations = new[]
+            {
+                new
+                {
+                    client_op_id = Guid.NewGuid(), op_type = "work_order_complete",
+                    payload = new
+                    {
+                        work_order_id = id, report_note = LampNote,
+                        pole_locations = new[] { Seen(unlocated, .6, "off", "2020-10-03T08:00:00.000Z"), LampOnly(located, "on", "2020-10-28T08:00:00.000Z") },
+                    },
+                },
+            },
+        });
+        response.EnsureSuccessStatusCode();
+        var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        Assert.Empty(body.GetProperty("rejected").EnumerateArray());
+        Assert.Empty(body.GetProperty("conflicts").EnumerateArray());
+        var order = await Send("a", "GET", $"/{id}", null, 200);
+        Assert.Equal("done", order.GetProperty("wo_status").GetString());
+        Assert.Equal(new[] { true, true }, BeforeOrderFlags(order));
     }
 
     [Fact]

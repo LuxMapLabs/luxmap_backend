@@ -102,11 +102,13 @@ public sealed record WorkOrderDetail : WorkOrderItem
 
 /// <param name="AccuracyM">Null when the phone's source gave none, e.g. a gallery photo's EXIF (PG-14) — "unknown", not "exact".</param>
 /// <param name="ObservedLampState">Null when the engineer did not observe the lamp (PG-17) — "not recorded", not OFF.</param>
+/// <param name="CapturedBeforeOrder">PG-25: <c>captured_at</c> is before the day the order was created (Asia/Ho_Chi_Minh). A flag for the Manager, not a refusal.</param>
 public sealed record WorkOrderPoleLocation(string PoleId, double Lat, double Lng, double? AccuracyM, DateTime CapturedAt,
-    ObservedLampState? ObservedLampState);
+    ObservedLampState? ObservedLampState, bool CapturedBeforeOrder);
 
 /// <summary>PG-24: a pole reported with its lamp state only; its position is the one it already had.</summary>
-public sealed record WorkOrderPoleLampReport(string PoleId, DateTime CapturedAt, ObservedLampState ObservedLampState);
+/// <param name="CapturedBeforeOrder">PG-25, as on <see cref="WorkOrderPoleLocation"/>.</param>
+public sealed record WorkOrderPoleLampReport(string PoleId, DateTime CapturedAt, ObservedLampState ObservedLampState, bool CapturedBeforeOrder);
 
 /// <param name="DownloadUrl">Relative path through the API, never presigned (BE-11 rule 1).</param>
 public sealed record WorkOrderAttachmentItem(string AttachmentId, string FileName, long ByteCount, DateTime UploadedAt, string DownloadUrl);

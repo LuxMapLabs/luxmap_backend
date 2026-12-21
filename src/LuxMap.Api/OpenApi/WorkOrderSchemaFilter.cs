@@ -125,7 +125,7 @@ public sealed class WorkOrderSchemaFilter : ISchemaFilter, IOperationFilter
                 Description = "WO-POLE-GPS PG-10: required for pole_gps_update (each a pole of the order, once); forbidden for other kinds. Kept on the order until verify. "
                     + "observed_lamp_state (PG-17) is optional, on any pole of the order (PG-23). "
                     + "A pole in gps_optional_pole_ids may omit lat, lng and accuracy_m when it sends observed_lamp_state (PG-24); it is then not moved. "
-                    + "captured_at before the day the order was created (Asia/Ho_Chi_Minh) is refused with 400 (PG-25).",
+                    + "captured_at in the future is refused with 400. captured_at before the day the order was created (Asia/Ho_Chi_Minh) is accepted and flagged: captured_before_order = true on the response items (PG-25).",
             };
         }
     }

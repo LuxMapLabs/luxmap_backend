@@ -6551,6 +6551,12 @@ namespace LuxMap.Persistence.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("reported_accuracy_m");
 
+                    b.Property<bool>("ReportedBeforeOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("reported_before_order");
+
                     b.Property<DateTime?>("ReportedCapturedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("reported_captured_at");

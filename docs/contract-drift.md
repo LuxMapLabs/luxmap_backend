@@ -4065,7 +4065,7 @@ cách xử lý trước khi quay lại.
 | PG-19 | `WorkOrderDetail.pole_locations[].observed_lamp_state` trả nhãn đã báo, `null` = không ghi nhận. `return` **giữ** nhãn; `complete` sau **thay toàn bộ** báo cáo kể cả nhãn, nên mobile phải gửi lại. Trước `verify`, nhãn không chạm bản đồ hay sự cố |
 | PG-20 | `verify` công bố nhãn **cùng transaction** với toạ độ, sau khi đặt cột, qua `PoleStatusPublication`, theo luật ảnh cột người gán nhãn: chỉ áp khi `captured_at` **mới hơn** `last_evaluated_at ?? last_seen_at`, không thì `not_newer` và **không** tạo sự cố. `off` → `out`. `on` → `normal`, riêng `normal` / `dim` **giữ nguyên cùng confidence** và chỉ tiến mốc quan sát; `out` / `unknown` / chưa có → `normal`. `on` không đóng sự cố. ⚠️ `on` → `normal` mà không có lux là **cùng chỗ lệch D-R31-2** với ảnh cột (D-R31 điểm 3: thiếu số đo thì không tự coi là Normal); hai đường dùng chung `SurveyPublicationRules.PhotoStatus`, nên O-2 chốt đổi luật thì đổi cả hai. Trạng thái mới có confidence, sweep, run = `null`; không ghi `luminance_history` / baseline. Mọi lỗi duyệt (`POLE_OFF_SEGMENT`, ngoài ranh giới xã…) → không ghi toạ độ, trạng thái hay sự cố nào |
 | PG-21 | `off` được áp tạo tối đa một `lamp_out` **`confirmed`**, chỉ khi cột chưa có sự cố mở cùng loại hiệu lực. `source_channel = field_report`, `reported_by` = kỹ sư được giao, `confirmed_by` = Quản lý duyệt, `detected_at = captured_at`; xã / tuyến / `data_source` lấy từ cột; severity theo cấu hình khảo sát; không confidence, không phiên bản model. Audit `fault / created` mang `work_order_id`; kết quả từng cột nằm ở `pole_status` trong audit `verified` của phiếu |
-| PG-22 | **BE không kiểm giờ chụp** (Mỹ chọn; **sửa 20/12 bởi PG-25**: nay kiểm ngày, vẫn không kiểm giờ trong ngày). ⚠️ Đèn tắt ban ngày là bình thường: duyệt một nhãn `off` ghi ban ngày **tạo sự cố `lamp_out` giả**. Chặn ở hai chỗ: **mobile (WP6)** cảnh báo khi `captured_at` là ban ngày và cho chọn "Không quan sát được" (`null`); **web (WP5)** hiện nhãn (Sáng / Tắt / Không ghi nhận) cùng `captured_at` giờ VN **trước nút duyệt**, và báo rõ `off` sẽ tạo sự cố. Nghiên cứu: trạng thái này là quan sát của người, **không phải kết quả CV** — như RS-6, loại khỏi phép chấm CV |
+| PG-22 | **BE không kiểm giờ chụp** (Mỹ chọn; **sửa 20/12 bởi PG-25**: nay kiểm ngày, vẫn không kiểm giờ trong ngày; **21/12 PG-25-FLAG**: ảnh trước ngày tạo phiếu được nhận và gắn cờ, không chặn). ⚠️ Đèn tắt ban ngày là bình thường: duyệt một nhãn `off` ghi ban ngày **tạo sự cố `lamp_out` giả**. Chặn ở hai chỗ: **mobile (WP6)** cảnh báo khi `captured_at` là ban ngày và cho chọn "Không quan sát được" (`null`); **web (WP5)** hiện nhãn (Sáng / Tắt / Không ghi nhận) cùng `captured_at` giờ VN **trước nút duyệt**, và báo rõ `off` sẽ tạo sự cố. Nghiên cứu: trạng thái này là quan sát của người, **không phải kết quả CV** — như RS-6, loại khỏi phép chấm CV |
 
 **Thứ tự triển khai:** BE → web hiện nhãn → mobile bắt đầu gửi. Mobile gửi trước web thì Quản lý duyệt mà không thấy nhãn.
 
@@ -4272,12 +4272,28 @@ Mỹ chọn trong chat. Vì sao: một cột vừa import đã hiện "Chờ 52 
 | # | Quyết định |
 |---|---|
 | FW-1 | Item sự cố (`GET /faults` và mọi chỗ trả cùng hình) thêm **`confirmed_at`** (`null` khi chưa duyệt). `detected_at` **giữ nghĩa** "lúc nhìn thấy". Web đếm "Chờ sửa chữa" từ `confirmed_at`; `sort=detected_at`, bộ lọc kỳ và thống kê không đổi |
-| PG-25 | `complete` của phiếu `pole_gps_update` (và op `work_order_complete` của `/sync/push`) từ chối phần tử `pole_locations[]` có `captured_at` **trước 00:00 (Asia/Ho_Chi_Minh) của ngày tạo phiếu**: 400 `VALIDATION_FAILED`, `details {field: "pole_locations", pole_id, earliest_captured_at}`, từ chối **cả báo cáo** (sync: nằm trong `rejected[]`). Áp cho cả toạ độ lẫn nhãn Sáng/Tắt. Ảnh chụp trong ngày tạo phiếu, trước giờ tạo, vẫn nhận |
+| PG-25 | **Sửa 21/12 (PG-25-FLAG): từ "từ chối" thành "nhận và gắn cờ".** `complete` của phiếu `pole_gps_update` (và op `work_order_complete` của `/sync/push`) **nhận** phần tử `pole_locations[]` có `captured_at` **trước 00:00 (Asia/Ho_Chi_Minh) của ngày tạo phiếu** và gắn cờ cột đó: `captured_before_order = true` ở phần tử tương ứng của `pole_locations[]` **và** `pole_lamp_reports[]` trong `WorkOrderDetail`. Áp cho cả cột có toạ độ lẫn cột chỉ báo đèn. Quản lý quyết định lúc duyệt; **cờ không chặn `verify`**. Ảnh chụp trong ngày tạo phiếu, trước giờ tạo: cờ `false`. `captured_at` ở tương lai vẫn 400 `VALIDATION_FAILED`. Báo cáo mới (sau `return`) thay cả khối cờ: cột có ảnh mới hoặc không còn trong báo cáo thì cờ về `false`. Sync: không còn vào `rejected[]` vì lý do này. Bản cũ (20/12) trả 400 với `details.earliest_captured_at` — đã bỏ |
 
-⚠️ Toạ độ đọc từ ảnh chụp những ngày trước (PG-14) không còn dùng được cho phiếu mới. Báo cáo offline đang chờ gửi mà dùng ảnh cũ sẽ bị từ chối.
+⚠️ ~~Toạ độ đọc từ ảnh chụp những ngày trước (PG-14) không còn dùng được cho phiếu mới; báo cáo offline dùng ảnh cũ bị từ chối.~~ **Đã sửa 21/12, xem PG-25-FLAG bên dưới.**
 Sự cố đã tạo trước thay đổi này **không** được sửa.
 
-**Phải báo:** WP6 (PG-25: chặn hoặc báo lỗi khi chọn ảnh cũ), WP5 (FW-1). Chưa báo.
+**Phải báo:** WP5 (FW-1). Chưa báo. (WP6 PG-25: thay bằng PG-25-FLAG.)
+
+### PG-25-FLAG — ảnh cũ ở phiếu cập nhật vị trí: gắn cờ thay vì chặn (21/12/2026, SELF-SIGNED)
+
+Mobile (WP6) đề nghị. Vì sao: PR #404 (717c6cc, 20/12) làm hỏng ca nộp lại bằng ảnh thư viện cũ — WO-0004, Quản lý trả về sáng 21/12 và
+dời hạn sang 23/12; kỹ sư nộp lại bằng ảnh EXIF 03/10 và 28/10, cả báo cáo bị 400 `VALIDATION_FAILED` mà kỹ sư không biết lý do.
+Chạm API (thêm một trường, bỏ một luật từ chối). Một migration: cột `work_order_pole_target.reported_before_order boolean NOT NULL DEFAULT false`.
+
+| # | Quyết định |
+|---|---|
+| PG-25-FLAG-1 | Server nhận báo cáo và ghi cờ từng cột; mốc so sánh giữ nguyên (00:00 Asia/Ho_Chi_Minh của ngày tạo phiếu). `captured_at` tương lai, toạ độ, PG-24, trùng `pole_id` vẫn kiểm như cũ |
+| PG-25-FLAG-2 | `captured_before_order: bool` thêm vào **mỗi** phần tử của `pole_locations[]` và `pole_lamp_reports[]` (`WorkOrderDetail`). Luôn có mặt, `false` khi không cờ. Cờ cũng nằm trong audit `completed` (cùng payload) |
+| PG-25-FLAG-3 | Ảnh cũ vẫn là bằng chứng sai ngày: khi duyệt, `detected_at` của sự cố `lamp_out` do nhãn `off` vẫn là giờ chụp (PG-21); "chờ sửa" đếm từ `confirmed_at` (FW-1) nên không bị lệch |
+| PG-25-FLAG-4 | **Không đổi:** quy tắc ảnh bằng chứng (PGP-2), kiểm tra hành lang tuyến lúc verify (409 `POLE_OFF_SEGMENT`), kiểm tra ranh giới xã |
+
+**Phải báo:** WP5 — hiện cảnh báo cạnh cột có cờ, **trước nút duyệt**, ví dụ "Ảnh chụp 03/10/2026, trước ngày tạo phiếu 20/12/2026"; không chặn duyệt.
+WP6 — bỏ xử lý 400 riêng cho ảnh cũ nếu đã làm. Chưa báo.
 
 ## CABINET-SEGMENT — tủ điện ghi tuyến nơi tủ đặt (20/12/2026, SELF-SIGNED, nền tạm tới FW)
 

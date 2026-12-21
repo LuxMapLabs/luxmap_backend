@@ -893,12 +893,13 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     /// <summary>The reports that carry a position (PG-11); a lamp-only report (PG-24) is in <see cref="LampOnly"/>.</summary>
     private static WorkOrderPoleLocation[] Reported(IEnumerable<WorkOrderPoleTarget> targets)
         => targets.Where(x => x.ReportedLat is not null).Select(x => new WorkOrderPoleLocation(x.PoleId,
-            x.ReportedLat!.Value, x.ReportedLng!.Value, x.ReportedAccuracyM, x.ReportedCapturedAt!.Value, x.ReportedLampState)).ToArray();
+            x.ReportedLat!.Value, x.ReportedLng!.Value, x.ReportedAccuracyM, x.ReportedCapturedAt!.Value, x.ReportedLampState,
+            x.ReportedBeforeOrder)).ToArray();
 
     /// <summary>PG-24: a pole that already had a position, reported with its lamp state only.</summary>
     private static WorkOrderPoleLampReport[] LampOnly(IEnumerable<WorkOrderPoleTarget> targets)
         => targets.Where(x => x.ReportedCapturedAt is not null && x.ReportedLat is null)
-            .Select(x => new WorkOrderPoleLampReport(x.PoleId, x.ReportedCapturedAt!.Value, x.ReportedLampState!.Value)).ToArray();
+            .Select(x => new WorkOrderPoleLampReport(x.PoleId, x.ReportedCapturedAt!.Value, x.ReportedLampState!.Value, x.ReportedBeforeOrder)).ToArray();
 
     private static LampStateReport[] LampReports(IEnumerable<WorkOrderPoleTarget> targets)
         => targets.Where(x => x.ReportedLampState is not null)
@@ -910,7 +911,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
     /// position read from a gallery photo's EXIF has none, and a made-up number would pass for a measured one. So may the lamp state
     /// (PG-17), which every pole of the order takes (PG-23): a pole fresh from import has no state, whether or not it has a position.
     /// A pole that had a position when the order was created may be reported with its lamp state only, no position (PG-24): it is not
-    /// moved, and the report must then carry a state and no accuracy. A capture older than <paramref name="earliest"/> is refused (PG-25).
+    /// moved, and the report must then carry a state and no accuracy. A capture older than <paramref name="earliest"/> is accepted and flagged (PG-25).
     /// </summary>
     private static void Report(List<WorkOrderPoleTarget> targets, JsonElement body, DateTime earliest)
     {
@@ -922,7 +923,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             || reports.Select(x => x.PoleId).Distinct(StringComparer.Ordinal).Count() != reports.Length)
             throw OptionalJson.Invalid("pole_locations");
         var latest = UtcMicrosecondClock.UtcNow() + FaultReportService.FutureTolerance;
-        var accepted = new Dictionary<string, (double? Lat, double? Lng, double? Accuracy, DateTime At, ObservedLampState? Lamp)>(StringComparer.Ordinal);
+        var accepted = new Dictionary<string, (double? Lat, double? Lng, double? Accuracy, DateTime At, ObservedLampState? Lamp, bool Early)>(StringComparer.Ordinal);
         foreach (var report in reports)
         {
             var named = report.PoleId is null ? null : targets.Find(x => x.PoleId == report.PoleId);
@@ -938,10 +939,7 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             // timestamptz keeps microseconds; trim so the response equals what is stored.
             var at = new DateTime(utc.Ticks / 10 * 10, DateTimeKind.Utc);
             if (at > latest) throw Error("VALIDATION_FAILED", HttpStatusCode.BadRequest, ("field", "pole_locations"), ("pole_id", report.PoleId));
-            if (at < earliest)
-                throw Error("VALIDATION_FAILED", HttpStatusCode.BadRequest, ("field", "pole_locations"), ("pole_id", report.PoleId),
-                    ("earliest_captured_at", earliest));
-            accepted[report.PoleId!] = (report.Lat, report.Lng, report.AccuracyM, at, report.ObservedLampState);
+            accepted[report.PoleId!] = (report.Lat, report.Lng, report.AccuracyM, at, report.ObservedLampState, at < earliest);
         }
         foreach (var target in targets)
         {
@@ -951,12 +949,14 @@ public sealed partial class WorkOrderService(LuxMapDbContext db, ICurrentActorAc
             target.ReportedAccuracyM = found ? value.Accuracy : null;
             target.ReportedCapturedAt = found ? value.At : null;
             target.ReportedLampState = found ? value.Lamp : null;
+            target.ReportedBeforeOrder = found && value.Early;
         }
     }
 
     /// <summary>
-    /// PG-25: a report cannot predate its order. The floor is the start of the day the order was created, in the agenda's time zone — a
-    /// whole day, so a photo taken that morning before the Manager raised the order still counts.
+    /// PG-25: a report that predates its order is flagged, not refused (the Manager decides at verify). The floor is the start of the day
+    /// the order was created, in the agenda's time zone — a whole day, so a photo taken that morning before the Manager raised the order
+    /// is not flagged.
     /// </summary>
     private DateTime EarliestCapture(WorkOrder wo)
     {
