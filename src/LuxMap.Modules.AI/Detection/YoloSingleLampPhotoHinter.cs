@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace LuxMap.Modules.AI.Detection;
 
-/// <summary>Shared single-lamp/daylight rules, including the unchanged Citizen cq rules hash.</summary>
+/// <summary>Shared single-photo lamp / daylight rules; the Citizen cq rules hash names them, so a rule change is a new version.</summary>
 public sealed class YoloSingleLampPhotoHinter(IServiceProvider services, IConfiguration configuration, ILogger<YoloSingleLampPhotoHinter> log)
     : ISingleLampPhotoHinter
 {
@@ -36,24 +36,22 @@ public sealed class YoloSingleLampPhotoHinter(IServiceProvider services, IConfig
     }
 
     /// <summary>
-    /// <c>on</c> / <c>off</c> only for exactly one lamp found in a photo no brighter than <paramref name="daylightLuma"/>,
-    /// with that lamp's confidence; <c>inconclusive</c> (no confidence) otherwise.
+    /// <c>on</c> / <c>off</c> when every lamp found carries the same label, in a photo no brighter than <paramref name="daylightLuma"/>,
+    /// with the highest confidence among them: a pole with two lit (or two dark) fixtures is still lit (or dark). <c>inconclusive</c>
+    /// (no confidence) when no lamp is found or the lamps disagree — one lit, one dark says nothing about which one is the pole's.
     /// </summary>
     public static (string Label, double? Confidence) Classify(
         IReadOnlyList<DetectionResult> detections, double meanLuma, double daylightLuma)
     {
-        if (detections.Count != 1 || meanLuma > daylightLuma) return ("inconclusive", null);
+        if (detections.Count == 0 || meanLuma > daylightLuma) return ("inconclusive", null);
 
-        var lamp = detections[0];
-        // Math.Clamp passes NaN through; a non-finite score must never reach the CHECK (the double precision rule).
-        double confidence = lamp.Confidence;
-        if (!double.IsFinite(confidence)) return ("inconclusive", null);
-        return lamp.ClassName switch
-        {
-            "normal" => ("on", Math.Clamp(confidence, 0, 1)),
-            "out" => ("off", Math.Clamp(confidence, 0, 1)),
-            _ => ("inconclusive", null),
-        };
+        var name = detections[0].ClassName;
+        // A non-finite score must never reach the CHECK (the double precision rule), and Math.Clamp passes NaN through.
+        if (name is not ("normal" or "out") || detections.Any(d => d.ClassName != name || !float.IsFinite(d.Confidence)))
+            return ("inconclusive", null);
+
+        var confidence = Math.Clamp((double)detections.Max(d => d.Confidence), 0, 1);
+        return (name == "normal" ? "on" : "off", confidence);
     }
 
     /// <summary>Mean luma (0..1) of a JPEG thumbnail, decoded only through the JPEG-only configuration.</summary>
@@ -61,7 +59,7 @@ public sealed class YoloSingleLampPhotoHinter(IServiceProvider services, IConfig
 
     /// <summary>
     /// Why <see cref="Classify"/> gave no verdict, or null when it gave one: a photo too bright to judge (daylight) first, then no lamp
-    /// (or one the model cannot name), then more than one lamp.
+    /// (or one the model cannot name), then several lamps that disagree.
     /// </summary>
     public static string? Reason(IReadOnlyList<DetectionResult> detections, double meanLuma, double daylightLuma)
     {
@@ -73,7 +71,7 @@ public sealed class YoloSingleLampPhotoHinter(IServiceProvider services, IConfig
 
     private static string RulesVersion(double daylightLuma)
     {
-        var rules = FormattableString.Invariant($"citizen-hint:single-lamp;daylight-mean-luma<={daylightLuma:R}");
+        var rules = FormattableString.Invariant($"citizen-hint:same-label-lamps;daylight-mean-luma<={daylightLuma:R}");
         return "cq-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(rules)))[..12];
     }
 }

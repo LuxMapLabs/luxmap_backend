@@ -123,8 +123,8 @@ hề được kiểm (`A_pole_with_only_not_observed_history_cannot_be_deleted`)
 ## POLE-PHOTO-AI — ảnh một cột, duyệt rồi công bố (15/10/2026, drift PP-1…PP-10, nền tạm)
 
 - Khi sửa AI ảnh đơn, dùng port Shared `ISingleLampPhotoHinter` và luật `YoloSingleLampPhotoHinter`; Citizen adapter chỉ đổi tên nhãn.
-  Giữ khoá `Citizen:DaylightMeanLuma`, chuỗi băm `citizen-hint:single-lamp;daylight-mean-luma<=…` và prefix **cq** để không đổi phiên bản
-  Citizen khi output giữ nguyên. Model resolve lazy; lỗi model trả null, cancellation truyền tiếp.
+  Giữ khoá `Citizen:DaylightMeanLuma` và prefix **cq**; chuỗi băm luật là `citizen-hint:same-label-lamps;daylight-mean-luma<=…` từ CCA-11
+  (21/12/2026) — **đổi luật phân loại thì đổi chuỗi băm**, để hint cũ và mới không mang cùng `artifact_version` (BE-34). Model resolve lazy; lỗi model trả null, cancellation truyền tiếp.
 - Khi kiểm cột thuộc phiếu, dùng `WorkOrderPoleService.Targets` (cùng WO-12), không trang đầu. Xã/nguồn ảnh theo cột, có thể khác xã phiếu;
   mọi read ảnh đi qua phiếu cha trước. Hàng ảnh scoped theo xã chưa đủ chặn kỹ sư khác trong cùng xã.
 - Khi ghi current-status, đi qua `Survey/Review/PoleStatusPublication.StageAsync` (sweep và ảnh dùng chung), caller khoá **hàng pole** cả

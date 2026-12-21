@@ -32,7 +32,7 @@ public sealed partial class CitizenReviewTests
         Assert.Equal(1, before.GetProperty("sources")[0].GetProperty("by_verdict").GetProperty("not_analyzed").GetInt32());
         var job = HintJob(host);
         Assert.Equal("citizen_photo_hint", job.Name);
-        Assert.Equal(TimeSpan.FromSeconds(10), job.Interval);
+        Assert.Equal(TimeSpan.FromSeconds(2), job.Interval);
         Assert.False(host.Services.GetRequiredService<ScheduledJobOptions>().Enabled);
 
         await job.RunReportsAsync(HintJobNow, "job:citizen_photo_hint:test", [report.Id], CancellationToken.None);
