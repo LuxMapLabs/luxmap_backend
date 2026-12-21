@@ -845,7 +845,7 @@ metadata trên WP5. Khi gửi lại, WP5 giữ nguyên payload của lần gửi
 tạo sự cố `field_report` `confirmed`. Gợi ý AI dùng model YOLO của AI-1 (`Ai:ModelPath`); không có model thì báo cáo vẫn mở được, chỉ không
 có gợi ý. Drift PC-1…PC-10.
 
-**CCA-1…CCA-6:** job `citizen_photo_hint` chạy trên runner BE-26, 10 giây sau lượt thành công (CCA-10), tự tìm ảnh chưa có hint của
+**CCA-1…CCA-6:** job `citizen_photo_hint` chạy trên runner BE-26, 2 giây sau lượt thành công (CCA-11, trước đó 10 giây ở CCA-10); ngay sau khi báo cáo có ảnh được lưu còn có một lần chạy nền riêng cho báo cáo đó (CCA-12), tự tìm ảnh chưa có hint của
 báo cáo pending ở mọi xã. Bật / tắt cùng `Jobs:Enabled`; trạng thái hiện trong `/admin/system/status`. Lần mở chi tiết vẫn chạy
 cùng service làm dự phòng. Object / model lỗi giữ null, log cảnh báo, cooldown 10 phút trong bộ nhớ; hết ngân sách không tính là
 job lỗi. `inconclusive` chỉ là kết quả phân tích thành công. ST-14 đọc hint đã lưu, không tự chạy model; báo cáo chưa ai mở có thể

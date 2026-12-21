@@ -375,10 +375,13 @@ public sealed partial class CitizenReviewTests(AssetImportFixture factory) : IAs
     [InlineData(new[] { "normal" }, 0.10, CitizenPhotoHint.LampOn)]
     [InlineData(new[] { "out" }, 0.10, CitizenPhotoHint.LampOff)]
     [InlineData(new[] { "out" }, 0.60, CitizenPhotoHint.Inconclusive)]
-    [InlineData(new[] { "normal", "normal" }, 0.10, CitizenPhotoHint.Inconclusive)]
+    [InlineData(new[] { "normal", "normal" }, 0.10, CitizenPhotoHint.LampOn)]
+    [InlineData(new[] { "out", "out", "out" }, 0.10, CitizenPhotoHint.LampOff)]
+    [InlineData(new[] { "out", "out" }, 0.60, CitizenPhotoHint.Inconclusive)]
     [InlineData(new[] { "normal", "out" }, 0.10, CitizenPhotoHint.Inconclusive)]
+    [InlineData(new[] { "out", "normal", "out" }, 0.10, CitizenPhotoHint.Inconclusive)]
     [InlineData(new string[0], 0.10, CitizenPhotoHint.Inconclusive)]
-    public void A_photo_says_lit_or_dark_only_for_one_lamp_in_a_dark_photo(string[] classes, double luma, CitizenPhotoHint expected)
+    public void A_photo_says_lit_or_dark_when_every_lamp_agrees_in_a_dark_photo(string[] classes, double luma, CitizenPhotoHint expected)
     {
         var detections = classes.Select(c => new DetectionResult { ClassName = c, Confidence = 0.7f }).ToList();
 
@@ -386,6 +389,19 @@ public sealed partial class CitizenReviewTests(AssetImportFixture factory) : IAs
 
         Assert.Equal(expected, label);
         Assert.Equal(expected == CitizenPhotoHint.Inconclusive, confidence is null);
+    }
+
+    [Fact]
+    public void Lamps_that_agree_give_the_highest_confidence_among_them_and_a_non_finite_score_gives_none()
+    {
+        static DetectionResult Lamp(string name, float confidence) => new() { ClassName = name, Confidence = confidence };
+
+        var (label, confidence) = YoloCitizenPhotoHinter.Classify([Lamp("out", 0.46f), Lamp("out", 0.83f)], 0.10, daylightLuma: 0.45);
+        Assert.Equal(CitizenPhotoHint.LampOff, label);
+        Assert.Equal(0.83f, confidence!.Value, 5);
+
+        Assert.Equal((CitizenPhotoHint.Inconclusive, (double?)null),
+            YoloCitizenPhotoHinter.Classify([Lamp("out", 0.8f), Lamp("out", float.NaN)], 0.10, daylightLuma: 0.45));
     }
 
     [Fact]

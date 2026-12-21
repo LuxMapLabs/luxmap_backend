@@ -39,6 +39,13 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="card" id="cv-same-label-lamps">
+    <strong>CV kết luận được cột nhiều bóng cùng nhãn · 21/12/2026</strong>
+    <p><span class="tag t-next">Chờ merge</span> Ảnh đơn ra <code>on</code> / <code>off</code> khi mọi bóng model thấy cùng nhãn (độ tin cậy cao nhất); khác nhãn hoặc không thấy bóng vẫn không kết luận.
+    Job <code>citizen_photo_hint</code> chạy mỗi 2 giây (CCA-11), và báo cáo có ảnh được phân tích nền ngay sau khi lưu (<code>CitizenHintKick</code>, CCA-12). Chuỗi băm luật đổi nên <code>artifact_version</code> hint mới khác hint cũ.
+    File: <code>YoloSingleLampPhotoHinter.cs</code>, <code>CitizenPhotoHintJob.cs</code>, <code>CitizenHintKick.cs</code>, <code>PublicReportService.cs</code>, <code>CitizenReviewTests.cs</code>, <code>WorkOrderPolePhotoTests.cs</code>, <code>CitizenPhotoHintJobTests.cs</code>, <code>contract-drift.md</code>, <code>survey.md</code>, <code>development.md</code>.
+    Commit <code>feat(ai): accept several lamps that agree in a single-photo hint</code>.</p>
+  </div>
   <div class="card" id="citizen-hint-interval">
     <strong>CV xử lý ảnh người dân nhanh hơn · 20/12/2026</strong>
     <p><span class="tag t-next">Chờ merge</span> Job <code>citizen_photo_hint</code> chạy mỗi 10 giây thay vì 1 phút (CCA-10).

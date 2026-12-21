@@ -33,7 +33,12 @@ public sealed class CitizenModule : ILuxMapModule
         services.AddSingleton<ICitizenPhotoHinter, YoloCitizenPhotoHinter>();
         services.AddSingleton<CitizenHintBackoff>();
         services.AddSingleton<CitizenPhotoHintService>();
-        services.AddSingleton<IScheduledJob, CitizenPhotoHintJob>();
+        services.AddSingleton<CitizenPhotoHintJob>();
+        services.AddSingleton<IScheduledJob>(provider => provider.GetRequiredService<CitizenPhotoHintJob>());
+        var jobsEnabled = configuration.GetSection(ScheduledJobOptions.SectionName).Get<ScheduledJobOptions>()?.Enabled ?? true;
+        services.AddSingleton(provider => new CitizenHintKick(provider.GetRequiredService<CitizenPhotoHintJob>(),
+            provider.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>(), jobsEnabled,
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<CitizenHintKick>>()));
 
         // BE-35 — what this table holds in the store, for the storage totals and the orphan check.
         services.AddSingleton(StoredObjectColumn.Original(StorageBucket.Citizen, "citizen_photo"));

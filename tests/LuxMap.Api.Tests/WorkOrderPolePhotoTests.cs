@@ -465,7 +465,7 @@ public partial class WorkOrderTests
         using var original = new MemoryStream(Jpeg()); using var thumb = new MemoryStream(Jpeg());
         var result = await shared.HintAsync(original, thumb, CancellationToken.None);
         Assert.NotNull(result);
-        var expectedRules = "cq-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("citizen-hint:single-lamp;daylight-mean-luma<=0.45")))[..12];
+        var expectedRules = "cq-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("citizen-hint:same-label-lamps;daylight-mean-luma<=0.45")))[..12];
         Assert.Equal(services.GetRequiredService<YoloOnOffDetector>().Artifact.Version + "+" + expectedRules, result.ArtifactVersion);
         var adapter = new YoloCitizenPhotoHinter(new FixedHint(result));
         var citizen = await adapter.HintAsync(original, thumb, CancellationToken.None);
