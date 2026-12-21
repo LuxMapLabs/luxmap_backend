@@ -86,7 +86,8 @@ public sealed partial class PublicReportService(
     CitizenOptions options,
     WorkOrderAgendaOptions nights,
     ICorrelationIdAccessor correlation,
-    TimeProvider clock)
+    TimeProvider clock,
+    CitizenHintKick hintKick)
 {
     [GeneratedRegex("^[0-9A-Za-z]{16}$")]
     private static partial Regex CodeShape();
@@ -256,6 +257,7 @@ public sealed partial class PublicReportService(
             return await ReplayAsync(send.ClientOpId, target.QrId, hash, ct) ?? throw Conflict();
         }
 
+        if (kept.Count > 0) hintKick.Kick(report.ReportId);
         return new PublicReportReceipt { ClientOpId = send.ClientOpId, ReceivedAt = now, PhotosKept = kept.Count };
     }
 

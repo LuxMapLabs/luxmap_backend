@@ -59,6 +59,27 @@ public sealed partial class CitizenReviewTests
         Assert.Single(await JobAuditsAsync(report));
     }
 
+    /// <summary>CCA-12: a kick analyzes just that report, in the background; with jobs off (the test host) it does nothing at all.</summary>
+    [Fact]
+    public async Task A_kick_hints_its_report_in_the_background_and_does_nothing_when_jobs_are_off()
+    {
+        var report = await JobReportAsync(factory.CommuneId, 1);
+        host.Services.GetRequiredService<CitizenHintKick>().Kick(report.Id);
+        await Task.Delay(300);
+        Assert.Null(Assert.Single(await JobPhotosAsync(report)).AiHint);
+        Assert.Equal(0, hinter.Calls);
+
+        var kick = new CitizenHintKick(HintJob(host), host.Services.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>(),
+            enabled: true, Microsoft.Extensions.Logging.Abstractions.NullLogger<CitizenHintKick>.Instance);
+        kick.Kick(report.Id);
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while ((await JobPhotosAsync(report)).Single().AiHint is null) await Task.Delay(50, deadline.Token);
+        var photo = Assert.Single(await JobPhotosAsync(report));
+        Assert.Equal(CitizenPhotoHint.LampOff, photo.AiHint);
+        Assert.Equal("citizen:hint-kick:" + report.Id, Assert.Single(await JobAuditsAsync(report)).CorrelationId);
+    }
+
     [Fact]
     public async Task Job_and_detail_overlap_runs_both_models_but_writes_only_one_hint_and_audit()
     {
