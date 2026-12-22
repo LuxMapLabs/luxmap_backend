@@ -1831,6 +1831,11 @@
     <div class="stat"><b>3</b><span>cột hình học, đủ GIST index</span></div>
   </div>
 
+  <h2>POLE-GPS-PHOTO — cột chỉ báo trạng thái đèn cũng được chép ảnh · 22/12/2026</h2>
+  <p>Mỹ yêu cầu: ảnh ở phiếu cập nhật vị trí phải lên ảnh tài sản cả khi cột chỉ báo đèn bật / tắt (drift PGP-9, đảo một câu của PG-24).
+  Không migration, không đổi API. Phiếu đã duyệt trước đó được chép bù sau deploy. Còn: mở PR vào <code>dev</code> khi Mỹ đồng ý push;
+  báo WP5 / WP6.</p>
+
   <h2>FAULT-WAIT — chờ sửa đếm từ lúc duyệt, chặn ảnh cũ · 20/12/2026</h2>
   <p>Item sự cố trả thêm <code>confirmed_at</code>; web đếm "Chờ sửa chữa" từ đó. Phiếu cập nhật vị trí từ chối ảnh chụp trước
   ngày tạo phiếu (drift FW-1, PG-25). Không migration. Còn: báo WP6; deploy backend trước web.</p>
@@ -1896,6 +1901,12 @@
   <div class="card">
     <table>
       <tr><th>Ngày</th><th>Task</th><th>File chính</th><th>Commit</th></tr>
+      <tr>
+        <td>22/12/2026</td>
+        <td><code>POLE-GPS-PHOTO</code>: job chép ảnh nhận cả cột chỉ báo trạng thái đèn.</td>
+        <td><code>PolePhotoCopyJob.cs</code>, <code>WorkOrderPoleGpsPhotoTests.cs</code>, drift PGP-9</td>
+        <td><code>fix(work-orders): copy lamp-only pole report photos into the gallery</code></td>
+      </tr>
       <tr>
         <td>20/12/2026</td>
         <td><code>FAULT-WAIT</code>: API trả <code>confirmed_at</code>; phiếu cập nhật vị trí từ chối ảnh chụp trước ngày tạo phiếu.</td>

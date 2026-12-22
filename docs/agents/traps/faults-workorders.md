@@ -471,6 +471,8 @@ Lịch có audit nội bộ `SurveyRecurringSchedule`, action `Created` / `Detai
   ảnh bằng chứng không có đường xoá, nên "đã thấy ảnh rồi ảnh biến mất" không xảy ra. Có thêm đường xoá ảnh bằng chứng thì phải xem lại chỗ này.
 - `PolePhotoCopyJob` (chu kỳ 1 phút) chép ảnh **sau** khi `verify` commit — đừng dời vào `verify`: I/O object không được nằm trong
   transaction / dưới khoá, và lỗi kho ảnh không được làm hỏng việc ghi GIS.
+- "Cột được báo" là `reported_captured_at IS NOT NULL`, **không** phải `reported_lat`: báo cáo chỉ-trạng-thái (PG-24) không có toạ độ
+  mà ảnh vẫn được chép (PGP-9).
 - Sổ `work_order_photo_copy` là luật "mỗi ảnh xử lý một lần": **mọi** kết cục (kể cả bỏ qua) đều ghi một dòng, trừ lỗi hạ tầng (để chu kỳ sau thử lại).
   Thêm kết cục mới thì thêm giá trị enum + CHECK, đừng "không ghi gì" — ảnh đó sẽ bị quét lại mãi.
 - Thứ tự: đọc + kiểm JPEG + ghi object **trước**, rồi transaction: khoá `pole` (cùng khoá upload / ẩn ảnh tài sản lấy) → **đếm lại** ảnh đang

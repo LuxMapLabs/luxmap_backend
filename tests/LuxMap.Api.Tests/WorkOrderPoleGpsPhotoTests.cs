@@ -189,6 +189,28 @@ public partial class WorkOrderTests
     }
 
     [Fact]
+    public async Task A_lamp_only_report_has_its_photo_copied_and_a_pole_not_reported_does_not()
+    {
+        var reported = await PlantPole(.2);
+        var silent = await PlantPole(.4);
+        var id = await CreateGps([reported, silent]);
+        await Send("a", "POST", $"/{id}/start", null, 200);
+        var evidence = await Photo(id, reported, 70, "2026-11-20T01:00:00Z");
+        await Photo(id, silent, 80, "2026-11-20T01:05:00Z");
+        // PG-24: no position, the lamp state only — the pole already stands where the map says.
+        await Send("a", "POST", $"/{id}/complete",
+            new { report_note = "Đã dán tem và chụp ảnh cột.", pole_locations = new[] { LampOnly(reported, "on") } }, 200);
+        await Send("manager", "POST", $"/{id}/verify", new { note = "Ảnh và trạng thái hợp lý." }, 200);
+
+        await RunPhotoCopy();
+
+        var row = Assert.Single(await Ledger(id));
+        Assert.Equal((evidence, PhotoCopyOutcome.Copied), (row.EvidenceId, row.Outcome));
+        Assert.Equal(row.PhotoId, Assert.Single(await Gallery(reported)).PhotoId);
+        Assert.Empty(await Gallery(silent));
+    }
+
+    [Fact]
     public async Task A_nearly_full_gallery_takes_the_newest_photo_and_the_rest_are_recorded_as_skipped()
     {
         var pole = await PlantPole(.2);
