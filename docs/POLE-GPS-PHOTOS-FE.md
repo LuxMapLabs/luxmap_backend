@@ -11,7 +11,7 @@ Cột import chưa có toạ độ thì kỹ sư đi **gắn GPS và chụp ản
 trường riêng của cùng một thao tác:
 
 - **Toạ độ** (`pole_locations` gửi kèm `complete`) là thứ **duy nhất** được ghi vào GIS khi Quản lý duyệt.
-- **Ảnh** là **ảnh bằng chứng `observation`** của phiếu, gắn với cột (`pole_id`). 🆕 **Bắt buộc ≥ 1 ảnh cho mỗi cột có toạ độ báo.**
+- **Ảnh** là **ảnh bằng chứng `observation`** của phiếu, gắn với cột (`pole_id`). 🆕 **Bắt buộc ≥ 1 ảnh cho mỗi cột được báo (PG-24).**
   Quản lý dùng ảnh để tin rằng kỹ sư đã đứng đúng chân cột, đã dán tem. 🆕 Khi duyệt, ảnh được **chép sang thư viện ảnh tài sản** của
   cột. Ảnh **không** quyết định toạ độ và **không** qua AI.
 
@@ -69,10 +69,10 @@ Quản lý (web)                         Kỹ sư (mobile)                      
   `409 WORK_ORDER_NOT_IN_PROGRESS` → mobile **phải đẩy hết ảnh trước khi gửi `complete`** (bước 6 trước bước 7).
 - 🆕 **Ảnh bắt buộc theo cột:** mỗi `pole_id` trong `pole_locations` phải có ≥ 1 ảnh `observation` **gắn đúng `pole_id` đó** trong lệnh
   này (ảnh vòng trước `return` vẫn tính; ảnh không gắn cột không tính). Thiếu → `409 POLE_EVIDENCE_REQUIRED`,
-  `details {work_order_id, pole_ids: [...]}`. Cột kỹ sư không báo toạ độ thì không cần ảnh.
+  `details {work_order_id, pole_ids: [...]}`. Cột kỹ sư không báo gì thì không cần ảnh.
 - `verify` chỉ đọc `pole_locations` để ghi GIS. Toạ độ `lat/lng` đi kèm ảnh **không bao giờ** được dùng làm toạ độ cột.
-- 🆕 **Sau `verify`, ảnh được chép sang hồ sơ cột:** một job nền (chạy mỗi phút) chép mọi ảnh `observation` gắn cột (của các cột có toạ
-  độ) thành ảnh tài sản của cột đó — bản sao riêng, ảnh của phiếu vẫn còn. Gallery có ảnh **trong vòng khoảng 1 phút** sau `verify`, không
+- 🆕 **Sau `verify`, ảnh được chép sang hồ sơ cột:** một job nền (chạy mỗi phút) chép mọi ảnh `observation` gắn cột (của mọi cột được báo,
+  gồm cả cột chỉ báo trạng thái đèn — sửa 22/12, PGP-9) thành ảnh tài sản của cột đó — bản sao riêng, ảnh của phiếu vẫn còn. Gallery có ảnh **trong vòng khoảng 1 phút** sau `verify`, không
   ngay trong response. `verify` không đổi gì (thời gian, lỗi, response). `verify` bị `409 POLE_OFF_SEGMENT` thì lệnh chưa duyệt, không chép.
 - 🆕 Gallery hiện tối đa **10 ảnh** mỗi cột: job chép ảnh **mới nhất** trước tới khi đầy, phần dư không chép (vẫn xem được ở phiếu). Ảnh
   trên 40 MP hoặc file hỏng cũng không chép. Ảnh không ưng thì Quản lý ẩn trong gallery của cột (ẩn ở gallery không đụng ảnh của phiếu).

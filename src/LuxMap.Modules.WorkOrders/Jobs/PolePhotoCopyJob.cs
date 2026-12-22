@@ -19,9 +19,9 @@ using Npgsql;
 namespace LuxMap.Modules.WorkOrders.Jobs;
 
 /// <summary>
-/// POLE-GPS-PHOTO PGP-3, PGP-6, PGP-7: after a <c>pole_gps_update</c> order is verified, its <c>observation</c> photos of the poles whose
-/// position was reported become photos of those poles' galleries. Runs after the verify commits, so verify keeps its speed, its errors
-/// and its all-or-nothing write of the GIS; the gallery has the photos within one interval.
+/// POLE-GPS-PHOTO PGP-3, PGP-6, PGP-7: after a <c>pole_gps_update</c> order is verified, its <c>observation</c> photos of the poles it
+/// reported — with a position, or with the lamp state only (PGP-9) — become photos of those poles' galleries. Runs after the verify
+/// commits, so verify keeps its speed, its errors and its all-or-nothing write of the GIS; the gallery has the photos within one interval.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -72,7 +72,7 @@ public sealed class PolePhotoCopyJob(JobContextFactory contexts, IObjectStore st
                 string.Join(", ", handled.Select(x => $"{x.Key} {x.Value}")));
     }
 
-    /// <summary>Photos still to handle, across communes: verified GPS orders, poles with a reported position, no ledger row yet.</summary>
+    /// <summary>Photos still to handle, across communes: verified GPS orders, reported poles, no ledger row yet.</summary>
     private async Task<List<Candidate>> CandidatesAsync(CancellationToken ct)
     {
         await using var scan = contexts.Unscoped();
@@ -82,7 +82,7 @@ public sealed class PolePhotoCopyJob(JobContextFactory contexts, IObjectStore st
             join t in scan.Set<WorkOrderPoleTarget>().IgnoreQueryFilters()
                 on new { WorkOrderId = e.WorkOrderId!, PoleId = e.PoleId! } equals new { t.WorkOrderId, t.PoleId }
             where w.TaskKind == TaskKind.PoleGpsUpdate && w.WoStatus == WorkOrderStatus.Verified
-                && e.Kind == EvidenceKind.Observation && t.ReportedLat != null
+                && e.Kind == EvidenceKind.Observation && t.ReportedCapturedAt != null // every report has a time, a position or not
                 && !scan.Set<WorkOrderPhotoCopy>().IgnoreQueryFilters().Any(c => c.EvidenceId == e.EvidenceId)
             orderby e.PoleId, e.CapturedAt descending, e.UploadedAt descending, e.EvidenceId.Length descending, e.EvidenceId descending
             select new { e.EvidenceId, e.WorkOrderId, e.PoleId, e.CommuneId, e.ObjectKey, e.UploadedBy };
